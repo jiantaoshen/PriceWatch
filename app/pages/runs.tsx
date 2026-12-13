@@ -74,13 +74,6 @@ export default function Runs() {
   const { runs, stats } = state.data;
   const selectedRun = runs.items.find((run) => run.id === id);
 
-  const metrics = [
-    { label: "Total runs", value: stats.total },
-    { label: "Latest success", value: stats.successful },
-    { label: "Latest failures", value: stats.failed },
-    { label: "Latest suspicious", value: stats.suspicious },
-  ];
-
   function selectRun(runId?: string) {
     const next = new URLSearchParams(params);
     next.delete("resultsPage");
@@ -95,15 +88,6 @@ export default function Runs() {
         <h1 className={ui.pageTitle}>Scrape runs</h1>
         <p className={ui.subtitle}>Recent crawler executions and their source-level results from SQLite.</p>
       </header>
-
-      <div className={ui.metricGrid}>
-        {metrics.map(({ label, value }) => (
-          <div className={ui.metric} key={label}>
-            <p className={ui.metricLabel}>{label}</p>
-            <p className={ui.metricValue}>{value}</p>
-          </div>
-        ))}
-      </div>
 
       <section className={ui.panel}>
         <h2 className={ui.sectionTitle}>Recent runs</h2>

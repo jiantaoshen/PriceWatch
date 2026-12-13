@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cx, ui } from "../lib/ui";
@@ -288,9 +287,6 @@ export function SchedulerControl() {
               {disabled ? "Enable schedule" : "Disable schedule"}
             </button>
           )}
-          <Link className={ui.secondaryButton} to="/runs">
-            View scrape history
-          </Link>
         </div>
 
         {message && (!installed || managed) && (

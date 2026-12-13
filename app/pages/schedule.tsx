@@ -12,22 +12,6 @@ export default function Schedule() {
       </header>
 
       <SchedulerControl />
-
-      <section className={ui.panel}>
-        <h2 className={ui.sectionTitle}>Independent crawler</h2>
-        <p className="mb-2 text-sm leading-6">
-          The Windows task launches{" "}
-          <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">
-            ScheduleManager.exe
-          </code>{" "}
-          using the same SQLite database as the website.
-        </p>
-        <p className={ui.small}>
-          The site may be closed while scraping runs. With the default task
-          settings, your Windows user must be signed in. Windows controls task
-          timing and missed runs.
-        </p>
-      </section>
     </>
   );
 }
