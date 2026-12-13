@@ -9,11 +9,12 @@ internal sealed class TaskDefinition(string root)
     internal const string Name = "PriceWatchLocalScraper";
     internal static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
-    private readonly string launcher = Path.Combine(root, "scripts", "run-scraper.ps1");
+    private readonly string launcher = Path.Combine(root, "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe");
     private readonly string powerShell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-    private string LauncherPrefix => $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{launcher}\" -PythonPath \"";
+    private string LegacyPrefix => $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{Path.Combine(root, "scripts", "run-scraper.ps1")}\" -PythonPath \"";
+    private const string LauncherPrefix = ScrapeLauncher.Command + " \"";
 
-    public XElement Create(ScheduleCommand command, string ownerSid, string pythonPath, string databasePath)
+    public XElement Create(ScheduleCommand command, string ownerSid, string pythonPath, string databasePath, bool enabled)
     {
         if (!File.Exists(launcher))
             throw new FileNotFoundException("The PriceWatch task launcher is missing.", launcher);
@@ -31,10 +32,10 @@ internal sealed class TaskDefinition(string root)
             Node("Principals", Node("Principal", new XAttribute("id", "Author"),
                 Node("UserId", ownerSid), Node("LogonType", "InteractiveToken"), Node("RunLevel", "LeastPrivilege"))),
             Node("Settings", Node("MultipleInstancesPolicy", "IgnoreNew"),
-                Node("StartWhenAvailable", true), Node("ExecutionTimeLimit", "PT2H")),
+                Node("StartWhenAvailable", true), Node("ExecutionTimeLimit", "PT2H"), Node("Enabled", enabled)),
             Node("Actions", new XAttribute("Context", "Author"), Node("Exec",
-                Node("Command", powerShell), Node("WorkingDirectory", root),
-                Node("Arguments", $"{LauncherPrefix}{pythonPath}\" -DatabasePath \"{databasePath}\""))));
+                Node("Command", launcher), Node("WorkingDirectory", root),
+                Node("Arguments", $"{LauncherPrefix}{pythonPath}\" \"{databasePath}\""))));
     }
 
     public string? GetMismatch(XElement task, string ownerSid, Func<string, string?> resolveSid)
@@ -43,21 +44,10 @@ internal sealed class TaskDefinition(string root)
         if (actions.Length != 1 || actions[0].Name != Ns + "Exec")
             return "The task must have exactly one executable action.";
         var action = actions[0];
-        if (!SamePath((string?)action.Element(Ns + "Command"), powerShell))
-            return "The task executable differs from the PriceWatch Windows PowerShell path.";
         if (!SamePath((string?)action.Element(Ns + "WorkingDirectory"), root))
             return "The task working directory differs from this copy of PriceWatch.";
-
-        var arguments = (string?)action.Element(Ns + "Arguments") ?? "";
-        var prefix = LauncherPrefix;
-        if (!arguments.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            return "The task launch command differs from the PriceWatch launcher.";
-        var paths = Regex.Match(arguments[prefix.Length..],
-            """\A([^"\r\n]+)"(?: -DatabasePath "([^"\r\n]+)")?\z""",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if (!paths.Success || !Path.IsPathFullyQualified(paths.Groups[1].Value)
-            || (paths.Groups[2].Success && !Path.IsPathFullyQualified(paths.Groups[2].Value)))
-            return "The task must use the PriceWatch argument format and absolute Python and database paths.";
+        if (ReadLaunchPaths(action) is null)
+            return "The task must use the PriceWatch launcher and its absolute Python and database paths.";
 
         var principals = task.Element(Ns + "Principals")?.Elements(Ns + "Principal").ToArray() ?? [];
         if (principals.Length != 1)
@@ -71,6 +61,27 @@ internal sealed class TaskDefinition(string root)
         if ((string?)principal.Element(Ns + "LogonType") != "InteractiveToken")
             return "The task must use the interactive Windows logon type.";
         return null;
+    }
+
+    public (string PythonPath, string? DatabasePath)? ReadLaunchPaths(XElement? action)
+    {
+        var executable = (string?)action?.Element(Ns + "Command");
+        var legacy = SamePath(executable, powerShell);
+        if (!legacy && !SamePath(executable, launcher))
+            return null;
+
+        var arguments = (string?)action?.Element(Ns + "Arguments") ?? "";
+        var prefix = legacy ? LegacyPrefix : LauncherPrefix;
+        if (!arguments.StartsWith(prefix, legacy ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            return null;
+        var pattern = legacy
+            ? """\A([^"\r\n]+)"(?: -DatabasePath "([^"\r\n]+)")?\z"""
+            : """\A([^"\r\n]+)" "([^"\r\n]+)"\z""";
+        var paths = Regex.Match(arguments[prefix.Length..], pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!paths.Success || !Path.IsPathFullyQualified(paths.Groups[1].Value)
+            || (paths.Groups[2].Success && !Path.IsPathFullyQualified(paths.Groups[2].Value)))
+            return null;
+        return (paths.Groups[1].Value, paths.Groups[2].Success ? paths.Groups[2].Value : null);
     }
 
     internal static (string? Frequency, string? At, string[] Days) ReadSchedule(XElement task)

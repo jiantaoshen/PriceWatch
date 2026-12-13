@@ -21,10 +21,16 @@ internal static class Program
             return 1;
         }
 
+        var root = Directory.GetCurrentDirectory();
+        if (args is [ScrapeLauncher.Command, var python])
+            return await ScrapeLauncher.RunAsync(root, python, null);
+        if (args is [ScrapeLauncher.Command, var configuredPython, var database])
+            return await ScrapeLauncher.RunAsync(root, configuredPython, database);
+
         try
         {
             var command = ScheduleCommand.Parse(args);
-            var manager = new ScheduleManager(Directory.GetCurrentDirectory());
+            var manager = new ScheduleManager(root);
             Console.WriteLine(JsonSerializer.Serialize(await manager.ExecuteAsync(command), Json));
             return 0;
         }

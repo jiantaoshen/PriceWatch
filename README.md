@@ -12,7 +12,7 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
 | Scrape orchestration | Python standard library (SQLite, run locking and alert submission) |
 | Notifications | Windows Shell (built-in), no SMTP or new Python dependency |
-| Scheduling | Windows Task Scheduler, C# schedule manager, PowerShell scrape launcher |
+| Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
 
 No cloud database, account login, .NET API, or separate web server is required.
 
@@ -79,7 +79,7 @@ The Python entry point sends jobs to the .NET worker and records its results in 
 
 ### Set Up Automatic Scraping (Windows)
 
-For an existing installation, build the manager with `dotnet build scheduler -c Release`, then open **Schedule** and refresh. The manager recognizes the existing PriceWatch task and its PowerShell scrape launcher.
+For an existing installation, build with `dotnet build scheduler -c Release`, then open **Schedule** and select **Save schedule** to update the existing task action to the C# launcher. Its saved database and Python paths are reused unless you supply overrides. Until the task is saved, its existing PowerShell entry point forwards the run to the C# launcher.
 
 1. Start the website as your normal Windows user and open **Schedule**.
 2. Choose **Every day** or **Selected weekdays**, choose the local Windows time, then select **Install schedule**.
@@ -93,7 +93,7 @@ For existing command-line workflows, the optional one-time script remains availa
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-scheduler.ps1 -At "09:00"
 ```
 
-If you use `PRICEWATCH_SQLITE_PATH`, set it before starting the website and save the schedule; the selected database path is stored with the task so scheduled runs use the same file. For a custom Python interpreter, set `PRICEWATCH_PYTHON` before starting the website or use the legacy installer with `-PythonPath`.
+To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. For a custom interpreter, set `PRICEWATCH_PYTHON` before starting the website or use the installer with `-PythonPath`. The C# launcher runs the existing Python entry point, captures output under `logs/`, and passes its exit code back to Windows.
 
 ## Notes
 

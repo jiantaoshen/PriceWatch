@@ -32,9 +32,8 @@ internal sealed class ScheduleManager(string root)
 
         if (command.Operation == "save")
         {
-            if (existing is not null)
-                RequireManaged(existing, sid);
-            await SaveAsync(folder, command, existing is not null, sid);
+            var original = existing is null ? null : RequireManaged(existing, sid);
+            await SaveAsync(folder, command, original, sid);
             var registered = GetTask(folder);
             RequireManaged(registered, sid);
             return Describe(registered, sid);
@@ -69,22 +68,26 @@ internal sealed class ScheduleManager(string root)
         }
     }
 
-    private async Task SaveAsync(object folder, ScheduleCommand command, bool updating, string sid)
+    private async Task SaveAsync(object folder, ScheduleCommand command, XElement? original, string sid)
     {
+        var oldAction = original?.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec");
+        var savedPaths = definition.ReadLaunchPaths(oldAction);
         var configured = Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH");
-        var dbPath = Path.GetFullPath(string.IsNullOrEmpty(configured) ? @"data\pricewatch.sqlite3" : configured, root);
+        var dbPath = ScrapeLauncher.GetDatabasePath(root,
+            string.IsNullOrEmpty(configured) ? savedPaths?.DatabasePath : configured);
         if (!File.Exists(dbPath))
             throw new InvalidOperationException($"SQLite database not found: {dbPath}");
 
-        var python = FindPython(command.PythonPath);
+        var python = FindPython(command.PythonPath, savedPaths?.PythonPath);
         await CheckWorkerAsync(python);
-        var xml = definition.Create(command, sid, python, dbPath).ToString(SaveOptions.DisableFormatting);
 
-        // Check the task again after the preflight and keep creation and updates distinct.
-        // Creating must fail if another task claimed the name in the meantime.
-        if (updating)
-            RequireManaged(GetTask(folder), sid);
-        ((dynamic)folder).RegisterTask(TaskDefinition.Name, xml, updating ? UpdateTask : CreateTask,
+        // Avoid overwriting changes made while the worker preflight was running.
+        if (original is not null && !XNode.DeepEquals(original, RequireManaged(GetTask(folder), sid)))
+            throw new InvalidOperationException("The schedule changed during setup. Refresh and save again.");
+        var ns = TaskDefinition.Ns;
+        var enabled = (bool?)original?.Element(ns + "Settings")?.Element(ns + "Enabled") ?? true;
+        var xml = definition.Create(command, sid, python, dbPath, enabled).ToString(SaveOptions.DisableFormatting);
+        ((dynamic)folder).RegisterTask(TaskDefinition.Name, xml, original is not null ? UpdateTask : CreateTask,
             sid, null, InteractiveToken, null);
     }
 
@@ -110,13 +113,15 @@ internal sealed class ScheduleManager(string root)
             unchecked((uint)(int)task.LastTaskResult), frequency, at, days);
     }
 
-    private void RequireManaged(object? task, string sid)
+    private XElement RequireManaged(object? task, string sid)
     {
         if (task is null)
             throw new InvalidOperationException("Task not installed. Save a schedule first.");
-        var reason = definition.GetMismatch(ReadDefinition(task), sid, ResolveSid);
+        var xml = ReadDefinition(task);
+        var reason = definition.GetMismatch(xml, sid, ResolveSid);
         if (reason is not null)
             throw new InvalidOperationException($"Cannot control the existing task. {reason}");
+        return xml;
     }
 
     private static XElement ReadDefinition(object task) => XElement.Parse((string)((dynamic)task).Xml);
@@ -139,12 +144,12 @@ internal sealed class ScheduleManager(string root)
         ? DateTime.SpecifyKind(value, DateTimeKind.Local).ToString("o", CultureInfo.InvariantCulture)
         : null;
 
-    private string FindPython(string? requested)
+    private string FindPython(string? requested, string? saved)
     {
         var venv = Path.Combine(root, ".venv", "Scripts", "python.exe");
-        var python = !string.IsNullOrEmpty(requested) ? requested
-            : File.Exists(venv) ? venv
-            : Environment.GetEnvironmentVariable("PRICEWATCH_PYTHON");
+        var python = !string.IsNullOrEmpty(requested) ? requested : Environment.GetEnvironmentVariable("PRICEWATCH_PYTHON");
+        if (string.IsNullOrEmpty(python))
+            python = saved ?? (File.Exists(venv) ? venv : null);
         if (string.IsNullOrEmpty(python))
         {
             var path = Environment.GetEnvironmentVariable("PATH") ?? "";
@@ -161,15 +166,7 @@ internal sealed class ScheduleManager(string root)
 
     private async Task CheckWorkerAsync(string python)
     {
-        var options = new ProcessStartInfo(python)
-        {
-            WorkingDirectory = root,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        options.ArgumentList.Add(Path.Combine(root, "scraper", "run_once.py"));
+        var options = ScrapeLauncher.CreateStartInfo(root, python);
         options.ArgumentList.Add("--check-worker");
 
         using var process = Process.Start(options) ?? throw new InvalidOperationException("Could not start Python.");
