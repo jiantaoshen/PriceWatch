@@ -1,6 +1,13 @@
 import { Link, useSearchParams } from "react-router-dom";
 import type { PageInfo } from "../lib/contracts";
-import { ui } from "../lib/ui";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "./ui/pagination";
 
 type Props = { pagination: PageInfo; label: string; param?: string };
 
@@ -17,18 +24,24 @@ export function TablePagination({ pagination, label, param = "page" }: Props) {
   }
 
   return (
-    <nav aria-label={label} className="mt-4 flex flex-wrap items-center justify-end gap-3">
-      {page > 1 && (
-        <Link className={ui.secondaryButton} to={pageLink(page - 1)} rel="prev">
-          Previous
-        </Link>
-      )}
-      <span className={ui.small}>Page {page}</span>
-      {hasNext && (
-        <Link className={ui.secondaryButton} to={pageLink(page + 1)} rel="next">
-          Next
-        </Link>
-      )}
-    </nav>
+    <Pagination aria-label={label} className="mt-4">
+      <PaginationContent>
+        {page > 1 && (
+          <PaginationItem>
+            <PaginationPrevious render={<Link to={pageLink(page - 1)} />} rel="prev" />
+          </PaginationItem>
+        )}
+        <PaginationItem>
+          <PaginationLink isActive aria-label={`Page ${page}`} render={<Link to={pageLink(page)} />}>
+            {page}
+          </PaginationLink>
+        </PaginationItem>
+        {hasNext && (
+          <PaginationItem>
+            <PaginationNext render={<Link to={pageLink(page + 1)} />} rel="next" />
+          </PaginationItem>
+        )}
+      </PaginationContent>
+    </Pagination>
   );
 }
