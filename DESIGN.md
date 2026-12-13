@@ -2,9 +2,7 @@
 
 ## 目标与原则
 
-从原始 `PriceWatch(3).zip` 中的 `web` 和 `private-web` 页面提取交互与风格，同时保留已验证的新 SQLite 本地系统：
-
-- 一套界面（Next.js），一份 SQLite，一个独立 Python/Playwright 爬虫。
+- 一套界面（Next.js），一份 SQLite，抓取由独立的 C# Playwright 进程执行。
 - 使用原网页的蓝灰品牌色 `#5576a3`、`#dce8f5`、横向导航、商品价格卡片、筛选工具、目标价和历史曲线。
 - 直接基于 SQLite Server Components/Server Actions 读取和修改数据，不使用云认证或 .NET 后端。
 - **源码文件不超过 200 行**；每个源文件有用途注释，便于维护。
@@ -31,10 +29,8 @@ lib/queries.ts       页面只读查询
 lib/write-*.ts       商品、来源、报价变更
 lib/price-exclusions.ts   可疑报价软删除并回算最低价
 lib/alerts.ts       价格提醒事件历史查询
-scraper/run_once.py  独立爬虫入口
-scraper/price_store.py 结果保存与最低价更新
-scraper/windows_alerts.py 目标价提醒去重、Windows 通知提交
-scraper/pricewatch/*  继承原来的提取/公共网络安全组件
+scheduler/           C# 计划任务管理、抓取编排、SQLite 写入和 Windows 通知
+scraper/PlaywrightWorker/  C# Firefox 抓取、价格提取与网络校验
 scripts/             数据健康检查和 Windows 一键测试
 ```
 
@@ -56,12 +52,12 @@ Playwright 抓取相对来源的上次有效（未排除）单位价变化超过
 
 ## Windows 桌面通知（替换邮件通道）
 
-`python scraper/run_once.py` 在抓取完成并提交价格后，调用 `windows_alerts.send_alerts()`。仅**替换通知方式**，目标价判断和既有 SQLite 去重机制不变：
+C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发送提醒。
 
 1. 查询本轮新增的 `best_price_states`，仅限未归档、启用追踪、目标单位价存在，且抓取最低价**小于或等于**目标价的商品。
 2. `INSERT OR IGNORE` 到旧的 `price_alert_events` 表；`best_price_state_id` 唯一。已有状态（包括以前的邮件记录）不会再次通知。
-3. 每次扫描最多发送一个汇总 Windows Shell 通知，展示最多三个商品的名称、现价、目标价，多出的商品在 Notifications 页面可见。Python 通过标准输入传 JSON 给固定的 `scripts/show-notification.ps1`，没有把抓取标题插入 PowerShell 命令行。
-4. 使用 Windows 内建的 WinForms `NotifyIcon.ShowBalloonTip` 调用 Shell 通知，不增加 Python 第三方依赖；记录 `Sent`（已提交）或 `Failed`。通知失败不改变爬虫抓取结果，沿用旧版失败不自动重试的行为。
+3. 每次扫描最多发送一个汇总 Windows Shell 通知，展示最多三个商品的名称、现价和目标价。Notifications 页面显示所有提醒事件。
+4. C# 在当前桌面会话调用 WinForms `NotifyIcon.ShowBalloonTip`，记录 `Sent`（已提交）或 `Failed`。发送失败时保留抓取结果和失败记录。
 5. `/notifications` 用原有事件表显示历史，并可发送不写入数据库的测试通知。以前已发送的邮件事件依旧显示为历史提醒。
 
 旧版 SMTP/DPAPI 代码已移除，但**不会自动删除**用户 SQLite 中遗留的 `local_email_settings` 表或备份，以免意外丢失用户数据。Windows 10 可显示横幅，Windows 11 的通知可能是短暂横幅而不保留在通知中心；通知还会受到勿扰模式影响。Windows Scheduler 必须使用已登录的交互式 Windows 用户会话运行。
@@ -71,27 +67,27 @@ Playwright 抓取相对来源的上次有效（未排除）单位价变化超过
 - 服务仅绑定 `127.0.0.1`，没有公共认证；禁止转发到互联网。
 - 网页样式已迁移到 Tailwind CSS 4；`app/globals.css` 管理主题变量、`lib/ui.ts` 统一可复用工具类，TSX 使用清晰的多行 JSX。未引入 shadcn 或 MSAL，个别页面布局和细节不会逐像素相同。
 - Windows 通知需要交互式 Windows 会话；勿扰模式可能抑制横幅，成功提交不代表用户一定看见。
-- Python 爬虫对 HTTP(S) 全部请求及自动重定向逐跳做公网校验，通过 APIRequestContext `max_redirects=0` 手工处理；关闭 Service Workers、WebSockets、下载，按商品新建浏览器 context，并限制资源数/跳转数/大小。DNS 检查与真实连接之间仍存在竞态，不等于 OS 层的隔离。
-- Windows 通知测试要求 Next.js 运行环境能找到 Python（可用 `PRICEWATCH_PYTHON` 指定），不新增依赖。
-- Windows Task Scheduler 通过独立 `scripts/run-scraper.ps1` 运行 Python，与网站生命周期无关。`scripts/manage-scheduler.ps1` 在用户通过本机网页操作时注册/更新任务（旧 `install-scheduler.ps1` 为命令行兼容入口）。
-- 当前运行环境无法下载 npm 依赖，因此完整 Next.js 构建必须由 Windows `verify-all.ps1` 验证。
+- C# 抓取进程通过 `Microsoft.Playwright` NuGet 包驱动 Firefox，对 HTTP(S) 请求与重定向逐跳做公网校验，通过 `APIRequestContext` 的 `MaxRedirects = 0` 禁用自动跟随。每个商品来源使用独立 context，关闭 Service Workers、WebSockets 和下载，并限制请求数、跳转数和响应大小。DNS 校验与实际连接之间仍存在竞态。
+- 网页的通知测试调用 C# 的 `notification-test`，使用和自动提醒相同的 Windows 通知接口。
+- Windows Task Scheduler 用 `ScheduleManager.exe` 的 `launch-scrape` 命令执行抓取。保存计划时，管理器检查 Playwright worker 及对应的 Firefox 安装。
+- 安装 Node 和 Firefox 依赖后，可通过 C# 验证入口运行数据库检查、测试和 Next.js 构建。
 
 ## 验收与切换
 
 1. 在独立文件夹解压，本机将现有 SQLite **复制成副本**。不要覆盖原项目。
-2. 运行 `scripts/verify-all.ps1`；确认 Products、Runs、Notifications 和详情页能打开。
+2. 运行 `dotnet run --project scheduler -c Release -- verify`，并确认 Products、Runs、Notifications 和详情页能打开。
 3. 在副本中试做新增商品、改目标价、录入手工价格、归档/恢复，刷新后确认数据仍在。
 4. 打开 `/notifications`，使用测试按钮确认当前交互式桌面能出现本地通知。
-5. 在副本中手动执行一次 Python 爬虫，核对 `/runs` 和价格历史，再观察是否生成符合条件的提醒。
+5. 把 `PRICEWATCH_SQLITE_PATH` 指向数据库副本，执行 `.\scheduler\bin\Release\net10.0\ScheduleManager.exe scrape`，核对 `/runs`、价格历史及符合条件的提醒。
 6. 本版可显式注册新的 Windows 计划任务；只有在新项目验收后才停用旧任务，避免重复抓取。
 
 ## Windows 任务计划与 Run now（新版）
 
-- `scripts/manage-scheduler.ps1` 在 Schedule 页面选定每日或每周时间时注册（原安装脚本仍可调用）的 `\PriceWatchLocalScraper`，运行当前 Windows 用户的 Python，采用 Interactive 登录方式与 `IgnoreNew`；计划任务注册是**用户在网页点击保存时才会发生**，解压和 npm 启动不会注册任务。
-- `scripts/run-scraper.ps1` 以项目绝对路径调用 `scraper/run_once.py`；注入 `PRICEWATCH_SQLITE_PATH`、保存每次 stdout/stderr 和退出码，异常同样返回非零码。
-- `app/api/scheduler/route.ts` 的 GET 查看任务状态；POST 仅接收预定义操作及校验过的时间/星期，通过 `execFile` 调用固定的 `manage-scheduler.ps1` 文件。不接收用户提供的命令，校验本地 Host 和写入请求 Origin；Next.js 只能监听回环地址，不能公网发布。
+- C# 管理器处理 Schedule 页面的每日或每周计划，通过 Windows Task Scheduler 注册固定任务 `\PriceWatchLocalScraper`。任务使用当前 Windows 用户、交互式登录、最低权限和 `IgnoreNew`。网页保存计划和命令行安装入口会触发注册。
+- Windows 直接启动 C#，由启动器接收数据库路径并保存 stdout、stderr 和退出码。旧版 PowerShell 任务可以通过保存计划更新启动动作。
+- `app/api/scheduler/route.ts` 通过 `execFile` 调用固定的 C# 可执行文件。GET 返回任务状态，POST 接收预定义操作及校验过的时间和星期。路由校验回环地址 Host 和写请求的 Origin。
 - `components/scheduler-control.tsx` 每五秒刷新状态并支持安装、更新、运行、停止、启停和删除。由于调度程序只负责触发，不能保证所有商品均成功。
-- SQLite 仍由 Python 抓取进程写入，网页不会直接启动 Playwright 或创建其他后台进程。Python 文件锁防止网站按钮、计划运行和 CLI 并行抓取。
+- C# 入口持有文件锁，通过 UTF-8 JSON 与独立的 Playwright worker 通信，再用 `Microsoft.Data.Sqlite` 写入现有表。计划任务、网页的 Run now 和命令行共用抓取编排。
 - 默认用户必须处于已登录状态；如果需要注销后运行，应单独变更 Windows 任务的安全上下文。
 
 
@@ -100,4 +96,4 @@ Playwright 抓取相对来源的上次有效（未排除）单位价变化超过
 - 原有 5 个 `app/classic-*.css` 文件已移除，使用 Tailwind 4 + `@tailwindcss/postcss`。
 - `components/page-heading.tsx` 复用页眉，`lib/ui.ts` 复用输入框、按钮、表格、状态标签等工具类，仍可在组件中直接写局部 Tailwind 类。
 - 各 Next.js 页面、Scheduler 客户端组件，以及常用 TypeScript 数据层文件已分行整理。业务判定与接口约束保持原样。
-- 当前离线环境无法从 npm 获取新依赖，因此不能在此完成 Next.js build；请在 Windows 上运行 `npm install`，再运行 `scripts/verify-all.ps1` 进行最终验证。
+- 在 Windows 上运行 `npm install` 后，用 C# 验证入口检查 TypeScript 和 Next.js 构建。

@@ -1,21 +1,25 @@
 "use server";
 
 // A sample notification must not create a price-alert event in SQLite.
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import path from "node:path";
+import { promisify } from "node:util";
 import { redirect } from "next/navigation";
+
+const exec = promisify(execFile);
 
 export async function testNotificationAction() {
   let status = "sent";
 
   try {
-    execFileSync(
-      process.env.PRICEWATCH_PYTHON || "python",
-      [path.join(process.cwd(), "scraper", "windows_alerts.py"), "--test"],
+    await exec(
+      path.join(process.cwd(), "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe"),
+      ["notification-test"],
       {
         cwd: process.cwd(),
         timeout: 30_000,
         encoding: "utf8",
+        windowsHide: true,
       },
     );
   } catch (error) {

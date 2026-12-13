@@ -63,8 +63,7 @@ function TaskMetric({ label, value }: { label: string; value: ReactNode }) {
 /**
  * Browser controls for the single app-owned Windows scheduled task.
  *
- * Display data comes from /api/scheduler. The PowerShell backend and its
- * ownership checks are intentionally unchanged by the Tailwind refactor.
+ * /api/scheduler supplies status and verifies task ownership before changes.
  */
 export function SchedulerControl() {
   const [task, setTask] = useState<TaskStatus | null>(null);
@@ -418,7 +417,7 @@ export function SchedulerControl() {
         </form>
 
         <p className={cx(ui.small, "mt-5")}>
-          Requires Windows, Python with Playwright installed, and an existing
+          Requires Windows, the .NET Playwright worker with Firefox, and an existing
           SQLite database. If permissions block registration, launch the
           website under the Windows account that should own the task.
         </p>
