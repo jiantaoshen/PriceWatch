@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router-dom";
 import { AddItemFormula } from "../../components/items/itemformula";
 import { LoadState } from "../../components/load-state";
 import { PageHeading } from "../../components/page-heading";
-import { ProductList } from "../../components/product-list";
+import { ProductList } from "../../components/items/product-list";
 import { useApi } from "../../lib/api";
 import type { ProductListData } from "../../lib/contracts";
 

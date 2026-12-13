@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
-import { MutationForm } from "@/components/mutation-form";
+import { MutationForm } from "@/components/items/mutation-form";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import type { ItemDetails, Row } from "@/lib/contracts";

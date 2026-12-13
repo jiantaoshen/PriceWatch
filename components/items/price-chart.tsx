@@ -1,6 +1,6 @@
-import type { Row } from "../lib/contracts";
-import { money, time } from "../lib/format";
-import { ui } from "../lib/ui";
+import type { Row } from "../../lib/contracts";
+import { money, time } from "../../lib/format";
+import { ui } from "../../lib/ui";
 
 type PriceChartProps = {
   points: Row[];

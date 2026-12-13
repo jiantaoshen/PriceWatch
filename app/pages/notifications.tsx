@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { LoadState } from "../../components/load-state";
-import { MutationForm } from "../../components/mutation-form";
+import { MutationForm } from "../../components/items/mutation-form";
 import { PageHeading } from "../../components/page-heading";
 import { useApi } from "../../lib/api";
 import type { Row } from "../../lib/contracts";
