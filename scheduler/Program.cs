@@ -22,15 +22,34 @@ internal static class Program
         }
 
         var root = Directory.GetCurrentDirectory();
-        if (args is [ScrapeLauncher.Command, var python])
-            return await ScrapeLauncher.RunAsync(root, python, null);
-        if (args is [ScrapeLauncher.Command, var configuredPython, var database])
-            return await ScrapeLauncher.RunAsync(root, configuredPython, database);
-
+        var worker = new WorkerClient(root);
         try
         {
+            if (args is [ScrapeLauncher.Command, ..] && args.Length <= 3)
+            {
+                // Older registered actions included a Python path before the database.
+                var database = args.Length > 1 ? args[^1] : null;
+                return await ScrapeLauncher.RunAsync(root, database, new(worker.RunAsync, WindowsNotification.SendAsync));
+            }
+            if (args is ["scrape", ..] && args.Length <= 2)
+            {
+                var configured = args.Length == 2 ? args[1] : Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH");
+                var runner = new ScrapeRunner(worker.RunAsync, WindowsNotification.SendAsync);
+                return await runner.RunAsync(ScrapeLauncher.GetDatabasePath(root, configured), Console.Out, Console.Error);
+            }
+            if (args is ["check-worker"])
+            {
+                await worker.CheckAsync();
+                return 0;
+            }
+            if (args is ["notification-test"])
+            {
+                await WindowsNotification.SendAsync(WindowsNotification.TestItems);
+                Console.WriteLine("Notification submitted to Windows Shell.");
+                return 0;
+            }
             var command = ScheduleCommand.Parse(args);
-            var manager = new ScheduleManager(root);
+            var manager = new ScheduleManager(root, worker);
             Console.WriteLine(JsonSerializer.Serialize(await manager.ExecuteAsync(command), Json));
             return 0;
         }

@@ -14,7 +14,7 @@ internal sealed class TaskDefinition(string root)
     private string LegacyPrefix => $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{Path.Combine(root, "scripts", "run-scraper.ps1")}\" -PythonPath \"";
     private const string LauncherPrefix = ScrapeLauncher.Command + " \"";
 
-    public XElement Create(ScheduleCommand command, string ownerSid, string pythonPath, string databasePath, bool enabled)
+    public XElement Create(ScheduleCommand command, string ownerSid, string databasePath, bool enabled)
     {
         if (!File.Exists(launcher))
             throw new FileNotFoundException("The PriceWatch task launcher is missing.", launcher);
@@ -35,7 +35,7 @@ internal sealed class TaskDefinition(string root)
                 Node("StartWhenAvailable", true), Node("ExecutionTimeLimit", "PT2H"), Node("Enabled", enabled)),
             Node("Actions", new XAttribute("Context", "Author"), Node("Exec",
                 Node("Command", launcher), Node("WorkingDirectory", root),
-                Node("Arguments", $"{LauncherPrefix}{pythonPath}\" \"{databasePath}\""))));
+                Node("Arguments", $"{LauncherPrefix}{databasePath}\""))));
     }
 
     public string? GetMismatch(XElement task, string ownerSid, Func<string, string?> resolveSid)
@@ -46,8 +46,8 @@ internal sealed class TaskDefinition(string root)
         var action = actions[0];
         if (!SamePath((string?)action.Element(Ns + "WorkingDirectory"), root))
             return "The task working directory differs from this copy of PriceWatch.";
-        if (ReadLaunchPaths(action) is null)
-            return "The task must use the PriceWatch launcher and its absolute Python and database paths.";
+        if (ReadLaunch(action) is null)
+            return "The task must use the PriceWatch launcher and the schedule's expected arguments.";
 
         var principals = task.Element(Ns + "Principals")?.Elements(Ns + "Principal").ToArray() ?? [];
         if (principals.Length != 1)
@@ -63,7 +63,7 @@ internal sealed class TaskDefinition(string root)
         return null;
     }
 
-    public (string PythonPath, string? DatabasePath)? ReadLaunchPaths(XElement? action)
+    public TaskLaunch? ReadLaunch(XElement? action)
     {
         var executable = (string?)action?.Element(Ns + "Command");
         var legacy = SamePath(executable, powerShell);
@@ -76,12 +76,12 @@ internal sealed class TaskDefinition(string root)
             return null;
         var pattern = legacy
             ? """\A([^"\r\n]+)"(?: -DatabasePath "([^"\r\n]+)")?\z"""
-            : """\A([^"\r\n]+)" "([^"\r\n]+)"\z""";
+            : """\A([^"\r\n]+)"(?: "([^"\r\n]+)")?\z""";
         var paths = Regex.Match(arguments[prefix.Length..], pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!paths.Success || !Path.IsPathFullyQualified(paths.Groups[1].Value)
             || (paths.Groups[2].Success && !Path.IsPathFullyQualified(paths.Groups[2].Value)))
             return null;
-        return (paths.Groups[1].Value, paths.Groups[2].Success ? paths.Groups[2].Value : null);
+        return new(paths.Groups[2].Success ? paths.Groups[2].Value : legacy ? null : paths.Groups[1].Value);
     }
 
     internal static (string? Frequency, string? At, string[] Days) ReadSchedule(XElement task)
@@ -118,3 +118,5 @@ internal sealed class TaskDefinition(string root)
         }
     }
 }
+
+internal sealed record TaskLaunch(string? DatabasePath);

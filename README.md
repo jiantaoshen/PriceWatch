@@ -8,10 +8,10 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | --- | --- |
 | Web app | Next.js 16, React 19, TypeScript |
 | Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
-| Database | SQLite (Node.js built-in `node:sqlite` and Python `sqlite3`) |
+| Database | SQLite (Node.js built-in `node:sqlite` and `Microsoft.Data.Sqlite`) |
 | Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
-| Scrape orchestration | Python standard library (SQLite, run locking and alert submission) |
-| Notifications | Windows Shell (built-in), no SMTP or new Python dependency |
+| Scrape orchestration | C# (SQLite, run locking and alert submission) |
+| Notifications | C# Windows Forms `NotifyIcon` |
 | Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
 
 No cloud database, account login, .NET API, or separate web server is required.
@@ -20,7 +20,7 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
 ## Getting Started
 
-**Requirements:** Windows, Node.js 22.13 or later, Python 3, the .NET 10 SDK, and the existing `pricewatch.sqlite3` database.
+**Requirements:** Windows, Node.js 22.13 or later, the .NET 10 SDK, and the existing `pricewatch.sqlite3` database.
 
 1. Extract the project into a new folder. Copy your latest SQLite database to `data/pricewatch.sqlite3`. Stop other programs writing to the database before copying it.
 2. Open PowerShell in the project folder and install dependencies:
@@ -28,12 +28,11 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
    ```powershell
    npm install
    dotnet build scheduler -c Release
-   dotnet build scraper/PlaywrightWorker -c Release
    dotnet scraper/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll --install-browser
-   python scraper/run_once.py --check-worker
+   .\scheduler\bin\Release\net10.0\ScheduleManager.exe check-worker
    ```
 
-   Run the Firefox installation as the Windows user who runs the scraper. Rebuild the worker and repeat the Firefox installation when the Playwright package version changes.
+   Building the scheduler also builds the Playwright worker. Run the Firefox installation as the Windows user who runs the scraper and repeat it when the Playwright package version changes.
 
 3. Check the database and start the website:
 
@@ -72,14 +71,14 @@ Use the tabs at the top of the website:
 ### Run the Scraper Manually
 
 ```powershell
-python scraper/run_once.py
+.\scheduler\bin\Release\net10.0\ScheduleManager.exe scrape
 ```
 
-The Python entry point sends jobs to the .NET worker and records its results in the same SQLite database. You can run it while the website is closed. Existing scheduled tasks use this same entry point, so they pick up the worker after the build and Firefox installation.
+The C# entry point reads the configured SQLite database, sends jobs to the Playwright worker, and records the results. Pass a database path after `scrape` to run against a copy, or set `PRICEWATCH_SQLITE_PATH`. You can run it while the website is closed.
 
 ### Set Up Automatic Scraping (Windows)
 
-For an existing installation, build with `dotnet build scheduler -c Release`, then open **Schedule** and select **Save schedule** to update the existing task action to the C# launcher. Its saved database and Python paths are reused unless you supply overrides. Until the task is saved, its existing PowerShell entry point forwards the run to the C# launcher.
+For an existing installation, build with `dotnet build scheduler -c Release`, then open **Schedule** and select **Save schedule** to store the current C# task action. The manager recognizes older task definitions and reuses their saved database path. Older PowerShell actions still forward to C#.
 
 1. Start the website as your normal Windows user and open **Schedule**.
 2. Choose **Every day** or **Selected weekdays**, choose the local Windows time, then select **Install schedule**.
@@ -93,7 +92,7 @@ For existing command-line workflows, the optional one-time script remains availa
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-scheduler.ps1 -At "09:00"
 ```
 
-To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. For a custom interpreter, set `PRICEWATCH_PYTHON` before starting the website or use the installer with `-PythonPath`. The C# launcher runs the existing Python entry point, captures output under `logs/`, and passes its exit code back to Windows.
+To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. Scheduled C# runs write stdout and stderr logs under `logs/` and return their exit code to Windows.
 
 ## Notes
 
@@ -101,7 +100,7 @@ To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the we
 - Back up your SQLite file before upgrading or testing changes.
 - The Email/SMTP/DPAPI code has been removed from this application. Any `local_email_settings` table from an older database is **left untouched but never read**; its password may remain in the database and older backups. You may remove it separately after backing up data if desired.
 - The website binds to `127.0.0.1` and is intended for local use only. **Do not publish it over a reverse proxy, tunnel or LAN**: product and scheduler controls assume a trusted local user, not a multi-user login system.
-- Scheduler API writes validate the `Host` and `Origin`, operate only on a fixed PriceWatch task and invoke a fixed PowerShell script without a command shell or arbitrary command input. Foreign tasks using the same name are not overwritten.
+- Scheduler API writes validate the `Host` and `Origin`. The API launches a fixed C# executable, and the manager checks ownership before changing the PriceWatch task.
 - Price alerts retain the original SQLite `price_alert_events` table and `best_price_state_id` unique constraint. Only newly scraped accepted best prices at or below the target produce notifications, at most once per best-price state. **Suspicious but valid prices are also accepted and can trigger the same Windows notification.** Previous Sent/Failed events are not resent and old prices are not backfilled. Manual price entries, source restoration and deletion/exclusion actions do not trigger notifications.
 - Each scan with new eligible events submits **one summary Windows notification**, showing the first three items and a count of others. All alert events are listed in the **Notifications** tab. Notifications use the built-in Windows Forms `NotifyIcon`/Shell banner API (Windows 10 banner, Windows 11 may be transient); no SMTP, Windows App SDK, pywin32 or third-party PowerShell module is needed.
 - Your Windows user must be signed in to an interactive desktop when the scheduled scraper runs. Windows Do Not Disturb/Focus Assist or per-app notification settings can suppress the banner; a successful call means submitted to Windows, **not guaranteed viewed**. Failed submissions are marked Failed and, as with the original mail behavior, are not automatically retried. Test with the **Send test notification** button before relying on alerts.
@@ -120,13 +119,13 @@ If a task created by an older version of PriceWatch shows a mismatch, first rest
 
 1. Stop the Next.js server and any running scraper. Back up your existing SQLite database, then replace the source files without replacing `data/pricewatch.sqlite3` or your `.env`.
 2. Start `npm run dev`; open **Notifications** and click **Send test notification** while logged into Windows. It does not add an alert event to SQLite.
-3. Keep the existing Windows Schedule task; it runs the same `scraper/run_once.py` entry point, now delivering the alert to the signed-in desktop instead of SMTP. Check Windows notification settings if no banner appears.
+3. Keep the existing Windows Schedule task or save it from **Schedule** to update the action. The scheduled scan submits the alert to the signed-in desktop. Check Windows notification settings if no banner appears.
 4. Previously sent email events stay in `price_alert_events` and remain deduplicated; no new alert table or database migration is necessary. Prior `local_email_settings` data remains untouched but is not used.
 
 To test from the Windows terminal:
 
 ```powershell
-python scraper/windows_alerts.py --test
+.\scheduler\bin\Release\net10.0\ScheduleManager.exe notification-test
 ```
 
 The Windows Shell banner can be transient on Windows 11 and is not a guarantee of notification-center history. PriceWatch's Notifications page is the durable alert history.

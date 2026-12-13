@@ -113,7 +113,7 @@ public class GuardedRoutesTests
             var api = TestDouble.Create<IAPIRequestContext>((method, args) =>
             {
                 Assert.Equal(nameof(IAPIRequestContext.FetchAsync), method);
-                var options = (ApiRequestContextFetchOptions)args[1]!;
+                var options = (APIRequestContextOptions)args[1]!;
                 Fetches.Add(((string)args[0]!, options.MaxRedirects, new(options.Headers!)));
                 return Task.FromResult(responses.Dequeue());
             });
@@ -130,10 +130,10 @@ public class GuardedRoutesTests
                 _ => throw new NotSupportedException(method),
             }));
 
-        private Task DisposeResponse()
+        private ValueTask DisposeResponse()
         {
             Disposed++;
-            return Task.CompletedTask;
+            return ValueTask.CompletedTask;
         }
 
         public Task HandleAsync(string resourceType = "document")

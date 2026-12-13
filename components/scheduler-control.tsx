@@ -417,7 +417,7 @@ export function SchedulerControl() {
         </form>
 
         <p className={cx(ui.small, "mt-5")}>
-          Requires Windows, Python, the .NET Playwright worker with Firefox, and an existing
+          Requires Windows, the .NET Playwright worker with Firefox, and an existing
           SQLite database. If permissions block registration, launch the
           website under the Windows account that should own the task.
         </p>

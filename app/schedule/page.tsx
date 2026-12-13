@@ -17,7 +17,7 @@ export default function Schedule() {
         <p className="mb-2 text-sm leading-6">
           The Windows task launches{" "}
           <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs">
-            scraper/run_once.py
+            ScheduleManager.exe
           </code>{" "}
           using the same SQLite database as the website.
         </p>

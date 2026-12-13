@@ -11,8 +11,8 @@ if (-not (Test-Path -LiteralPath $manager -PathType Leaf)) {
     [Console]::Error.WriteLine('C# scrape launcher missing. Run: dotnet build scheduler -c Release')
     exit 2
 }
-$arguments = @('launch-scrape', $PythonPath)
-if ($DatabasePath) { $arguments += $DatabasePath }
+if (-not $DatabasePath) { $DatabasePath = 'data\pricewatch.sqlite3' }
+$arguments = @('launch-scrape', $DatabasePath)
 Push-Location -LiteralPath $root
 try {
     & $manager @arguments

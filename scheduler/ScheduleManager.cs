@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -8,7 +7,7 @@ using System.Xml.Linq;
 namespace PriceWatch.Scheduler;
 
 [SupportedOSPlatform("windows")]
-internal sealed class ScheduleManager(string root)
+internal sealed class ScheduleManager(string root, WorkerClient worker)
 {
     private const int CreateTask = 2;
     private const int UpdateTask = 4;
@@ -71,22 +70,21 @@ internal sealed class ScheduleManager(string root)
     private async Task SaveAsync(object folder, ScheduleCommand command, XElement? original, string sid)
     {
         var oldAction = original?.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec");
-        var savedPaths = definition.ReadLaunchPaths(oldAction);
+        var saved = definition.ReadLaunch(oldAction);
         var configured = Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH");
         var dbPath = ScrapeLauncher.GetDatabasePath(root,
-            string.IsNullOrEmpty(configured) ? savedPaths?.DatabasePath : configured);
+            string.IsNullOrEmpty(configured) ? saved?.DatabasePath : configured);
         if (!File.Exists(dbPath))
             throw new InvalidOperationException($"SQLite database not found: {dbPath}");
 
-        var python = FindPython(command.PythonPath, savedPaths?.PythonPath);
-        await CheckWorkerAsync(python);
+        await worker.CheckAsync();
 
         // Avoid overwriting changes made while the worker preflight was running.
         if (original is not null && !XNode.DeepEquals(original, RequireManaged(GetTask(folder), sid)))
             throw new InvalidOperationException("The schedule changed during setup. Refresh and save again.");
         var ns = TaskDefinition.Ns;
         var enabled = (bool?)original?.Element(ns + "Settings")?.Element(ns + "Enabled") ?? true;
-        var xml = definition.Create(command, sid, python, dbPath, enabled).ToString(SaveOptions.DisableFormatting);
+        var xml = definition.Create(command, sid, dbPath, enabled).ToString(SaveOptions.DisableFormatting);
         ((dynamic)folder).RegisterTask(TaskDefinition.Name, xml, original is not null ? UpdateTask : CreateTask,
             sid, null, InteractiveToken, null);
     }
@@ -144,54 +142,6 @@ internal sealed class ScheduleManager(string root)
         ? DateTime.SpecifyKind(value, DateTimeKind.Local).ToString("o", CultureInfo.InvariantCulture)
         : null;
 
-    private string FindPython(string? requested, string? saved)
-    {
-        var venv = Path.Combine(root, ".venv", "Scripts", "python.exe");
-        var python = !string.IsNullOrEmpty(requested) ? requested : Environment.GetEnvironmentVariable("PRICEWATCH_PYTHON");
-        if (string.IsNullOrEmpty(python))
-            python = saved ?? (File.Exists(venv) ? venv : null);
-        if (string.IsNullOrEmpty(python))
-        {
-            var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-            python = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-                .Select(entry => entry.Trim('"')).Where(Path.IsPathFullyQualified)
-                .Select(directory => Path.Combine(directory, "python.exe")).FirstOrDefault(File.Exists);
-        }
-        if (python is null)
-            throw new InvalidOperationException("Python was not found. Set PRICEWATCH_PYTHON to the full executable path.");
-        if (!Path.IsPathFullyQualified(python) || !File.Exists(python))
-            throw new InvalidOperationException($"A valid absolute Python executable path is required: {python}");
-        return Path.GetFullPath(python);
-    }
-
-    private async Task CheckWorkerAsync(string python)
-    {
-        var options = ScrapeLauncher.CreateStartInfo(root, python);
-        options.ArgumentList.Add("--check-worker");
-
-        using var process = Process.Start(options) ?? throw new InvalidOperationException("Could not start Python.");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-        try
-        {
-            await Task.WhenAll(process.WaitForExitAsync(timeout.Token), stdout, stderr);
-        }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
-        {
-            if (!process.HasExited)
-            {
-                try { process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) when (process.HasExited) { }
-            }
-            throw new InvalidOperationException("The Playwright worker check timed out.");
-        }
-        if (process.ExitCode != 0)
-        {
-            var output = $"{await stdout}\n{await stderr}".Trim();
-            throw new InvalidOperationException(output.Length > 0 ? output : "The Playwright worker check failed.");
-        }
-    }
 }
 
 internal sealed record TaskStatus(

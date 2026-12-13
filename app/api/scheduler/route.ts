@@ -143,7 +143,7 @@ async function invoke(args: string[]): Promise<Response> {
         ? "Windows Task Scheduler did not respond in time."
         : details.code === "ENOENT"
           ? "Schedule manager missing. Run: dotnet build scheduler -c Release"
-          : "Scheduler operation failed. Check Windows permissions, Python, the .NET scraper setup and the database.";
+          : "Scheduler operation failed. Check Windows permissions, the .NET scraper setup and the database.";
 
     return json({ error: message }, 500);
   }
