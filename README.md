@@ -23,7 +23,7 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 **Requirements:** Windows, Node.js 22.13 or later, the .NET 10 SDK, and the existing `pricewatch.sqlite3` database.
 
 1. Extract the project into a new folder. Copy your latest SQLite database to `data/pricewatch.sqlite3`. Stop other programs writing to the database before copying it.
-2. Open PowerShell in the project folder and install dependencies:
+2. Open a terminal in the project folder and install dependencies:
 
    ```powershell
    npm install
@@ -43,10 +43,10 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
 4. Open **http://127.0.0.1:3000**.
 
-To run the full test and build checks on Windows, use:
+After setup, run the browser, database, test, build and scheduler checks from the project folder.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-all.ps1
+dotnet run --project scheduler -c Release -- verify
 ```
 
 ## Using PriceWatch
@@ -78,7 +78,7 @@ The C# entry point reads the configured SQLite database, sends jobs to the Playw
 
 ### Set Up Automatic Scraping (Windows)
 
-For an existing installation, build with `dotnet build scheduler -c Release`, then open **Schedule** and select **Save schedule** to store the current C# task action. The manager recognizes older task definitions and reuses their saved database path. Older PowerShell actions still forward to C#.
+For an existing installation, build with `dotnet build scheduler -c Release`. If the task still points to the old PowerShell launcher, open **Schedule** and select **Save schedule** to switch its action to C#. The manager recognizes the old definition and reuses its saved database path.
 
 1. Start the website as your normal Windows user and open **Schedule**.
 2. Choose **Every day** or **Selected weekdays**, choose the local Windows time, then select **Install schedule**.
@@ -86,10 +86,10 @@ For an existing installation, build with `dotnet build scheduler -c Release`, th
 
 You no longer need to type any Task Scheduler commands. The scraper keeps running independently of the website once scheduled. The Windows user must be **signed in** under the default task setup. The site must run under the same user as the managed task, and the task is limited to `\PriceWatchLocalScraper`.
 
-For existing command-line workflows, the optional one-time script remains available:
+You can also save a daily schedule from the project folder.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-scheduler.ps1 -At "09:00"
+.\scheduler\bin\Release\net10.0\ScheduleManager.exe save 09:00 daily Monday
 ```
 
 To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. Scheduled C# runs write stdout and stderr logs under `logs/` and return their exit code to Windows.

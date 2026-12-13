@@ -48,7 +48,7 @@ literal so Tailwind can discover them at build time.
 - Put JSX elements, props, and conditional branches on separate lines.
 - Name important intermediate values (e.g. `belowTarget`, `scheduleLocked`).
 - Keep SQL inside template literals; SQL structure was not changed.
-- Avoid adding dependencies or modifying Python/PowerShell business logic for
+- Avoid adding dependencies or modifying scraper or scheduler logic for
   cosmetic frontend changes.
 
 ## Running on Windows

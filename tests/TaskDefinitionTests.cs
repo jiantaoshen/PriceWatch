@@ -18,6 +18,7 @@ public class TaskDefinitionTests
         var ns = TaskDefinition.Ns;
         var action = definition.Element(ns + "Actions")!.Element(ns + "Exec")!;
         Assert.Equal($"launch-scrape \"{fixture.Path}\"", (string?)action.Element(ns + "Arguments"));
+        Assert.False(task.ReadLaunch(action)!.UsesLegacyScript);
         Assert.Null(task.GetMismatch(definition, sid, user => user));
         Assert.Equal(false, (bool?)definition.Element(ns + "Settings")?.Element(ns + "Enabled"));
 
@@ -30,6 +31,7 @@ public class TaskDefinitionTests
         action.SetElementValue(ns + "Arguments", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{legacy}\" -PythonPath \"{python}\"");
         Assert.NotNull(task.ReadLaunch(action));
         Assert.Null(task.ReadLaunch(action)!.DatabasePath);
+        Assert.True(task.ReadLaunch(action)!.UsesLegacyScript);
         Assert.Null(task.GetMismatch(definition, sid, user => user));
         action.AddAfterSelf(new XElement(action));
         Assert.NotNull(task.GetMismatch(definition, sid, user => user));

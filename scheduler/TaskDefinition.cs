@@ -81,7 +81,7 @@ internal sealed class TaskDefinition(string root)
         if (!paths.Success || !Path.IsPathFullyQualified(paths.Groups[1].Value)
             || (paths.Groups[2].Success && !Path.IsPathFullyQualified(paths.Groups[2].Value)))
             return null;
-        return new(paths.Groups[2].Success ? paths.Groups[2].Value : legacy ? null : paths.Groups[1].Value);
+        return new(paths.Groups[2].Success ? paths.Groups[2].Value : legacy ? null : paths.Groups[1].Value, legacy);
     }
 
     internal static (string? Frequency, string? At, string[] Days) ReadSchedule(XElement task)
@@ -119,4 +119,4 @@ internal sealed class TaskDefinition(string root)
     }
 }
 
-internal sealed record TaskLaunch(string? DatabasePath);
+internal sealed record TaskLaunch(string? DatabasePath, bool UsesLegacyScript);

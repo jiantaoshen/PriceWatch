@@ -48,8 +48,13 @@ internal static class Program
                 Console.WriteLine("Notification submitted to Windows Shell.");
                 return 0;
             }
-            var command = ScheduleCommand.Parse(args);
             var manager = new ScheduleManager(root, worker);
+            if (args is ["verify"])
+            {
+                await ProjectVerifier.RunAsync(root, manager, worker);
+                return 0;
+            }
+            var command = ScheduleCommand.Parse(args);
             Console.WriteLine(JsonSerializer.Serialize(await manager.ExecuteAsync(command), Json));
             return 0;
         }

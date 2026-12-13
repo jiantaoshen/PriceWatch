@@ -9,6 +9,7 @@ namespace PriceWatch.Scheduler;
 [SupportedOSPlatform("windows")]
 internal sealed class ScheduleManager(string root, WorkerClient worker)
 {
+    internal const string LaunchUpdateMessage = "Open Schedule and select Save schedule to update the legacy task action.";
     private const int CreateTask = 2;
     private const int UpdateTask = 4;
     private const int InteractiveToken = 3;
@@ -38,7 +39,9 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
             return Describe(registered, sid);
         }
 
-        RequireManaged(existing, sid);
+        var installedDefinition = RequireManaged(existing, sid);
+        if (command.Operation is "run" or "enable" && UsesLegacyScript(installedDefinition))
+            throw new InvalidOperationException(LaunchUpdateMessage);
         dynamic task = existing!;
         switch (command.Operation)
         {
@@ -108,8 +111,12 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
         };
         return new(true, mismatch is null, mismatch, state,
             FormatDate((DateTime)task.NextRunTime), FormatDate((DateTime)task.LastRunTime),
-            unchecked((uint)(int)task.LastTaskResult), frequency, at, days);
+            unchecked((uint)(int)task.LastTaskResult), frequency, at, days,
+            mismatch is null && UsesLegacyScript(xml));
     }
+
+    private bool UsesLegacyScript(XElement task) =>
+        definition.ReadLaunch(task.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec"))?.UsesLegacyScript == true;
 
     private XElement RequireManaged(object? task, string sid)
     {
@@ -147,4 +154,4 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
 internal sealed record TaskStatus(
     bool Installed, bool Managed, string? MismatchReason = null, string? State = null,
     string? NextRun = null, string? LastRun = null, uint? LastResult = null,
-    string? Frequency = null, string? At = null, string[]? Days = null);
+    string? Frequency = null, string? At = null, string[]? Days = null, bool RequiresLaunchUpdate = false);
