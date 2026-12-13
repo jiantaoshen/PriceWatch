@@ -3,7 +3,20 @@ param(
     [string]$At = '09:00',
     [string]$PythonPath = ''
 )
-# Backward-compatible command-line installer. The UI invokes manage-scheduler.ps1 directly.
+# Backward-compatible command-line installer for the C# schedule manager.
 $ErrorActionPreference = 'Stop'
-& (Join-Path $PSScriptRoot 'manage-scheduler.ps1') -Operation save -At $At -Frequency daily -PythonPath $PythonPath
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$root = Split-Path -Parent $PSScriptRoot
+$manager = Join-Path $root 'scheduler\bin\Release\net10.0\ScheduleManager.exe'
+if (-not (Test-Path -LiteralPath $manager -PathType Leaf)) {
+    throw 'Schedule manager missing. Run: dotnet build scheduler -c Release'
+}
+$arguments = @('save', $At, 'daily', 'Monday')
+if ($PythonPath) { $arguments += $PythonPath }
+Push-Location -LiteralPath $root
+try {
+    & $manager @arguments
+    $code = $LASTEXITCODE
+} finally {
+    Pop-Location
+}
+exit $code

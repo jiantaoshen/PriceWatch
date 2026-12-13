@@ -1,6 +1,6 @@
 /**
  * Loopback-only HTTP API for the single PriceWatch Windows scheduled task.
- * Never accept executable paths, task names or arbitrary PowerShell commands.
+ * The server selects the executable and task. Requests supply only schedule settings.
  */
 import { execFile } from "node:child_process";
 import path from "node:path";
@@ -10,7 +10,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const exec = promisify(execFile);
-const script = path.resolve(process.cwd(), "scripts", "manage-scheduler.ps1");
+const manager = path.resolve(
+  process.cwd(),
+  "scheduler",
+  "bin",
+  "Release",
+  "net10.0",
+  "ScheduleManager.exe",
+);
 const validOperations = new Set([
   "save",
   "run",
@@ -98,36 +105,15 @@ function blocked(request: Request, write: boolean): Response | null {
   return null;
 }
 
-/** Execute the one fixed PowerShell helper and parse its structured JSON. */
+/** Execute the schedule manager and parse its structured JSON. */
 async function invoke(args: string[]): Promise<Response> {
-  const powershell = path.join(
-    process.env.SystemRoot || "C:\\Windows",
-    "System32",
-    "WindowsPowerShell",
-    "v1.0",
-    "powershell.exe",
-  );
-
   try {
-    const { stdout } = await exec(
-      powershell,
-      [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        script,
-        ...args,
-      ],
-      {
-        cwd: process.cwd(),
-        windowsHide: true,
-        timeout: 30_000,
-        maxBuffer: 256 * 1024,
-      },
-    );
+    const { stdout } = await exec(manager, args, {
+      cwd: process.cwd(),
+      windowsHide: true,
+      timeout: 30_000,
+      maxBuffer: 256 * 1024,
+    });
 
     const result: unknown = JSON.parse(stdout.trim());
     if (
@@ -155,7 +141,9 @@ async function invoke(args: string[]): Promise<Response> {
       ? stderr.split(/\r?\n/).filter(Boolean).slice(-1)[0].slice(0, 400)
       : details.killed
         ? "Windows Task Scheduler did not respond in time."
-        : "Scheduler operation failed. Check Windows permissions, Python, the .NET scraper setup and the database.";
+        : details.code === "ENOENT"
+          ? "Schedule manager missing. Run: dotnet build scheduler -c Release"
+          : "Scheduler operation failed. Check Windows permissions, Python, the .NET scraper setup and the database.";
 
     return json({ error: message }, 500);
   }
@@ -163,7 +151,7 @@ async function invoke(args: string[]): Promise<Response> {
 
 export async function GET(request: Request): Promise<Response> {
   const denied = blocked(request, false);
-  return denied || invoke(["-Operation", "status"]);
+  return denied || invoke(["status"]);
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -214,7 +202,7 @@ export async function POST(request: Request): Promise<Response> {
     if (keys.length !== 1) {
       return json({ error: "Unexpected operation parameters." }, 400);
     }
-    return invoke(["-Operation", command.operation]);
+    return invoke([command.operation]);
   }
 
   if (
@@ -237,13 +225,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   return invoke([
-    "-Operation",
     "save",
-    "-At",
     command.at,
-    "-Frequency",
     command.frequency,
-    "-Days",
     command.days[0] ? command.days.join(",") : "Monday",
   ]);
 }

@@ -31,6 +31,7 @@ lib/queries.ts       页面只读查询
 lib/write-*.ts       商品、来源、报价变更
 lib/price-exclusions.ts   可疑报价软删除并回算最低价
 lib/alerts.ts       价格提醒事件历史查询
+scheduler/           C# 计划任务管理，通过 Windows Task Scheduler COM 接口返回 JSON
 scraper/run_once.py  抓取调度、JSON 子进程接口与运行状态
 scraper/PlaywrightWorker/  C# Firefox 抓取、价格提取与网络校验
 scraper/price_store.py 结果保存与最低价更新
@@ -73,7 +74,7 @@ Playwright 抓取相对来源的上次有效（未排除）单位价变化超过
 - Windows 通知需要交互式 Windows 会话；勿扰模式可能抑制横幅，成功提交不代表用户一定看见。
 - C# 抓取进程通过 `Microsoft.Playwright` NuGet 包驱动 Firefox，对 HTTP(S) 请求与重定向逐跳做公网校验，通过 `APIRequestContext` 的 `MaxRedirects = 0` 禁用自动跟随。每个商品来源使用独立 context，关闭 Service Workers、WebSockets 和下载，并限制请求数、跳转数和响应大小。DNS 校验与实际连接之间仍存在竞态。
 - Windows 通知测试要求 Next.js 运行环境能找到 Python（可用 `PRICEWATCH_PYTHON` 指定），不新增依赖。
-- Windows Task Scheduler 通过独立 `scripts/run-scraper.ps1` 运行 Python 入口，由它启动已构建的 .NET worker。`scripts/manage-scheduler.ps1` 在用户通过本机网页保存计划时检查 worker 与对应的 Firefox 安装。
+- Windows Task Scheduler 通过独立 `scripts/run-scraper.ps1` 运行 Python 入口，由它启动已构建的 .NET worker。用户通过本机网页保存计划时，C# 管理器检查 worker 与对应的 Firefox 安装。
 - 当前运行环境无法下载 npm 依赖，因此完整 Next.js 构建必须由 Windows `verify-all.ps1` 验证。
 
 ## 验收与切换
@@ -87,9 +88,9 @@ Playwright 抓取相对来源的上次有效（未排除）单位价变化超过
 
 ## Windows 任务计划与 Run now（新版）
 
-- `scripts/manage-scheduler.ps1` 在 Schedule 页面选定每日或每周时间时注册（原安装脚本仍可调用）的 `\PriceWatchLocalScraper`，运行当前 Windows 用户的 Python，采用 Interactive 登录方式与 `IgnoreNew`；计划任务注册是**用户在网页点击保存时才会发生**，解压和 npm 启动不会注册任务。
+- C# 管理器处理 Schedule 页面的每日或每周计划，通过 Windows Task Scheduler 注册固定任务 `\PriceWatchLocalScraper`。任务使用当前 Windows 用户、交互式登录、最低权限和 `IgnoreNew`。网页保存计划和命令行安装入口会触发注册。
 - `scripts/run-scraper.ps1` 以项目绝对路径调用 `scraper/run_once.py`；注入 `PRICEWATCH_SQLITE_PATH`、保存每次 stdout/stderr 和退出码，异常同样返回非零码。
-- `app/api/scheduler/route.ts` 的 GET 查看任务状态；POST 仅接收预定义操作及校验过的时间/星期，通过 `execFile` 调用固定的 `manage-scheduler.ps1` 文件。不接收用户提供的命令，校验本地 Host 和写入请求 Origin；Next.js 只能监听回环地址，不能公网发布。
+- `app/api/scheduler/route.ts` 通过 `execFile` 调用固定的 C# 可执行文件。GET 返回任务状态，POST 接收预定义操作及校验过的时间和星期。路由校验回环地址 Host 和写请求的 Origin。
 - `components/scheduler-control.tsx` 每五秒刷新状态并支持安装、更新、运行、停止、启停和删除。由于调度程序只负责触发，不能保证所有商品均成功。
 - Python 入口持有文件锁，通过标准输入向 C# 进程发送 UTF-8 JSON 任务，从标准输出读取结果，再写入 SQLite。计划任务、网页的 Run now 和命令行共用这条执行路径。
 - 默认用户必须处于已登录状态；如果需要注销后运行，应单独变更 Windows 任务的安全上下文。

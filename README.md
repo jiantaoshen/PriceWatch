@@ -12,7 +12,7 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
 | Scrape orchestration | Python standard library (SQLite, run locking and alert submission) |
 | Notifications | Windows Shell (built-in), no SMTP or new Python dependency |
-| Scheduling | Windows Task Scheduler, PowerShell |
+| Scheduling | Windows Task Scheduler, C# schedule manager, PowerShell scrape launcher |
 
 No cloud database, account login, .NET API, or separate web server is required.
 
@@ -27,6 +27,7 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
    ```powershell
    npm install
+   dotnet build scheduler -c Release
    dotnet build scraper/PlaywrightWorker -c Release
    dotnet scraper/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll --install-browser
    python scraper/run_once.py --check-worker
@@ -78,6 +79,8 @@ The Python entry point sends jobs to the .NET worker and records its results in 
 
 ### Set Up Automatic Scraping (Windows)
 
+For an existing installation, build the manager with `dotnet build scheduler -c Release`, then open **Schedule** and refresh. The manager recognizes the existing PriceWatch task and its PowerShell scrape launcher.
+
 1. Start the website as your normal Windows user and open **Schedule**.
 2. Choose **Every day** or **Selected weekdays**, choose the local Windows time, then select **Install schedule**.
 3. Later, select **Save schedule** to change it. **Run now**, **Stop current run**, **Enable/Disable schedule** and **Delete scheduled task** are available from this page.
@@ -104,7 +107,7 @@ If you use `PRICEWATCH_SQLITE_PATH`, set it before starting the website and save
 - Your Windows user must be signed in to an interactive desktop when the scheduled scraper runs. Windows Do Not Disturb/Focus Assist or per-app notification settings can suppress the banner; a successful call means submitted to Windows, **not guaranteed viewed**. Failed submissions are marked Failed and, as with the original mail behavior, are not automatically retried. Test with the **Send test notification** button before relying on alerts.
 - The .NET worker checks every HTTP(S) redirect before fetching it, rejects local and non-public destinations and nonstandard ports, blocks Service Workers, WebSockets, downloads, images, media and fonts, and limits redirects, requests and response sizes. Each product source uses a fresh Firefox context. Check Scrape runs for errors after upgrading.
 - These guards do **not** guarantee a hard OS network sandbox: a DNS rebinding race between validation and the actual HTTP connection is still possible. Prefer trusted public stores; for scraping hostile sites, add OS-level outbound firewall restrictions or a secure proxy.
-- Schedule management requires Windows. Windows operations were not executable in the Linux verification environment; run `scripts/verify-all.ps1` and test creating a schedule on your Windows PC.
+- From the project folder, run `.\scheduler\bin\Release\net10.0\ScheduleManager.exe status` to check the task definition and status under the same Windows account as the website.
 - See [DESIGN.md](DESIGN.md) for architecture and implementation details.
 
 ### Scheduler shows a task ownership mismatch

@@ -15,3 +15,5 @@ __pycache__/
 /scraper/PlaywrightWorker.Tests/bin/
 /scraper/PlaywrightWorker.Tests/obj/
 /scraper/PlaywrightWorker.Tests/TestResults/
+/scheduler/bin/
+/scheduler/obj/

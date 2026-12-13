@@ -18,6 +18,8 @@ if (-not (Test-Path "data/pricewatch.sqlite3") -and
 }
 
 Run-Checked "npm.cmd" @("install")
+Run-Checked "dotnet" @("build", "scheduler", "-c", "Release")
+Run-Checked ".\scheduler\bin\Release\net10.0\ScheduleManager.exe" @("status")
 Run-Checked "dotnet" @("build", "scraper/PlaywrightWorker", "-c", "Release")
 Run-Checked "dotnet" @("scraper/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll", "--install-browser")
 Run-Checked "python" @("scraper/run_once.py", "--check-worker")
