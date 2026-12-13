@@ -1,14 +1,10 @@
-import Link from "next/link";
+import { Link, useSearchParams } from "react-router-dom";
+import { LoadState } from "../../components/load-state";
 import { PageHeading } from "../../components/page-heading";
 import { money, text, time } from "../../lib/format";
-import { recentRuns, resultsForRun } from "../../lib/queries";
+import { useApi } from "../../lib/api";
+import type { RunsData } from "../../lib/contracts";
 import { cx, ui } from "../../lib/ui";
-
-export const dynamic = "force-dynamic";
-
-type RunsProps = {
-  searchParams: Promise<{ id?: string }>;
-};
 
 function statusClass(value: unknown): string {
   if (value === "Success") return ui.tagGood;
@@ -16,11 +12,12 @@ function statusClass(value: unknown): string {
   return ui.tagWarn;
 }
 
-export default async function Runs({ searchParams }: RunsProps) {
-  const { id } = await searchParams;
-  const runs = recentRuns();
-  const selectedId = id && runs.some((run) => run.id === id) ? id : undefined;
-  const results = selectedId ? resultsForRun(selectedId) : [];
+export default function Runs() {
+  const [params] = useSearchParams();
+  const id = params.get("id") ?? "";
+  const state = useApi<RunsData>(`/api/runs?id=${encodeURIComponent(id)}`);
+  if (!state?.data) return <LoadState error={state?.error} />;
+  const { runs, selectedId, results } = state.data;
   const latest = runs[0];
 
   const metrics = [
@@ -74,7 +71,7 @@ export default async function Runs({ searchParams }: RunsProps) {
                   <td className={ui.td}>{run.suspicious}</td>
                   <td className={ui.td}>
                     <Link
-                      href={`/runs?id=${encodeURIComponent(text(run.id))}`}
+                      to={`/runs?id=${encodeURIComponent(text(run.id))}`}
                       className="font-semibold text-brand hover:underline"
                     >
                       View results →
@@ -94,7 +91,7 @@ export default async function Runs({ searchParams }: RunsProps) {
         <section className={ui.panel}>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">Run results</h2>
-            <Link className="text-brand hover:underline" href="/runs">
+            <Link className="text-brand hover:underline" to="/runs">
               Close
             </Link>
           </div>

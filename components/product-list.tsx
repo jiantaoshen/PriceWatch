@@ -1,100 +1,14 @@
-import Link from "next/link";
-import type { Row } from "../lib/db";
+import { Link } from "react-router-dom";
+import type { ProductListData } from "../lib/contracts";
 import { text } from "../lib/format";
-import { listItems } from "../lib/queries";
 import { cx, ui } from "../lib/ui";
 import { PageHeading } from "./page-heading";
 import { ProductCard } from "./product-card";
 
-type ProductListProps = {
-  filter: string;
-  search: string;
-  sort?: string;
-};
+type ProductListProps = { filter: string; search: string; sort: string; data: ProductListData };
 
-function isBelowTarget(item: Row): boolean {
-  return (
-    item.current_unit_price != null &&
-    item.target_unit_price != null &&
-    Number(item.current_unit_price) <= Number(item.target_unit_price)
-  );
-}
-
-function isPriceDrop(item: Row): boolean {
-  return (
-    item.current_unit_price != null &&
-    item.previous_unit_price != null &&
-    Number(item.current_unit_price) < Number(item.previous_unit_price)
-  );
-}
-
-function isPriceIncrease(item: Row): boolean {
-  return (
-    item.current_unit_price != null &&
-    item.previous_unit_price != null &&
-    Number(item.current_unit_price) > Number(item.previous_unit_price)
-  );
-}
-
-export function ProductList({
-  filter,
-  search,
-  sort = "name",
-}: ProductListProps) {
-  const all = listItems();
-  const active = all.filter((item) => !item.archived_at);
-
-  const counts = {
-    active: active.length,
-    archived: all.length - active.length,
-    below: active.filter(isBelowTarget).length,
-    drops: active.filter(isPriceDrop).length,
-    increases: active.filter(isPriceIncrease).length,
-  };
-
-  const selected = all.filter((item) => {
-    if (filter === "archived") return Boolean(item.archived_at);
-    if (item.archived_at) return false;
-
-    switch (filter) {
-      case "below":
-        return isBelowTarget(item);
-      case "drops":
-        return isPriceDrop(item);
-      case "increases":
-        return isPriceIncrease(item);
-      default:
-        return true;
-    }
-  });
-
-  const query = search.toLowerCase();
-  const visible = selected.filter((item) =>
-    `${text(item.name)} ${text(item.current_stores)}`
-      .toLowerCase()
-      .includes(query),
-  );
-
-  visible.sort((a, b) => {
-    if (sort === "price") {
-      return (
-        Number(a.current_unit_price ?? Infinity) -
-        Number(b.current_unit_price ?? Infinity)
-      );
-    }
-
-    if (sort === "gap") {
-      return (
-        Number(a.current_unit_price ?? Infinity) -
-        Number(a.target_unit_price ?? 0) -
-        (Number(b.current_unit_price ?? Infinity) -
-          Number(b.target_unit_price ?? 0))
-      );
-    }
-
-    return text(a.name).localeCompare(text(b.name));
-  });
-
+export function ProductList({ filter, search, sort, data }: ProductListProps) {
+  const { counts, items: visible } = data;
   const filters = [
     { id: "active", label: "Active", count: counts.active },
     { id: "below", label: "Below target", count: counts.below },
@@ -109,7 +23,7 @@ export function ProductList({
         title="Products"
         description="Compare normalized prices, watch targets, and keep archived items for later."
         action={
-          <Link href="/items/new" className={ui.button}>
+          <Link to="/items/new" className={ui.button}>
             + Add product
           </Link>
         }
@@ -119,7 +33,7 @@ export function ProductList({
         {filters.map(({ id, label, count }) => (
           <Link
             key={id}
-            href={`/?filter=${id}`}
+            to={`/?filter=${id}`}
             className={cx(
               "rounded-lg border border-line px-3 py-2 text-[13px] font-semibold no-underline",
               filter === id
@@ -170,7 +84,7 @@ export function ProductList({
       {visible.length > 0 ? (
         <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((item) => (
-            <ProductCard key={text(item.id)} item={item} />
+            <ProductCard key={text(item.item.id)} {...item} />
           ))}
         </section>
       ) : (

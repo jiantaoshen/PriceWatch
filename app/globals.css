@@ -1,4 +1,4 @@
-/* Tailwind CSS 4: design tokens are shared by all Next.js pages. */
+/* Tailwind CSS 4: design tokens are shared by all pages. */
 @import "tailwindcss";
 
 /* Explicit source paths keep shared class strings discoverable in Tailwind v4. */

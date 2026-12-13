@@ -1,14 +1,11 @@
-"use server";
-
 // A sample notification must not create a price-alert event in SQLite.
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
-import { redirect } from "next/navigation";
 
 const exec = promisify(execFile);
 
-export async function testNotificationAction() {
+export async function testNotification() {
   let status = "sent";
 
   try {
@@ -30,5 +27,5 @@ export async function testNotificationAction() {
     status = "error";
   }
 
-  redirect(`/notifications?message=${status}`);
+  return status;
 }

@@ -1,20 +1,17 @@
+import { useSearchParams } from "react-router-dom";
+import { LoadState } from "../../components/load-state";
+import { MutationForm } from "../../components/mutation-form";
 import { PageHeading } from "../../components/page-heading";
-import { recentAlerts } from "../../lib/alerts";
+import { useApi } from "../../lib/api";
+import type { Row } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
 import { cx, ui } from "../../lib/ui";
-import { testNotificationAction } from "./actions";
-
-export const dynamic = "force-dynamic";
-
-type NotificationsProps = {
-  searchParams: Promise<{ message?: string }>;
-};
-
-export default async function Notifications({
-  searchParams,
-}: NotificationsProps) {
-  const { message } = await searchParams;
-  const events = recentAlerts();
+export default function Notifications() {
+  const [params] = useSearchParams();
+  const message = params.get("message");
+  const state = useApi<Row[]>("/api/notifications");
+  if (!state?.data) return <LoadState error={state?.error} />;
+  const events = state.data;
 
   return (
     <>
@@ -32,17 +29,17 @@ export default async function Notifications({
         >
           {message === "sent"
             ? "Notification submitted to Windows. Visibility depends on Windows notification settings."
-            : "Windows notification failed. Check the Next.js terminal and that you are signed into the Windows desktop."}
+            : "Windows notification failed. Check the terminal and that you are signed into the Windows desktop."}
         </div>
       )}
 
       <section className={ui.panel}>
         <h2 className={ui.sectionTitle}>Desktop notification</h2>
-        <form action={testNotificationAction}>
+        <MutationForm endpoint="/api/notifications/test">
           <button className={ui.secondaryButton} type="submit">
             Send test notification
           </button>
-        </form>
+        </MutationForm>
       </section>
 
       <section className={ui.panel}>

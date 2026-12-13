@@ -11,9 +11,9 @@ legacy `.classic-*` stylesheet remains.
 | `lib/ui.ts` | Shared Tailwind classes for buttons, fields, panels, tables and status badges |
 | `components/page-heading.tsx` | Shared page title, description, and optional action |
 | `components/product-card.tsx` | Product card presentation |
-| `components/product-list.tsx` | Product filters, sorting and card listing |
+| `components/product-list.tsx` | Product filter controls and card presentation |
 | `components/scheduler-control.tsx` | Client-side Windows task UI, status fetch and actions |
-| `app/**/page.tsx` | Readable multiline page JSX and forms |
+| `app/pages/*.tsx` | Readable multiline page JSX and forms |
 
 ## How to change a style
 

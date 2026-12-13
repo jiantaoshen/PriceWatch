@@ -1,7 +1,7 @@
-import Link from "next/link";
-import { PageHeading } from "../../../components/page-heading";
-import { ui } from "../../../lib/ui";
-import { saveItemAction } from "../../actions";
+import { Link } from "react-router-dom";
+import { MutationForm } from "../../components/mutation-form";
+import { PageHeading } from "../../components/page-heading";
+import { ui } from "../../lib/ui";
 
 export default function NewItem() {
   return (
@@ -12,7 +12,7 @@ export default function NewItem() {
       />
 
       <section className={`${ui.panel} max-w-[720px]`}>
-        <form className={ui.form} action={saveItemAction}>
+        <MutationForm className={ui.form} endpoint="/api/mutations/save-item">
           <label className={ui.label}>
             Name
             <input className={ui.field} name="name" maxLength={500} required />
@@ -64,9 +64,9 @@ export default function NewItem() {
 
           <div className={ui.buttonRow}>
             <button className={ui.button} type="submit">Save item</button>
-            <Link className={ui.secondaryButton} href="/">Cancel</Link>
+            <Link className={ui.secondaryButton} to="/">Cancel</Link>
           </div>
-        </form>
+        </MutationForm>
       </section>
     </>
   );

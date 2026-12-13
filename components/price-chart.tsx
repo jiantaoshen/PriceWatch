@@ -1,4 +1,4 @@
-import type { Row } from "../lib/db";
+import type { Row } from "../lib/contracts";
 import { money, time } from "../lib/format";
 import { ui } from "../lib/ui";
 

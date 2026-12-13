@@ -10,9 +10,9 @@ internal static class ProjectVerifier
         if (!File.Exists(database))
             throw new FileNotFoundException($"SQLite database not found: {database}");
 
-        const string next = "node_modules/next/dist/bin/next";
+        const string vite = "node_modules/vite/bin/vite.js";
         const string tsc = "node_modules/typescript/bin/tsc";
-        if (!File.Exists(Path.Combine(root, next)) || !File.Exists(Path.Combine(root, tsc)))
+        if (!File.Exists(Path.Combine(root, vite)) || !File.Exists(Path.Combine(root, tsc)))
             throw new InvalidOperationException("Run npm install from the project folder before verification.");
 
         await worker.CheckAsync();
@@ -21,7 +21,7 @@ internal static class ProjectVerifier
         await RunStepAsync(root, "dotnet.exe", "run", "--project", "tests", "-c", "Release", "-p:BuildProjectReferences=false");
         await RunStepAsync(root, "node.exe", "scripts/check-db.mjs");
         await RunStepAsync(root, "node.exe", "scripts/smoke-db.mjs");
-        await RunStepAsync(root, "node.exe", next, "build");
+        await RunStepAsync(root, "node.exe", vite, "build");
         await RunStepAsync(root, "node.exe", tsc, "--noEmit");
 
         Console.WriteLine("Checking Windows Task Scheduler status...");

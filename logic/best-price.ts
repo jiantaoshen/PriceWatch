@@ -3,7 +3,7 @@
  * Precision tolerance and snapshot rules are intentionally unchanged.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { all, one } from "./db";
+import { all, one } from "./db.ts";
 
 export function refreshBest(
   db: DatabaseSync,
