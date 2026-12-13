@@ -1,7 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { LoadState } from "../../components/load-state";
 import { MutationForm } from "../../components/items/mutation-form";
-import { PageHeading } from "../../components/page-heading";
 import { useApi } from "../../lib/api";
 import type { Row } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
@@ -15,10 +14,12 @@ export default function Notifications() {
 
   return (
     <>
-      <PageHeading
-        title="Windows notifications"
-        description="Automatic local alerts when a newly accepted scraped best price is at or below its target. Each best-price state is alerted at most once."
-      />
+      <header className="mb-6">
+        <h1 className={ui.pageTitle}>Windows notifications</h1>
+        <p className={ui.subtitle}>
+          Automatic local alerts when a newly accepted scraped best price is at or below its target. Each best-price state is alerted at most once.
+        </p>
+      </header>
 
       {message && (
         <div

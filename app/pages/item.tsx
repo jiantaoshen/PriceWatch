@@ -2,7 +2,6 @@ import { Link, useParams } from "react-router-dom";
 import { ItemFormula } from "../../components/items/itemformula";
 import { LoadState } from "../../components/load-state";
 import { MutationForm } from "../../components/items/mutation-form";
-import { PageHeading } from "../../components/page-heading";
 import { PriceChart } from "../../components/items/price-chart";
 import { useApi } from "../../lib/api";
 import type { ItemDetails } from "../../lib/contracts";
@@ -18,16 +17,16 @@ export default function ItemPage() {
 
   return (
     <>
-      <PageHeading
-        eyebrow="ITEM DETAILS"
-        title={text(item.name)}
-        description={`Current lowest price: ${money(item.current_price, currency)}`}
-        action={
-          <Link className={ui.secondaryButton} to="/">
-            Back to list
-          </Link>
-        }
-      />
+      <header className={ui.pageHeading}>
+        <div>
+          <p className={ui.eyebrow}>ITEM DETAILS</p>
+          <h1 className={ui.pageTitle}>{text(item.name)}</h1>
+          <p className={ui.subtitle}>Current lowest price: {money(item.current_price, currency)}</p>
+        </div>
+        <Link className={ui.secondaryButton} to="/">
+          Back to list
+        </Link>
+      </header>
 
       {item.archived_at && (
         <MutationForm

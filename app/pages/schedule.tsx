@@ -1,14 +1,15 @@
-import { PageHeading } from "../../components/page-heading";
 import { SchedulerControl } from "../../components/scheduler-control";
 import { ui } from "../../lib/ui";
 
 export default function Schedule() {
   return (
     <>
-      <PageHeading
-        title="Schedule"
-        description="Install and manage Windows Task Scheduler from the website. No manual PowerShell commands required."
-      />
+      <header className="mb-6">
+        <h1 className={ui.pageTitle}>Schedule</h1>
+        <p className={ui.subtitle}>
+          Install and manage Windows Task Scheduler from the website. No manual PowerShell commands required.
+        </p>
+      </header>
 
       <SchedulerControl />
 

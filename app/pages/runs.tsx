@@ -1,6 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { LoadState } from "../../components/load-state";
-import { PageHeading } from "../../components/page-heading";
 import { money, text, time } from "../../lib/format";
 import { useApi } from "../../lib/api";
 import type { RunsData } from "../../lib/contracts";
@@ -29,10 +28,10 @@ export default function Runs() {
 
   return (
     <>
-      <PageHeading
-        title="Scrape runs"
-        description="Recent crawler executions and their source-level results from SQLite."
-      />
+      <header className="mb-6">
+        <h1 className={ui.pageTitle}>Scrape runs</h1>
+        <p className={ui.subtitle}>Recent crawler executions and their source-level results from SQLite.</p>
+      </header>
 
       <div className={ui.metricGrid}>
         {metrics.map(({ label, value }) => (
