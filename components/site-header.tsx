@@ -44,7 +44,7 @@ export function SiteHeader({ scheduler, connected }: { scheduler: boolean; conne
                   navLink,
                   active
                     ? "bg-[#f0f4f9] text-ink"
-                    : "text-muted",
+                    : "text-muted-foreground",
                 )}
               >
                 {tab.title}

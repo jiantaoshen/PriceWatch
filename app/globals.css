@@ -13,8 +13,6 @@
 
 @theme {
   --color-ink: #182033;
-  --color-muted: #5f6c84;
-  --color-surface: #fafbfd;
   --color-soft: #f4f7fb;
   --color-line: #dce8f5;
   --color-brand: #5576a3;
@@ -81,7 +79,7 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
+  --background: #fafbfd;
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -92,7 +90,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: #5f6c84;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);

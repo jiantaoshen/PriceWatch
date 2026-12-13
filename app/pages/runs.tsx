@@ -119,7 +119,7 @@ export default function Runs() {
                       </span>
                     </td>
                     <td className={ui.td}>{money(result.scraped_price)}</td>
-                    <td className={cx(ui.td, "text-muted")}>
+                    <td className={cx(ui.td, "text-muted-foreground")}>
                       {result.error || result.suspicious_reason || "—"}
                     </td>
                   </tr>

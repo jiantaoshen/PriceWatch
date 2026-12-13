@@ -16,14 +16,14 @@ internal sealed class PriceStore(SqliteStore db)
         string? suspicious = null;
         decimal? price = null;
         decimal? unit = null;
-        var quantityValid = TryNumber(job.DefaultQuantity, out var quantity) && quantity > 0 && quantity <= Maximum;
+        var quantityValid = TryNumber(job.ComparisonQuantity, out var quantity) && quantity > 0 && quantity <= Maximum;
         if (result?.Ok != true)
             error = string.IsNullOrEmpty(result?.Error) ? (result is null ? "Worker returned no result" : "Scraper returned no price") : result.Error;
         else if (result.Price is not double value || !TryNumber(value.ToString("R", CultureInfo.InvariantCulture), out var raw)
             || raw < 0 || raw > Maximum)
             error = "Price must be a finite, nonnegative number";
         else if (!quantityValid)
-            error = "Source quantity must be greater than zero and within the supported range.";
+            error = "Comparison quantity must be greater than zero and within the supported range.";
         else
         {
             price = decimal.Round(raw, 4);

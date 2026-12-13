@@ -1,6 +1,6 @@
 import { excludeSuspiciousPrice } from "./price-exclusions.ts";
 import {
-  addSource, archiveItem, archiveSource, required, restoreItem, restoreSource, saveItem, setSourceScraping,
+  addSource, archiveItem, archiveSource, required, restoreItem, restoreSource, saveItem,
 } from "./write-items.ts";
 import { addManualPrice } from "./write-prices.ts";
 
@@ -36,7 +36,6 @@ export function updatePrices(operation: string, form: FormData): string | undefi
       return detail(addManualPrice(form));
     case "archive-source":
     case "restore-source":
-    case "set-source-scraping":
     case "exclude-price": {
       const id = required(form.get("item_id"));
       if (operation === "exclude-price") {
@@ -44,10 +43,9 @@ export function updatePrices(operation: string, form: FormData): string | undefi
       } else {
         const source = Number(form.get("source_id"));
         if (operation === "archive-source") archiveSource(source, id);
-        else if (operation === "restore-source") {
+        else {
           restoreSource(source, id, form.has("current_source_id") ? currentSourceId(form) : null);
         }
-        else setSourceScraping(source, id, form.get("enabled") === "1");
       }
       return detail(id);
     }

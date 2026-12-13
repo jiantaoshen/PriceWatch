@@ -26,7 +26,7 @@ export function ProductCard({ item, belowTarget, changePercent }: ProductCardDat
           {text(item.name)}
         </h3>
 
-        <div className="mb-7 flex flex-wrap gap-3 text-xs text-muted">
+        <div className="mb-7 flex flex-wrap gap-3 text-xs text-muted-foreground">
           <span>{item.sources} stores</span>
           <span>
             {archived
@@ -37,7 +37,7 @@ export function ProductCard({ item, belowTarget, changePercent }: ProductCardDat
           </span>
         </div>
 
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           Last known unit price
         </p>
         <p
@@ -49,7 +49,7 @@ export function ProductCard({ item, belowTarget, changePercent }: ProductCardDat
           {money(item.current_unit_price, currency)}
         </p>
 
-        <p className="mb-6 min-h-5 text-[13px] text-muted">
+        <p className="mb-6 min-h-5 text-[13px] text-muted-foreground">
           {item.current_stores ? (
             <>
               Best at <strong className="font-semibold text-ink">{text(item.current_stores)}</strong>
@@ -61,13 +61,13 @@ export function ProductCard({ item, belowTarget, changePercent }: ProductCardDat
 
         <div className="grid grid-cols-2 gap-2.5">
           <div className="min-w-0 rounded-xl border border-line p-3">
-            <p className="mb-2 text-xs text-muted">Target</p>
+            <p className="mb-2 text-xs text-muted-foreground">Target</p>
             <strong className="text-sm font-semibold">
               {money(item.target_unit_price, currency)}
             </strong>
           </div>
           <div className="min-w-0 rounded-xl border border-line p-3">
-            <p className="mb-2 text-xs text-muted">Previous</p>
+            <p className="mb-2 text-xs text-muted-foreground">Previous</p>
             <strong className="text-sm font-semibold">
               {money(item.previous_unit_price, currency)}
             </strong>

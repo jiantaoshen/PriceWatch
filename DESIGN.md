@@ -40,7 +40,7 @@ scripts/             数据健康检查和 Windows 一键测试
 - 本地 API 的写入使用短事务。SQLite 开启外键检查，锁等待 10 秒。
 - 爬虫写入同一数据库，使用独立文件锁并设置锁等待；不启用 WAL。
 - 迁移快照 `migration_audit` 只代表导出时的数据校验，业务变动后不会更新。
-- 对价格的单位处理沿用现有 `comparison_quantity` 和 `default_quantity`。
+- 商品的 `comparison_quantity` 用于计算目标单价和后续抓取的单价。
 - 归档来源不参与最低价；恢复商品后追踪保持关闭。归档来源可从详情页恢复，恢复时自动抓取保持关闭，需单独启用。
 - 不新增表或列；沿用 `scrape_results.review_status='Rejected'` 和 `reviewed_at` 标记软删除，价格历史行及既有提醒事件保留。
 

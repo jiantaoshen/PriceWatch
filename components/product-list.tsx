@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import type { ProductListData } from "../lib/contracts";
 import { text } from "../lib/format";
 import { cx, ui } from "../lib/ui";
-import { PageHeading } from "./page-heading";
 import { ProductCard } from "./product-card";
 
 type ProductListProps = { filter: string; search: string; sort: string; data: ProductListData };
@@ -19,16 +18,6 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
 
   return (
     <>
-      <PageHeading
-        title="Products"
-        description="Compare normalized prices, watch targets, and keep archived items for later."
-        action={
-          <Link to="/items/new" className={ui.button}>
-            + Add product
-          </Link>
-        }
-      />
-
       <nav aria-label="Item filters" className="mb-5 flex flex-wrap gap-2">
         {filters.map(({ id, label, count }) => (
           <Link
@@ -38,7 +27,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
               "rounded-lg border border-line px-3 py-2 text-[13px] font-semibold no-underline",
               filter === id
                 ? "bg-[#edf3f9] text-ink"
-                : "bg-white text-muted hover:bg-soft hover:text-ink",
+                : "bg-white text-muted-foreground hover:bg-soft hover:text-ink",
             )}
           >
             {label} · {count}

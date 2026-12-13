@@ -45,15 +45,38 @@ public class ScrapeRunnerTests
         Assert.Equal("50.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
     }
 
-    [Fact]
-    public async Task DisabledSourcesDoNotStartBrowserOrCreateRun()
+    [Theory]
+    [InlineData("UPDATE tracked_items SET tracking_enabled=0")]
+    [InlineData("UPDATE item_sources SET archived_at='now'")]
+    [InlineData("UPDATE item_sources SET url=NULL")]
+    [InlineData("UPDATE item_sources SET url='  '")]
+    public async Task IneligibleItemsDoNotStartBrowserOrCreateRun(string setup)
     {
         using var fixture = new TestDatabase();
-        fixture.Db.Execute("UPDATE item_sources SET scraping_enabled=0");
+        fixture.Db.Execute(setup);
         var runner = new ScrapeRunner((_, _) => throw new InvalidOperationException("Unexpected fetch"),
             _ => throw new InvalidOperationException("Unexpected notification"));
         Assert.Equal(0, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
         Assert.Equal(1L, fixture.Db.Scalar("SELECT COUNT(*) FROM scrape_runs"));
+    }
+
+    [Fact]
+    public async Task TrackingAndComparisonQuantityComeFromTheItem()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Db.Execute("""
+            UPDATE tracked_items SET comparison_quantity='2.5';
+            UPDATE item_sources SET scraping_enabled=0,default_quantity='10';
+            """);
+        var runner = new ScrapeRunner((jobs, _) =>
+        {
+            Assert.Equal("2.5", Assert.Single(jobs).ComparisonQuantity);
+            return Task.FromResult<IReadOnlyList<ScrapeResult>>([new("item1", 1, true, 50, null, null)]);
+        }, _ => Task.CompletedTask);
+
+        Assert.Equal(0, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
+        Assert.Equal("2.5000", fixture.Db.Scalar("SELECT quantity FROM price_history"));
+        Assert.Equal("20.000000", fixture.Db.Scalar("SELECT current_unit_price FROM tracked_items"));
     }
 
     [Fact]
