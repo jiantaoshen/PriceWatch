@@ -48,7 +48,7 @@ scripts/             数据健康检查和 Windows 一键测试
 
 Playwright 抓取相对来源的上次有效（未排除）单位价变化超过 80% 时，结果为 `Suspicious`。只要价格可用且大于零，直接保存到 `price_history`，参与当前最低价计算，并可能按原规则触发 Windows 目标价通知。详情页显示 `Suspicious` 标识，用户可以单击 `Delete` 软删除；软删除仅设置原 `scrape_results` 的 `review_status='Rejected'` 和 `reviewed_at`，不物理删价、不撤回提醒、不触发新提醒。来源最新价、最低价查询、价格走势图均排除标记为 `Rejected` 的记录；此前未审批的老数据仍留在 `scrape_results`，不自动追溯采纳。纯抓取失败及非法价格只记在运行记录，不进入价格历史；手动录价可选。
 
-## Windows 桌面通知（替换邮件通道）
+## Windows 桌面通知
 
 C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发送提醒。
 
@@ -57,8 +57,6 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 3. 每次扫描最多发送一个汇总 Windows Shell 通知，展示最多三个商品的名称、现价和目标价。Notifications 页面显示所有提醒事件。
 4. C# 在当前桌面会话调用 WinForms `NotifyIcon.ShowBalloonTip`，记录 `Sent`（已提交）或 `Failed`。发送失败时保留抓取结果和失败记录。
 5. `/notifications` 用原有事件表显示历史，并可发送不写入数据库的测试通知。以前已发送的邮件事件依旧显示为历史提醒。
-
-旧版 SMTP/DPAPI 代码已移除，但**不会自动删除**用户 SQLite 中遗留的 `local_email_settings` 表或备份，以免意外丢失用户数据。Windows 10 可显示横幅，Windows 11 的通知可能是短暂横幅而不保留在通知中心；通知还会受到勿扰模式影响。Windows Scheduler 必须使用已登录的交互式 Windows 用户会话运行。
 
 ## 安全和限制
 
