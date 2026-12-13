@@ -7,13 +7,21 @@ import { useApi } from "../../lib/api";
 import type { ItemDetails } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
 import { cx, ui } from "../../lib/ui";
+import { ChevronDown } from "lucide-react"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 
 export default function ItemPage() {
   const { id = "" } = useParams();
   const state = useApi<ItemDetails>(`/api/items/${encodeURIComponent(id)}`);
   if (!state?.data) return <LoadState error={state?.error} />;
-  const { item, sources, archivedSources, history, bestHistory } = state.data;
+  const { item, sources, history, bestHistory } = state.data;
   const currency = text(item.currency);
+  const hasMultipleSources = sources.length > 1;
+  const currentSource = sources.length === 1 ? sources[0] : undefined;
 
   return (
     <>
@@ -41,11 +49,25 @@ export default function ItemPage() {
         </MutationForm>
       )}
 
-      <div className={ui.twoColumns}>
-        <section className={ui.panel}>
-          <h2 className={ui.sectionTitle}>Item Settings</h2>
+    <Collapsible className="mb-5 overflow-hidden rounded-xl border border-line bg-white">
+    <CollapsibleTrigger
+      type="button"
+      className="group flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 text-left font-semibold hover:bg-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+    >
+      <ChevronDown
+        aria-hidden="true"
+        className="size-4 shrink-0 transition-transform group-data-panel-open:rotate-180"
+      />
+      <span className="shrink-0">Item Settings</span>
+      {currentSource && (
+        <span className="ml-auto min-w-0 truncate text-sm font-normal text-muted">
+          {currentSource.store}
+        </span>
+      )}
+    </CollapsibleTrigger>
 
-          <MutationForm className={ui.compactForm} endpoint="/api/mutations/save-item">
+  <CollapsibleContent keepMounted className="border-t border-line p-4">
+        <MutationForm className={ui.compactForm} endpoint="/api/mutations/save-item">
             <input type="hidden" name="id" value={id} />
             <label className={ui.label}>
               Name
@@ -58,16 +80,30 @@ export default function ItemPage() {
               />
             </label>
 
-            <label className={ui.label}>
-              Currency
-              <input
-                className={ui.field}
-                name="currency"
-                defaultValue={currency}
-                maxLength={3}
-                required
-              />
-            </label>
+            <div className={ui.twoColumns}>
+              <label className={ui.label}>
+                Target Price
+                <input
+                  className={ui.field}
+                  name="target_price"
+                  type="number"
+                  min="0"
+                  step="any"
+                  defaultValue={text(item.target_price)}
+                />
+              </label>
+
+              <label className={ui.label}>
+                Currency
+                <input
+                  className={ui.field}
+                  name="currency"
+                  defaultValue={currency}
+                  maxLength={3}
+                  required
+                />
+              </label>
+            </div>
 
             <div className={ui.twoColumns}>
               <label className={ui.label}>
@@ -92,17 +128,6 @@ export default function ItemPage() {
               </label>
             </div>
 
-            <label className={ui.label}>
-              Target Price
-              <input
-                className={ui.field}
-                name="target_price"
-                type="number"
-                min="0"
-                step="any"
-                defaultValue={text(item.target_price)}
-              />
-            </label>
             <label className={ui.checkboxLabel}>
               <input
                 className={ui.checkbox}
@@ -113,234 +138,87 @@ export default function ItemPage() {
               Enable Tracking
             </label>
 
-            <button className={ui.button} type="submit">
-              Save Changes
-            </button>
-          </MutationForm>
+            {hasMultipleSources ? (
+              <p className={ui.muted}>Archive the extra sources below to edit the current source.</p>
+            ) : (
+              <>
+                <input type="hidden" name="current_source_id" value={text(currentSource?.id)} />
+                <div className={ui.twoColumns}>
+                  <label className={ui.label}>
+                    Store Name
+                    <input
+                      className={ui.field}
+                      name="store"
+                      defaultValue={text(currentSource?.store)}
+                      maxLength={200}
+                      required={Boolean(currentSource)}
+                    />
+                  </label>
+                  <label className={ui.label}>
+                    Package Quantity
+                    <input
+                      className={ui.field}
+                      name="default_quantity"
+                      type="number"
+                      min="0.0001"
+                      step="any"
+                      defaultValue={text(currentSource?.default_quantity)}
+                      placeholder="1"
+                      required={Boolean(currentSource)}
+                    />
+                  </label>
+                </div>
+                <label className={ui.label}>
+                  Product URL
+                  <input
+                    className={ui.field}
+                    name="url"
+                    type="url"
+                    defaultValue={text(currentSource?.url)}
+                    maxLength={2048}
+                    placeholder="https://..."
+                  />
+                </label>
+                <label className={ui.label}>
+                  Notes
+                  <input
+                    className={ui.field}
+                    name="note"
+                    defaultValue={text(currentSource?.note)}
+                    maxLength={2000}
+                  />
+                </label>
+                <label className={ui.checkboxLabel}>
+                  <input
+                    className={ui.checkbox}
+                    name="scraping_enabled"
+                    type="checkbox"
+                    defaultChecked={Boolean(currentSource?.scraping_enabled)}
+                  />
+                  Automatic Scraping (requires URL)
+                </label>
+                <p className={ui.small}>
+                  {currentSource
+                    ? "Changing the store or URL archives this source and keeps its price history."
+                    : "Enter a store name to add a source."}
+                </p>
+              </>
+            )}
 
-          {!item.archived_at && (
-            <MutationForm
-              endpoint="/api/mutations/archive-item"
-              className="mt-5 border-t border-line pt-4"
-            >
-              <input type="hidden" name="id" value={id} />
+            <div className="flex gap-3">
+              <button className={cx(ui.button, "self-start")} type="submit" disabled={Boolean(item.archived_at)}>
+                Save Changes
+              </button>
+
+              {!item.archived_at && (
               <button className={ui.dangerButton} type="submit">
                 Archive Item
               </button>
-            </MutationForm>
-          )}
-        </section>
-
-        <section className={ui.panel}>
-          <h2 className={ui.sectionTitle}>Add Source</h2>
-
-          <MutationForm className={ui.compactForm} endpoint="/api/mutations/add-source">
-            <input type="hidden" name="item_id" value={id} />
-            <label className={ui.label}>
-              Store Name
-              <input
-                className={ui.field}
-                name="store"
-                required
-                placeholder="Apotea"
-              />
-            </label>
-            <label className={ui.label}>
-              Product URL
-              <input
-                className={ui.field}
-                name="url"
-                type="url"
-                placeholder="https://..."
-              />
-            </label>
-            <label className={ui.label}>
-              Package Quantity
-              <input
-                className={ui.field}
-                name="default_quantity"
-                type="number"
-                min="0.0001"
-                step="any"
-                defaultValue="1"
-                required
-              />
-            </label>
-            <label className={ui.label}>
-              Notes
-              <input className={ui.field} name="note" />
-            </label>
-            <label className={ui.checkboxLabel}>
-              <input
-                className={ui.checkbox}
-                name="scraping_enabled"
-                type="checkbox"
-                defaultChecked
-              />
-              Automatic Scraping (requires URL)
-            </label>
-            <button className={ui.button} type="submit">
-              Add Source
-            </button>
-          </MutationForm>
-        </section>
-      </div>
-
-      <section className={ui.panel}>
-        <h2 className={ui.sectionTitle}>Sources and Manual Price Entries</h2>
-
-        {sources.length > 0 ? (
-          <div>
-            {sources.map((source) => (
-              <div
-                className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 py-4 first:border-0"
-                key={text(source.id)}
-              >
-                <div className="min-w-[200px] flex-1">
-                  <strong>{source.store}</strong>
-                  <p className={ui.small}>
-                    {source.url ? (
-                      <a
-                        href={text(source.url)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-brand hover:underline"
-                      >
-                        Open Product Page
-                      </a>
-                    ) : (
-                      "Manual Source"
-                    )}{" "}
-                    · {source.scraping_enabled ? "Automatic Scraping" : "Manual"}
-                  </p>
-                  <p className={ui.small}>
-                    Latest: {money(source.last_price, currency)} ·{" "}
-                    {time(source.price_at)}
-                  </p>
-                </div>
-
-                <MutationForm
-                  endpoint="/api/mutations/add-price"
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  <input type="hidden" name="item_id" value={id} />
-                  <input
-                    type="hidden"
-                    name="source_id"
-                    value={text(source.id)}
-                  />
-                  <input
-                    className={cx(ui.field, "w-28!")}
-                    name="price"
-                    type="number"
-                    min="0"
-                    step="any"
-                    required
-                    placeholder="Price"
-                    aria-label="Price"
-                  />
-                  <input
-                    className={cx(ui.field, "w-28!")}
-                    name="quantity"
-                    type="number"
-                    min="0.0001"
-                    step="any"
-                    defaultValue={text(source.default_quantity)}
-                    required
-                    aria-label="Quantity"
-                  />
-                  <button className={ui.button} type="submit">
-                    Record Price
-                  </button>
-                </MutationForm>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {source.url && (
-                    <MutationForm endpoint="/api/mutations/set-source-scraping">
-                      <input type="hidden" name="item_id" value={id} />
-                      <input
-                        type="hidden"
-                        name="source_id"
-                        value={text(source.id)}
-                      />
-                      <input
-                        type="hidden"
-                        name="enabled"
-                        value={source.scraping_enabled ? "0" : "1"}
-                      />
-                      <button className={ui.secondaryButton} type="submit">
-                        {source.scraping_enabled ? "Disable Scraping" : "Enable Scraping"}
-                      </button>
-                    </MutationForm>
-                  )}
-
-                  <MutationForm endpoint="/api/mutations/archive-source">
-                    <input type="hidden" name="item_id" value={id} />
-                    <input
-                      type="hidden"
-                      name="source_id"
-                      value={text(source.id)}
-                    />
-                    <button className={ui.dangerButton} type="submit">
-                      Archive Source
-                    </button>
-                  </MutationForm>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className={ui.muted}>
-            No sources yet. Add a source above before recording prices.
-          </p>
-        )}
-      </section>
-
-      {archivedSources.length > 0 && (
-        <section className={ui.panel}>
-          <h2 className={ui.sectionTitle}>Archived Sources</h2>
-          <p className={cx(ui.muted, "mb-3")}>
-            Restored sources keep automatic scraping off until you enable it separately.
-          </p>
-
-          {archivedSources.map((source) => (
-            <div
-              className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 py-4 first:border-0"
-              key={text(source.id)}
-            >
-              <div className="min-w-[200px] flex-1">
-                <strong>{source.store}</strong>
-                <p className={ui.small}>
-                  Archived: {time(source.archived_at)}
-                </p>
-                {source.url && (
-                  <a
-                    href={text(source.url)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm text-brand hover:underline"
-                  >
-                    Open Product Page
-                  </a>
-                )}
-              </div>
-
-              <MutationForm endpoint="/api/mutations/restore-source">
-                <input type="hidden" name="item_id" value={id} />
-                <input
-                  type="hidden"
-                  name="source_id"
-                  value={text(source.id)}
-                />
-                <button className={ui.secondaryButton} type="submit">
-                  Restore Source
-                </button>
-              </MutationForm>
+            )}
             </div>
-          ))}
-        </section>
-      )}
-
+          </MutationForm>
+      </CollapsibleContent>
+    </Collapsible>
       <section className={ui.panel}>
         <h2 className={ui.sectionTitle}>Lowest Price History</h2>
         <PriceChart

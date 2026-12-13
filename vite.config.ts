@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
   const local = { host: "127.0.0.1", port: 3000, strictPort: true };
   const database = databasePath().replaceAll("\\", "/");
   return {
+    resolve: { tsconfigPaths: true },
     plugins: [react(), {
       name: "pricewatch-local-api",
       configureServer(server) { server.middlewares.use(localApi); },
