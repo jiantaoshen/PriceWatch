@@ -1,28 +1,11 @@
-import Link from "next/link";
-import type { Row } from "../lib/db";
+import { Link } from "react-router-dom";
+import type { ProductCardData } from "../lib/contracts";
 import { money, text } from "../lib/format";
 import { cx, ui } from "../lib/ui";
 
-type ProductCardProps = {
-  item: Row;
-};
-
-export function ProductCard({ item }: ProductCardProps) {
-  const current =
-    item.current_unit_price == null ? null : Number(item.current_unit_price);
-  const target =
-    item.target_unit_price == null ? null : Number(item.target_unit_price);
-  const previous =
-    item.previous_unit_price == null ? null : Number(item.previous_unit_price);
-
-  const belowTarget = current != null && target != null && current <= target;
+export function ProductCard({ item, belowTarget, changePercent }: ProductCardData) {
   const archived = Boolean(item.archived_at);
   const currency = text(item.currency) || "SEK";
-
-  const changePercent =
-    current != null && previous != null && previous > 0
-      ? (((current - previous) / previous) * 100).toFixed(1)
-      : null;
 
   return (
     <article
@@ -100,7 +83,7 @@ export function ProductCard({ item }: ProductCardProps) {
           {belowTarget ? "Below target" : archived ? "Archived" : "Monitoring"}
         </span>
         <Link
-          href={`/items/${encodeURIComponent(text(item.id))}`}
+          to={`/items/${encodeURIComponent(text(item.id))}`}
           className="text-[13px] font-semibold text-brand hover:underline"
         >
           View details →

@@ -1,6 +1,6 @@
 /** Soft-exclude an accepted suspicious quote using an existing SQLite status. */
-import { refreshBest } from "./best-price";
-import { one, transaction, withDb } from "./db";
+import { refreshBest } from "./best-price.ts";
+import { one, transaction, withDb } from "./db.ts";
 
 export function excludeSuspiciousPrice(itemId: string, priceId: number) {
   if (!itemId || !Number.isSafeInteger(priceId) || priceId <= 0) {

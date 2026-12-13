@@ -6,9 +6,6 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
 const exec = promisify(execFile);
 const manager = path.resolve(
   process.cwd(),
@@ -49,60 +46,6 @@ type ScheduleCommand = {
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: responseHeaders });
-}
-
-/** Reject remote hosts, proxies and unexpected cross-site mutations. */
-function localHost(value: string | null): boolean {
-  if (
-    !value ||
-    value.includes(",") ||
-    value.includes("/") ||
-    value.includes("@") ||
-    value.includes("\\") ||
-    /\s/.test(value)
-  ) {
-    return false;
-  }
-
-  try {
-    const hostname = new URL(`http://${value}`).hostname.toLowerCase();
-    return hostname === "127.0.0.1" || hostname === "localhost";
-  } catch {
-    return false;
-  }
-}
-
-function blocked(request: Request, write: boolean): Response | null {
-  const host = request.headers.get("host");
-  const forwardedHost = request.headers.get("x-forwarded-host");
-
-  if (
-    !localHost(host) ||
-    !localHost(new URL(request.url).host) ||
-    (forwardedHost !== null &&
-      forwardedHost.toLowerCase() !== host?.toLowerCase())
-  ) {
-    return json({ error: "This app can only be controlled on localhost." }, 403);
-  }
-
-  if (process.platform !== "win32") {
-    return json({ error: "Windows Task Scheduler is only available on Windows." }, 501);
-  }
-
-  if (write) {
-    const origin = request.headers.get("origin");
-    const expected = `http://${host}`;
-    const fetchSite = request.headers.get("sec-fetch-site");
-
-    if (
-      origin !== expected ||
-      (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none")
-    ) {
-      return json({ error: "Cross-origin scheduler operations are blocked." }, 403);
-    }
-  }
-
-  return null;
 }
 
 /** Execute the schedule manager and parse its structured JSON. */
@@ -149,14 +92,15 @@ async function invoke(args: string[]): Promise<Response> {
   }
 }
 
-export async function GET(request: Request): Promise<Response> {
-  const denied = blocked(request, false);
-  return denied || invoke(["status"]);
+export function schedulerAvailable(): boolean {
+  return process.platform === "win32" && process.env.PRICEWATCH_SCHEDULER_ENABLED !== "0";
 }
 
-export async function POST(request: Request): Promise<Response> {
-  const denied = blocked(request, true);
-  if (denied) return denied;
+export function readScheduler(): Promise<Response> {
+  return invoke(["status"]);
+}
+
+export async function changeScheduler(request: Request): Promise<Response> {
 
   if (
     !request.headers.get("content-type")?.toLowerCase().startsWith("application/json")

@@ -1,7 +1,7 @@
 /** Item/source mutations use explicit SQLite transactions and preserve IDs. */
 import { randomUUID } from "node:crypto";
-import { refreshBest } from "./best-price";
-import { transaction, withDb } from "./db";
+import { refreshBest } from "./best-price.ts";
+import { transaction, withDb } from "./db.ts";
 
 export function required(
   value: FormDataEntryValue | null,

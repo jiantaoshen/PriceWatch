@@ -6,7 +6,8 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 
 | Part | Technology |
 | --- | --- |
-| Web app | Next.js 16, React 19, TypeScript |
+| Web app | Vite, React 19, React Router, TypeScript |
+| Local web API | Node.js HTTP adapter with business rules in `logic/` |
 | Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
 | Database | SQLite (Node.js built-in `node:sqlite` and `Microsoft.Data.Sqlite`) |
 | Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
@@ -14,7 +15,7 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | Notifications | C# Windows Forms `NotifyIcon` |
 | Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
 
-No cloud database, account login, .NET API, or separate web server is required.
+Vite's local server hosts the React frontend and the temporary Node.js API. The frontend calls same-origin `/api` endpoints. The server-side modules in `logic/` are the boundary for a later C# API migration.
 
 The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were removed. See [STYLE_GUIDE.md](STYLE_GUIDE.md) for the file layout, utility conventions, and examples.
 
@@ -43,6 +44,8 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
 4. Open **http://127.0.0.1:3000**.
 
+To preview the production build on this PC, run `npm run build` and `npm run start`. Vite writes the browser assets to `dist/`. The frontend build contains no local SQLite data. A static portfolio deployment would need its own demo data source.
+
 After setup, run the browser, database, test, build and scheduler checks from the project folder.
 
 ```powershell
@@ -66,7 +69,7 @@ Use the tabs at the top of the website:
 - **Delete** on a Suspicious row is a **soft deletion**. The row stays in `price_history` for audit; `scrape_results.review_status='Rejected'` and `reviewed_at` mark its exclusion (reusing the legacy rejected status for maximum database compatibility). It no longer counts as the active source price, the current lowest price is recalculated, and invalid snapshots are filtered from the lowest-price chart. Existing notification events are never removed or retracted, and this action never sends a notification.
 - The existing database schema is unchanged, including prior pending/rejected reviews, which remain as historical scrape results. Older pending suspicious observations are **not retroactively approved**; the new rule applies to future scans.
 - Manual price entry remains optional and does not send Windows notifications. There is no need to explain a failed scan or submit a replacement price.
-- Back up `pricewatch.sqlite3` before switching releases. Stop both the Next.js app and scraper before copying the file.
+- Back up `pricewatch.sqlite3` before switching releases. Stop both the local web app and scraper before copying the file.
 
 ### Run the Scraper Manually
 
@@ -97,10 +100,11 @@ To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the we
 ## Notes
 
 - Data is stored in `data/pricewatch.sqlite3` by default. You can set `PRICEWATCH_SQLITE_PATH` to use another file.
+- Schedule appears when the local API reports Windows scheduling support. Set `PRICEWATCH_SCHEDULER_ENABLED=0` and restart the local server to disable the tab and its API.
 - Back up your SQLite file before upgrading or testing changes.
 - The Email/SMTP/DPAPI code has been removed from this application. Any `local_email_settings` table from an older database is **left untouched but never read**; its password may remain in the database and older backups. You may remove it separately after backing up data if desired.
 - The website binds to `127.0.0.1` and is intended for local use only. **Do not publish it over a reverse proxy, tunnel or LAN**: product and scheduler controls assume a trusted local user, not a multi-user login system.
-- Scheduler API writes validate the `Host` and `Origin`. The API launches a fixed C# executable, and the manager checks ownership before changing the PriceWatch task.
+- The local API checks the connection and `Host` and validates `Origin` for writes. The scheduler API launches a fixed C# executable, and the manager checks ownership before changing the PriceWatch task.
 - Price alerts retain the original SQLite `price_alert_events` table and `best_price_state_id` unique constraint. Only newly scraped accepted best prices at or below the target produce notifications, at most once per best-price state. **Suspicious but valid prices are also accepted and can trigger the same Windows notification.** Previous Sent/Failed events are not resent and old prices are not backfilled. Manual price entries, source restoration and deletion/exclusion actions do not trigger notifications.
 - Each scan with new eligible events submits **one summary Windows notification**, showing the first three items and a count of others. All alert events are listed in the **Notifications** tab. Notifications use the built-in Windows Forms `NotifyIcon`/Shell banner API (Windows 10 banner, Windows 11 may be transient); no SMTP, Windows App SDK, pywin32 or third-party PowerShell module is needed.
 - Your Windows user must be signed in to an interactive desktop when the scheduled scraper runs. Windows Do Not Disturb/Focus Assist or per-app notification settings can suppress the banner; a successful call means submitted to Windows, **not guaranteed viewed**. Failed submissions are marked Failed and, as with the original mail behavior, are not automatically retried. Test with the **Send test notification** button before relying on alerts.
@@ -113,11 +117,11 @@ To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the we
 
 The Scheduler page checks that the Windows task named `PriceWatchLocalScraper` uses the expected launcher, working folder, signed-in Windows account, and non-elevated interactive logon. After saving a task, the page checks those details **before** showing success. The red notice includes a specific mismatch reason.
 
-If a task created by an older version of PriceWatch shows a mismatch, first restart the local Next.js server after updating the code and click **Refresh** on Schedule. If it still differs, open Windows Task Scheduler (`taskschd.msc`), locate `PriceWatchLocalScraper` in Task Scheduler Library, and verify its action and account. If it is indeed the old PriceWatch task, delete **only that task** from the Windows GUI, then use the Schedule page to install it again. This does not remove SQLite or scrape history. Do not delete an unfamiliar task solely because the name matches.
+If a task created by an older version of PriceWatch shows a mismatch, first restart the local Vite server after updating the code and click **Refresh** on Schedule. If it still differs, open Windows Task Scheduler (`taskschd.msc`), locate `PriceWatchLocalScraper` in Task Scheduler Library, and verify its action and account. If it is indeed the old PriceWatch task, delete **only that task** from the Windows GUI, then use the Schedule page to install it again. This does not remove SQLite or scrape history. Do not delete an unfamiliar task solely because the name matches.
 
 ### Switching from Email to Windows notifications
 
-1. Stop the Next.js server and any running scraper. Back up your existing SQLite database, then replace the source files without replacing `data/pricewatch.sqlite3` or your `.env`.
+1. Stop the local web server and any running scraper. Back up your existing SQLite database, then replace the source files without replacing `data/pricewatch.sqlite3` or your `.env`.
 2. Start `npm run dev`; open **Notifications** and click **Send test notification** while logged into Windows. It does not add an alert event to SQLite.
 3. Keep the existing Windows Schedule task or save it from **Schedule** to update the action. The scheduled scan submits the alert to the signed-in desktop. Check Windows notification settings if no banner appears.
 4. Previously sent email events stay in `price_alert_events` and remain deduplicated; no new alert table or database migration is necessary. Prior `local_email_settings` data remains untouched but is not used.

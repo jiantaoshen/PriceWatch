@@ -2,9 +2,9 @@
 
 ## 目标与原则
 
-- 一套界面（Next.js），一份 SQLite，抓取由独立的 C# Playwright 进程执行。
+- 一套 Vite + React 界面，一份 SQLite，抓取由独立的 C# Playwright 进程执行。
 - 使用原网页的蓝灰品牌色 `#5576a3`、`#dce8f5`、横向导航、商品价格卡片、筛选工具、目标价和历史曲线。
-- 直接基于 SQLite Server Components/Server Actions 读取和修改数据，不使用云认证或 .NET 后端。
+- 前端通过同源 HTTP 接口读取和修改数据。当前由本地 Node 适配器调用 `logic/`，以后可按接口迁移到 C#。
 - **源码文件不超过 200 行**；每个源文件有用途注释，便于维护。
 - Windows Task Scheduler 负责自动调度；网页 Schedule 标签可直接注册、修改、运行、停止、启用、禁用、删除同一任务。
 
@@ -22,13 +22,11 @@
 ## 关键目录
 
 ```text
-app/                 Next.js 路由与服务端表单动作
+app/                 React Router 入口和页面
 components/          原设计风格的导航、商品卡片、筛选、价格图
-lib/db.ts            SQLite 打开、事务、参数化查询
-lib/queries.ts       页面只读查询
-lib/write-*.ts       商品、来源、报价变更
-lib/price-exclusions.ts   可疑报价软删除并回算最低价
-lib/alerts.ts       价格提醒事件历史查询
+lib/                 浏览器 API 客户端、接口类型和显示工具
+server/local-api.ts  本地 HTTP 路由、回环和来源校验
+logic/               SQLite 查询、价格规则、商品变更、提醒和调度操作
 scheduler/           C# 计划任务管理、抓取编排、SQLite 写入和 Windows 通知
 scraper/PlaywrightWorker/  C# Firefox 抓取、价格提取与网络校验
 scripts/             数据健康检查和 Windows 一键测试
@@ -39,7 +37,7 @@ scripts/             数据健康检查和 Windows 一键测试
 保留迁移过来的 8 张业务表：`tracked_items`, `item_sources`, `scrape_runs`, `scrape_results`, `price_history`, `best_price_states`, `best_price_state_sources`, `price_alert_events`。无需清空或转换旧数据。旧版 `local_email_settings` 表不读取、不修改（如存在则继续保留）。
 
 - 默认路径为 `data/pricewatch.sqlite3`；所有 SQL 参数绑定。
-- 网站 Server Actions 写入短事务；SQLite 外键检查开启，锁等待 10 秒。
+- 本地 API 的写入使用短事务。SQLite 开启外键检查，锁等待 10 秒。
 - 爬虫写入同一数据库，使用独立文件锁并设置锁等待；不启用 WAL。
 - 迁移快照 `migration_audit` 只代表导出时的数据校验，业务变动后不会更新。
 - 对价格的单位处理沿用现有 `comparison_quantity` 和 `default_quantity`。
@@ -70,7 +68,7 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 - C# 抓取进程通过 `Microsoft.Playwright` NuGet 包驱动 Firefox，对 HTTP(S) 请求与重定向逐跳做公网校验，通过 `APIRequestContext` 的 `MaxRedirects = 0` 禁用自动跟随。每个商品来源使用独立 context，关闭 Service Workers、WebSockets 和下载，并限制请求数、跳转数和响应大小。DNS 校验与实际连接之间仍存在竞态。
 - 网页的通知测试调用 C# 的 `notification-test`，使用和自动提醒相同的 Windows 通知接口。
 - Windows Task Scheduler 用 `ScheduleManager.exe` 的 `launch-scrape` 命令执行抓取。保存计划时，管理器检查 Playwright worker 及对应的 Firefox 安装。
-- 安装 Node 和 Firefox 依赖后，可通过 C# 验证入口运行数据库检查、测试和 Next.js 构建。
+- 安装 Node 和 Firefox 依赖后，可通过 C# 验证入口运行数据库检查、测试和 Vite 构建。
 
 ## 验收与切换
 
@@ -85,7 +83,7 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 
 - C# 管理器处理 Schedule 页面的每日或每周计划，通过 Windows Task Scheduler 注册固定任务 `\PriceWatchLocalScraper`。任务使用当前 Windows 用户、交互式登录、最低权限和 `IgnoreNew`。网页保存计划和命令行安装入口会触发注册。
 - Windows 直接启动 C#，由启动器接收数据库路径并保存 stdout、stderr 和退出码。旧版 PowerShell 任务可以通过保存计划更新启动动作。
-- `app/api/scheduler/route.ts` 通过 `execFile` 调用固定的 C# 可执行文件。GET 返回任务状态，POST 接收预定义操作及校验过的时间和星期。路由校验回环地址 Host 和写请求的 Origin。
+- `logic/scheduler.ts` 通过 `execFile` 调用固定的 C# 可执行文件。本地 API 校验连接来源、Host 和写请求 Origin。调度逻辑校验操作、时间和星期。
 - `components/scheduler-control.tsx` 每五秒刷新状态并支持安装、更新、运行、停止、启停和删除。由于调度程序只负责触发，不能保证所有商品均成功。
 - C# 入口持有文件锁，通过 UTF-8 JSON 与独立的 Playwright worker 通信，再用 `Microsoft.Data.Sqlite` 写入现有表。计划任务、网页的 Run now 和命令行共用抓取编排。
 - 默认用户必须处于已登录状态；如果需要注销后运行，应单独变更 Windows 任务的安全上下文。
@@ -95,5 +93,5 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 
 - 原有 5 个 `app/classic-*.css` 文件已移除，使用 Tailwind 4 + `@tailwindcss/postcss`。
 - `components/page-heading.tsx` 复用页眉，`lib/ui.ts` 复用输入框、按钮、表格、状态标签等工具类，仍可在组件中直接写局部 Tailwind 类。
-- 各 Next.js 页面、Scheduler 客户端组件，以及常用 TypeScript 数据层文件已分行整理。业务判定与接口约束保持原样。
-- 在 Windows 上运行 `npm install` 后，用 C# 验证入口检查 TypeScript 和 Next.js 构建。
+- React 页面和 Scheduler 组件通过 API 读取数据。核心价格规则集中在 `logic/`。
+- 在 Windows 上运行 `npm install` 后，用 C# 验证入口检查 TypeScript 和 Vite 构建。

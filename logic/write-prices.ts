@@ -1,7 +1,7 @@
 /** Manual price entries update history, best-price snapshots and item summaries. */
-import { refreshBest } from "./best-price";
-import { one, transaction, withDb } from "./db";
-import { optionalPrice, positive } from "./write-items";
+import { refreshBest } from "./best-price.ts";
+import { one, transaction, withDb } from "./db.ts";
+import { optionalPrice, positive } from "./write-items.ts";
 
 export function addManualPrice(form: FormData) {
   const itemId = String(form.get("item_id") || "");

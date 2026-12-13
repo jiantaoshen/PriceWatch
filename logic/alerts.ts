@@ -1,5 +1,5 @@
 /** Read the existing price-alert ledger (no schema change). */
-import { all, withDb } from "./db";
+import { all, withDb } from "./db.ts";
 
 export function recentAlerts() {
   return withDb((db) =>

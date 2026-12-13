@@ -2,8 +2,8 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import type { Row } from "../lib/contracts.ts";
 
-export type Row = Record<string, string | number | bigint | null>;
 export type Value = string | number | bigint | null;
 
 export function databasePath(): string {

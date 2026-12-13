@@ -1,34 +1,18 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { PageHeading } from "../../../components/page-heading";
-import { PriceChart } from "../../../components/price-chart";
-import { money, text, time } from "../../../lib/format";
-import { itemDetails } from "../../../lib/queries";
-import { cx, ui } from "../../../lib/ui";
-import {
-  addPriceAction,
-  addSourceAction,
-  archiveItemAction,
-  archiveSourceAction,
-  restoreSourceAction,
-  excludeSuspiciousPriceAction,
-  setSourceScrapingAction,
-  restoreItemAction,
-  saveItemAction,
-} from "../../actions";
+import { Link, useParams } from "react-router-dom";
+import { LoadState } from "../../components/load-state";
+import { MutationForm } from "../../components/mutation-form";
+import { PageHeading } from "../../components/page-heading";
+import { PriceChart } from "../../components/price-chart";
+import { useApi } from "../../lib/api";
+import type { ItemDetails } from "../../lib/contracts";
+import { money, text, time } from "../../lib/format";
+import { cx, ui } from "../../lib/ui";
 
-export const dynamic = "force-dynamic";
-
-type ItemPageProps = {
-  params: Promise<{ id: string }>;
-};
-
-export default async function ItemPage({ params }: ItemPageProps) {
-  const { id } = await params;
-  const { item, sources, archivedSources, history, bestHistory } = itemDetails(id);
-
-  if (!item) notFound();
-
+export default function ItemPage() {
+  const { id = "" } = useParams();
+  const state = useApi<ItemDetails>(`/api/items/${encodeURIComponent(id)}`);
+  if (!state?.data) return <LoadState error={state?.error} />;
+  const { item, sources, archivedSources, history, bestHistory } = state.data;
   const currency = text(item.currency);
 
   return (
@@ -38,15 +22,15 @@ export default async function ItemPage({ params }: ItemPageProps) {
         title={text(item.name)}
         description={`Current lowest price: ${money(item.current_price, currency)}`}
         action={
-          <Link className={ui.secondaryButton} href="/">
+          <Link className={ui.secondaryButton} to="/">
             Back to list
           </Link>
         }
       />
 
       {item.archived_at && (
-        <form
-          action={restoreItemAction}
+        <MutationForm
+          endpoint="/api/mutations/restore-item"
           className={cx(ui.note, ui.infoNote, "flex flex-wrap items-center justify-between gap-3")}
         >
           <span>This item is archived.</span>
@@ -54,14 +38,14 @@ export default async function ItemPage({ params }: ItemPageProps) {
           <button type="submit" className={ui.button}>
             Restore item (tracking remains off)
           </button>
-        </form>
+        </MutationForm>
       )}
 
       <div className={ui.twoColumns}>
         <section className={ui.panel}>
           <h2 className={ui.sectionTitle}>Item Settings</h2>
 
-          <form className={ui.compactForm} action={saveItemAction}>
+          <MutationForm className={ui.compactForm} endpoint="/api/mutations/save-item">
             <input type="hidden" name="id" value={id} />
             <label className={ui.label}>
               Name
@@ -132,25 +116,25 @@ export default async function ItemPage({ params }: ItemPageProps) {
             <button className={ui.button} type="submit">
               Save Changes
             </button>
-          </form>
+          </MutationForm>
 
           {!item.archived_at && (
-            <form
-              action={archiveItemAction}
+            <MutationForm
+              endpoint="/api/mutations/archive-item"
               className="mt-5 border-t border-line pt-4"
             >
               <input type="hidden" name="id" value={id} />
               <button className={ui.dangerButton} type="submit">
                 Archive Item
               </button>
-            </form>
+            </MutationForm>
           )}
         </section>
 
         <section className={ui.panel}>
           <h2 className={ui.sectionTitle}>Add Source</h2>
 
-          <form className={ui.compactForm} action={addSourceAction}>
+          <MutationForm className={ui.compactForm} endpoint="/api/mutations/add-source">
             <input type="hidden" name="item_id" value={id} />
             <label className={ui.label}>
               Store Name
@@ -198,7 +182,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
             <button className={ui.button} type="submit">
               Add Source
             </button>
-          </form>
+          </MutationForm>
         </section>
       </div>
 
@@ -235,8 +219,8 @@ export default async function ItemPage({ params }: ItemPageProps) {
                   </p>
                 </div>
 
-                <form
-                  action={addPriceAction}
+                <MutationForm
+                  endpoint="/api/mutations/add-price"
                   className="flex flex-wrap items-center gap-2"
                 >
                   <input type="hidden" name="item_id" value={id} />
@@ -268,11 +252,11 @@ export default async function ItemPage({ params }: ItemPageProps) {
                   <button className={ui.button} type="submit">
                     Record Price
                   </button>
-                </form>
+                </MutationForm>
 
                 <div className="flex flex-wrap items-center gap-2">
                   {source.url && (
-                    <form action={setSourceScrapingAction}>
+                    <MutationForm endpoint="/api/mutations/set-source-scraping">
                       <input type="hidden" name="item_id" value={id} />
                       <input
                         type="hidden"
@@ -287,10 +271,10 @@ export default async function ItemPage({ params }: ItemPageProps) {
                       <button className={ui.secondaryButton} type="submit">
                         {source.scraping_enabled ? "Disable Scraping" : "Enable Scraping"}
                       </button>
-                    </form>
+                    </MutationForm>
                   )}
 
-                  <form action={archiveSourceAction}>
+                  <MutationForm endpoint="/api/mutations/archive-source">
                     <input type="hidden" name="item_id" value={id} />
                     <input
                       type="hidden"
@@ -300,7 +284,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
                     <button className={ui.dangerButton} type="submit">
                       Archive Source
                     </button>
-                  </form>
+                  </MutationForm>
                 </div>
               </div>
             ))}
@@ -341,7 +325,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
                 )}
               </div>
 
-              <form action={restoreSourceAction}>
+              <MutationForm endpoint="/api/mutations/restore-source">
                 <input type="hidden" name="item_id" value={id} />
                 <input
                   type="hidden"
@@ -351,7 +335,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
                 <button className={ui.secondaryButton} type="submit">
                   Restore Source
                 </button>
-              </form>
+              </MutationForm>
             </div>
           ))}
         </section>
@@ -431,7 +415,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
                     </td>
                     <td className={ui.td}>
                       {suspicious && !excluded && (
-                        <form action={excludeSuspiciousPriceAction}>
+                        <MutationForm endpoint="/api/mutations/exclude-price">
                           <input type="hidden" name="item_id" value={id} />
                           <input
                             type="hidden"
@@ -445,7 +429,7 @@ export default async function ItemPage({ params }: ItemPageProps) {
                           >
                             Delete
                           </button>
-                        </form>
+                        </MutationForm>
                       )}
                     </td>
                   </tr>

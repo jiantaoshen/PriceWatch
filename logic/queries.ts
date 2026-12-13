@@ -1,5 +1,6 @@
 /** Parameterized read-only queries against the existing SQLite tables. */
-import { all, one, withDb } from "./db";
+import type { RunsData } from "../lib/contracts.ts";
+import { all, one, withDb } from "./db.ts";
 
 export function listItems() {
   return withDb((db) =>
@@ -101,4 +102,10 @@ export function resultsForRun(id: string) {
       id,
     ),
   );
+}
+
+export function runOverview(id: string | null): RunsData {
+  const runs = recentRuns();
+  const selectedId = id && runs.some((run) => run.id === id) ? id : undefined;
+  return { runs, selectedId, results: selectedId ? resultsForRun(selectedId) : [] };
 }
