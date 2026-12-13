@@ -11,7 +11,8 @@ export default function Home() {
   const filter = params.get("filter") ?? "active";
   const search = params.get("q") ?? "";
   const sort = params.get("sort") ?? "name";
-  const state = useApi<ProductListData>(`/api/products?${new URLSearchParams({ filter, q: search, sort })}`);
+  const page = params.get("page") ?? "1";
+  const state = useApi<ProductListData>(`/api/products?${new URLSearchParams({ filter, q: search, sort, page })}`);
 
   return (
     <>

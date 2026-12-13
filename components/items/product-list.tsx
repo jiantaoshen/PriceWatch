@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { ProductListData } from "../../lib/contracts";
 import { money, text } from "../../lib/format";
 import { cx, ui } from "../../lib/ui";
+import { TablePagination } from "../table-pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
 type ProductListProps = { filter: string; search: string; sort: string; data: ProductListData };
@@ -80,7 +81,6 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
                 <TableHead scope="col" className="text-right">Current unit price</TableHead>
                 <TableHead scope="col" className="text-right">Target</TableHead>
                 <TableHead scope="col" className="text-right">Previous</TableHead>
-                <TableHead scope="col" className="px-4">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -116,14 +116,6 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
                       {money(item.previous_unit_price, currency)}
                       {changePercent !== null && <div className={ui.small}>{changePercent}%</div>}
                     </TableCell>
-                    <TableCell className="px-4">
-                      <div className="flex items-center gap-2">
-                        <span className={cx(ui.tag, ui.tagNeutral)}>
-                          {item.archived_at ? "Archived" : item.tracking_enabled ? "Tracking ON" : "Tracking OFF"}
-                        </span>
-                        {belowTarget && <span className={cx(ui.tag, ui.tagGood)}>Below target</span>}
-                      </div>
-                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -135,6 +127,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
           No matching products. Add a product or change the filter.
         </div>
       )}
+      <TablePagination pagination={data} label="Products pagination" />
     </>
   );
 }

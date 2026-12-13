@@ -1,10 +1,12 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ItemFormula } from "../../components/items/itemformula";
 import { LoadState } from "../../components/load-state";
 import { MutationForm } from "../../components/items/mutation-form";
 import { PriceChart } from "../../components/items/price-chart";
+import { TablePagination } from "../../components/table-pagination";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { useApi } from "../../lib/api";
-import type { ItemDetails } from "../../lib/contracts";
+import type { ItemDetails, Page, Row } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
 import { cx, ui } from "../../lib/ui";
 
@@ -12,7 +14,7 @@ export default function ItemPage() {
   const { id = "" } = useParams();
   const state = useApi<ItemDetails>(`/api/items/${encodeURIComponent(id)}`);
   if (!state?.data) return <LoadState error={state?.error} />;
-  const { item, sources, history, bestHistory } = state.data;
+  const { item, sources, bestHistory } = state.data;
   const currency = text(item.currency);
 
   return (
@@ -52,78 +54,73 @@ export default function ItemPage() {
         />
       </section>
 
-      <section className={ui.panel}>
-        <h2 className={ui.sectionTitle}>Recent Price History</h2>
-        <p className={cx(ui.small, "mb-3")}>
-          Suspicious prices are recorded automatically and can trigger a target-price
-          notification. Excluding one keeps an audit record, but removes it from
-          the current lowest-price calculation and valid-price chart.
-          Manual price entries remain optional.
-        </p>
-        <div className={ui.tableWrap}>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th className={ui.th}>Time</th>
-                <th className={ui.th}>Store</th>
-                <th className={ui.th}>Price</th>
-                <th className={ui.th}>Quantity</th>
-                <th className={ui.th}>Unit Price</th>
-                <th className={ui.th}>Method</th>
-                <th className={ui.th}>Status</th>
-                <th className={ui.th}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((price) => {
+      <ItemPriceHistory id={id} currency={currency} />
+    </>
+  );
+}
+
+function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
+  const [params] = useSearchParams();
+  const page = params.get("page") ?? "1";
+  const state = useApi<Page<Row>>(`/api/items/${encodeURIComponent(id)}/history?${new URLSearchParams({ page })}`);
+  const history = state?.data;
+
+  return (
+    <section className={ui.panel}>
+      <h2 className={ui.sectionTitle}>Recent Price History</h2>
+      <p className={cx(ui.small, "mb-3")}>
+        Suspicious prices are recorded automatically and can trigger a target-price
+        notification. Excluding one keeps an audit record, but removes it from
+        the current lowest-price calculation and valid-price chart.
+        Manual price entries remain optional.
+      </p>
+      {history ? (
+        <>
+          <Table aria-label="Recent price history">
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Time</TableHead>
+                <TableHead scope="col">Store</TableHead>
+                <TableHead scope="col">Price</TableHead>
+                <TableHead scope="col">Quantity</TableHead>
+                <TableHead scope="col">Unit Price</TableHead>
+                <TableHead scope="col">Method</TableHead>
+                <TableHead scope="col">Status</TableHead>
+                <TableHead scope="col">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {history.items.map((price) => {
                 const excluded = Boolean(price.excluded);
                 const suspicious = price.result_status === "Suspicious";
 
                 return (
-                  <tr
-                    key={text(price.id)}
-                    className={excluded ? "bg-slate-50 text-muted-foreground" : undefined}
-                  >
-                    <td className={ui.td}>{time(price.recorded_at)}</td>
-                    <td className={ui.td}>{price.store}</td>
-                    <td className={cx(ui.td, excluded && "line-through")}>
-                      {money(price.price, currency)}
-                    </td>
-                    <td className={ui.td}>{price.quantity}</td>
-                    <td className={cx(ui.td, excluded && "line-through")}>
-                      {money(price.unit_price, currency)}
-                    </td>
-                    <td className={ui.td}>{price.origin}</td>
-                    <td className={ui.td}>
+                  <TableRow key={text(price.id)} className={excluded ? "bg-slate-50 text-muted-foreground" : undefined}>
+                    <TableCell>{time(price.recorded_at)}</TableCell>
+                    <TableCell>{price.store}</TableCell>
+                    <TableCell className={excluded ? "line-through" : undefined}>{money(price.price, currency)}</TableCell>
+                    <TableCell>{price.quantity}</TableCell>
+                    <TableCell className={excluded ? "line-through" : undefined}>{money(price.unit_price, currency)}</TableCell>
+                    <TableCell>{price.origin}</TableCell>
+                    <TableCell>
                       {excluded ? (
-                        <span
-                          className={cx(ui.tag, ui.tagNeutral)}
-                          title={`Excluded at ${time(price.excluded_at)}`}
-                        >
+                        <span className={cx(ui.tag, ui.tagNeutral)} title={`Excluded at ${time(price.excluded_at)}`}>
                           Excluded
                         </span>
                       ) : suspicious ? (
-                        <span
-                          className={cx(ui.tag, ui.tagWarn)}
-                          title={text(price.suspicious_reason)}
-                        >
+                        <span className={cx(ui.tag, ui.tagWarn)} title={text(price.suspicious_reason)}>
                           Suspicious
                         </span>
                       ) : (
-                        <span className={cx(ui.tag, ui.tagGood)}>
-                          Normal
-                        </span>
+                        <span className={cx(ui.tag, ui.tagGood)}>Normal</span>
                       )}
-                    </td>
-                    <td className={ui.td}>
+                    </TableCell>
+                    <TableCell>
                       {suspicious && !excluded && (
                         <MutationForm endpoint="/api/mutations/exclude-price">
                           <input type="hidden" name="item_id" value={id} />
-                          <input
-                            type="hidden"
-                            name="price_id"
-                            value={text(price.id)}
-                          />
+                          <input type="hidden" name="price_id" value={text(price.id)} />
+                          <input type="hidden" name="page" value={history.page} />
                           <button
                             className={ui.dangerButton}
                             type="submit"
@@ -133,17 +130,18 @@ export default function ItemPage() {
                           </button>
                         </MutationForm>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-        {history.length === 0 && (
-          <p className={cx(ui.muted, "mt-3")}>No price history yet.</p>
-        )}
-      </section>
-    </>
+            </TableBody>
+          </Table>
+          {history.items.length === 0 && <p className={cx(ui.muted, "mt-3")}>No price history yet.</p>}
+          <TablePagination pagination={history} label="Price history pagination" />
+        </>
+      ) : (
+        <LoadState error={state?.error} />
+      )}
+    </section>
   );
 }

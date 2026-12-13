@@ -57,13 +57,6 @@ export const ui = {
     "rounded-xl border border-dashed border-line px-6 py-10",
     "text-center text-sm text-muted-foreground",
   ].join(" "),
-  tableWrap: "overflow-x-auto",
-  table: "w-full border-collapse text-left text-[13px]",
-  th: [
-    "whitespace-nowrap border-b border-line px-2.5 py-3",
-    "text-xs font-semibold text-muted-foreground",
-  ].join(" "),
-  td: "border-b border-slate-100 px-2.5 py-3 align-top",
   metricGrid:
     "mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4",
   metric: "rounded-xl border border-line bg-white p-4.5",

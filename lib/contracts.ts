@@ -1,7 +1,9 @@
 export type Row = Record<string, string | number | null>;
 
-export type ProductListData = {
-  items: { item: Row; belowTarget: boolean; changePercent: string | null }[];
+export type PageInfo = { page: number; hasNext: boolean };
+export type Page<T> = PageInfo & { items: T[] };
+
+export type ProductListData = Page<{ item: Row; belowTarget: boolean; changePercent: string | null }> & {
   counts: Record<"active" | "archived" | "below" | "drops" | "increases", number>;
 };
 
@@ -10,8 +12,12 @@ export type ItemDetails = {
   sources: Row[];
   archivedSources: Row[];
   bestHistory: Row[];
-  history: Row[];
 };
 
-export type RunsData = { runs: Row[]; selectedId?: string; results: Row[] };
+export type RunsData = {
+  runs: Page<Row>;
+  selectedId?: string;
+  results?: Page<Row>;
+  stats: { total: number; successful: number; failed: number; suspicious: number };
+};
 export type Capabilities = { scheduler: boolean };

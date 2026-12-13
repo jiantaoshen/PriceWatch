@@ -1,4 +1,5 @@
 import { excludeSuspiciousPrice } from "./price-exclusions.ts";
+import { readPage } from "./pagination.ts";
 import {
   addSource, archiveItem, archiveSource, required, restoreItem, restoreSource, saveItem,
 } from "./write-items.ts";
@@ -35,19 +36,20 @@ export function updatePrices(operation: string, form: FormData): string | undefi
     case "add-price":
       return detail(addManualPrice(form));
     case "archive-source":
-    case "restore-source":
-    case "exclude-price": {
+    case "restore-source": {
       const id = required(form.get("item_id"));
-      if (operation === "exclude-price") {
-        excludeSuspiciousPrice(id, Number(form.get("price_id")));
-      } else {
-        const source = Number(form.get("source_id"));
-        if (operation === "archive-source") archiveSource(source, id);
-        else {
-          restoreSource(source, id, form.has("current_source_id") ? currentSourceId(form) : null);
-        }
+      const source = Number(form.get("source_id"));
+      if (operation === "archive-source") archiveSource(source, id);
+      else {
+        restoreSource(source, id, form.has("current_source_id") ? currentSourceId(form) : null);
       }
       return detail(id);
+    }
+    case "exclude-price": {
+      const id = required(form.get("item_id"));
+      excludeSuspiciousPrice(id, Number(form.get("price_id")));
+      const page = readPage(String(form.get("page") ?? ""));
+      return page > 1 ? `${detail(id)}?page=${page}` : detail(id);
     }
   }
 }
