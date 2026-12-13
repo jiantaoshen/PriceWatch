@@ -155,7 +155,7 @@ async function invoke(args: string[]): Promise<Response> {
       ? stderr.split(/\r?\n/).filter(Boolean).slice(-1)[0].slice(0, 400)
       : details.killed
         ? "Windows Task Scheduler did not respond in time."
-        : "Scheduler operation failed. Check Windows permissions, Python and the database.";
+        : "Scheduler operation failed. Check Windows permissions, Python, the .NET scraper setup and the database.";
 
     return json({ error: message }, 500);
   }

@@ -136,8 +136,10 @@ function Get-PythonExecutable {
     if (-not [IO.Path]::IsPathRooted($candidate)) { throw 'Python path must be absolute.' }
     if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "Python not found: $candidate" }
     $resolved = (Resolve-Path -LiteralPath $candidate).Path
-    & $resolved -c 'import sqlite3, playwright' 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Python cannot import Playwright. Install scraper/requirements.txt into the selected interpreter.' }
+    & $resolved -c 'import sqlite3' 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'The selected Python interpreter cannot import sqlite3.' }
+    $workerCheck = & $resolved (Join-Path $root 'scraper\run_once.py') --check-worker
+    if ($LASTEXITCODE -ne 0) { throw ($workerCheck -join ' ') }
     return $resolved
 }
 

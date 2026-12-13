@@ -1,4 +1,5 @@
 """Independent scrape CLI: run Playwright, then commit results into SQLite."""
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ from windows_alerts import send_alerts
 from run_lock import ScrapeLock
 
 ROOT = Path(__file__).resolve().parent.parent
+WORKER_PROJECT = ROOT / "scraper" / "PlaywrightWorker"
+WORKER_DLL = WORKER_PROJECT / "bin" / "Release" / "net10.0" / "PlaywrightWorker.dll"
 
 
 def database_path():
@@ -28,14 +31,35 @@ def list_jobs(db):
         ORDER BY i.name,s.id""")]
 
 
+def worker_command():
+    if not WORKER_DLL.is_file():
+        raise RuntimeError("Playwright worker is missing. Run: "
+                           "dotnet build scraper/PlaywrightWorker -c Release")
+    return ["dotnet", str(WORKER_DLL)]
+
+
+def check_worker():
+    try:
+        proc = subprocess.run([*worker_command(), "--check-browser"],
+            encoding="utf-8", errors="replace", capture_output=True, timeout=15, cwd=ROOT)
+        if proc.returncode:
+            raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}")
+        return 0
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f"Playwright worker check failed: {error}")
+        return 2
+
+
 def run_worker(jobs):
     request = {"headless": True, "jobs": [{key: job[key] for key in
                ("item_id", "name", "source_id", "store", "url")} for job in jobs]}
     try:
-        proc = subprocess.run([sys.executable, str(ROOT / "scraper" / "worker.py")],
-            input=json.dumps(request), text=True, capture_output=True, timeout=1200, cwd=ROOT)
+        proc = subprocess.run(worker_command(), input=json.dumps(request, ensure_ascii=False),
+            encoding="utf-8", errors="replace", capture_output=True, timeout=1200, cwd=ROOT)
         if proc.stderr:
             print(proc.stderr, file=sys.stderr, end="")
+        if not proc.stdout and proc.returncode:
+            raise RuntimeError(f".NET worker exited with code {proc.returncode}.")
         payload = json.loads(proc.stdout)
         if proc.returncode or payload.get("error"):
             raise RuntimeError("Playwright worker failed: " + str(payload.get("error", "nonzero exit")))
@@ -51,7 +75,7 @@ def main():
         print(f"Missing SQLite database: {filename}", file=sys.stderr)
         return 2
     with ScrapeLock(filename):
-        with sqlite3.connect(filename, timeout=15) as db:
+        with closing(sqlite3.connect(filename, timeout=15)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA busy_timeout=15000")
@@ -89,7 +113,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(check_worker() if sys.argv[1:] == ["--check-worker"] else main())
     except (sqlite3.Error, RuntimeError) as error:
         print(f"Scrape aborted: {type(error).__name__}: {error}", file=sys.stderr)
         sys.exit(2)

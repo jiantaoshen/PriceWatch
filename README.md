@@ -9,7 +9,8 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | Web app | Next.js 16, React 19, TypeScript |
 | Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
 | Database | SQLite (Node.js built-in `node:sqlite` and Python `sqlite3`) |
-| Scraper | Python, Playwright, Firefox |
+| Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
+| Scrape orchestration | Python standard library (SQLite, run locking and alert submission) |
 | Notifications | Windows Shell (built-in), no SMTP or new Python dependency |
 | Scheduling | Windows Task Scheduler, PowerShell |
 
@@ -19,18 +20,19 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
 ## Getting Started
 
-**Requirements:** Windows, Node.js 22.13 or later, Python 3, and the existing `pricewatch.sqlite3` database.
+**Requirements:** Windows, Node.js 22.13 or later, Python 3, the .NET 10 SDK, and the existing `pricewatch.sqlite3` database.
 
 1. Extract the project into a new folder. Copy your latest SQLite database to `data/pricewatch.sqlite3`. Stop other programs writing to the database before copying it.
 2. Open PowerShell in the project folder and install dependencies:
 
    ```powershell
    npm install
-   python -m pip install -r scraper/requirements.txt
-   python -m playwright install firefox
+   dotnet build scraper/PlaywrightWorker -c Release
+   dotnet scraper/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll --install-browser
+   python scraper/run_once.py --check-worker
    ```
 
-   `npm install` also generates `package-lock.json` the first time; no pre-existing lockfile is shipped because it could not be regenerated against npm from the offline build environment.
+   Run the Firefox installation as the Windows user who runs the scraper. Rebuild the worker and repeat the Firefox installation when the Playwright package version changes.
 
 3. Check the database and start the website:
 
@@ -72,7 +74,7 @@ Use the tabs at the top of the website:
 python scraper/run_once.py
 ```
 
-The scraper reads and writes the same SQLite database. The website does not need to be running.
+The Python entry point sends jobs to the .NET worker and records its results in the same SQLite database. You can run it while the website is closed. Existing scheduled tasks use this same entry point, so they pick up the worker after the build and Firefox installation.
 
 ### Set Up Automatic Scraping (Windows)
 
@@ -100,7 +102,7 @@ If you use `PRICEWATCH_SQLITE_PATH`, set it before starting the website and save
 - Price alerts retain the original SQLite `price_alert_events` table and `best_price_state_id` unique constraint. Only newly scraped accepted best prices at or below the target produce notifications, at most once per best-price state. **Suspicious but valid prices are also accepted and can trigger the same Windows notification.** Previous Sent/Failed events are not resent and old prices are not backfilled. Manual price entries, source restoration and deletion/exclusion actions do not trigger notifications.
 - Each scan with new eligible events submits **one summary Windows notification**, showing the first three items and a count of others. All alert events are listed in the **Notifications** tab. Notifications use the built-in Windows Forms `NotifyIcon`/Shell banner API (Windows 10 banner, Windows 11 may be transient); no SMTP, Windows App SDK, pywin32 or third-party PowerShell module is needed.
 - Your Windows user must be signed in to an interactive desktop when the scheduled scraper runs. Windows Do Not Disturb/Focus Assist or per-app notification settings can suppress the banner; a successful call means submitted to Windows, **not guaranteed viewed**. Failed submissions are marked Failed and, as with the original mail behavior, are not automatically retried. Test with the **Send test notification** button before relying on alerts.
-- Playwright now routes HTTP(S) requests through manual redirects (**every hop checked**), rejects non-public/localhost/private DNS answers and nonstandard ports, blocks Service Workers and **all WebSockets**, blocks automatic downloads/images/media/fonts, limits redirects and page-request count, and uses a fresh Firefox context per product source. Some unusual websites (especially pages requiring WebSockets, image-based pricing, or exact redirect URLs) may not scrape correctly. Check Scrape runs for errors after upgrading.
+- The .NET worker checks every HTTP(S) redirect before fetching it, rejects local and non-public destinations and nonstandard ports, blocks Service Workers, WebSockets, downloads, images, media and fonts, and limits redirects, requests and response sizes. Each product source uses a fresh Firefox context. Check Scrape runs for errors after upgrading.
 - These guards do **not** guarantee a hard OS network sandbox: a DNS rebinding race between validation and the actual HTTP connection is still possible. Prefer trusted public stores; for scraping hostile sites, add OS-level outbound firewall restrictions or a secure proxy.
 - Schedule management requires Windows. Windows operations were not executable in the Linux verification environment; run `scripts/verify-all.ps1` and test creating a schedule on your Windows PC.
 - See [DESIGN.md](DESIGN.md) for architecture and implementation details.

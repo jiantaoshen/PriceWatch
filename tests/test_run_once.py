@@ -1,5 +1,8 @@
 """An accepted suspicious quote still completes the scheduled run successfully."""
+from contextlib import closing
+import json
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,10 +18,27 @@ import run_once
 
 
 class RunOnceTests(unittest.TestCase):
+    def test_worker_command_preserves_utf8_json_contract(self):
+        job = {"item_id": "item1", "source_id": 1, "name": "Köksvåg", "store": "Butik",
+               "url": "https://shop.example/produkt", "default_quantity": "1.0000"}
+        reply = {"item_id": "item1", "source_id": 1, "ok": False, "error": "Ingen träff"}
+        with patch.object(run_once, "WORKER_DLL", Path(__file__)), \
+             patch.object(run_once.subprocess, "run", return_value=subprocess.CompletedProcess(
+                 [], 0, json.dumps({"results": [reply]}, ensure_ascii=False), "")) as run:
+            self.assertEqual(run_once.run_worker([job]), {("item1", 1): reply})
+
+        args, kwargs = run.call_args
+        self.assertEqual(args[0], ["dotnet", __file__])
+        self.assertEqual(kwargs["encoding"], "utf-8")
+        self.assertIn("Köksvåg", kwargs["input"])
+        self.assertEqual(json.loads(kwargs["input"]), {"headless": True, "jobs": [
+            {key: value for key, value in job.items() if key != "default_quantity"}
+        ]})
+
     def test_suspicious_only_run_is_success_and_keeps_notification_path(self):
         with tempfile.TemporaryDirectory() as folder:
             database = Path(folder) / "prices.sqlite3"
-            with sqlite3.connect(database) as db:
+            with closing(sqlite3.connect(database)) as db:
                 db.row_factory = sqlite3.Row
                 build(db)
                 db.execute("""INSERT INTO price_history
@@ -41,7 +61,7 @@ class RunOnceTests(unittest.TestCase):
                 self.assertEqual(run_once.main(), 0)
                 alerts.assert_called_once()
 
-            with sqlite3.connect(database) as db:
+            with closing(sqlite3.connect(database)) as db:
                 self.assertEqual(
                     db.execute("SELECT current_unit_price FROM tracked_items").fetchone()[0],
                     "10.000000",

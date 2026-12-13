@@ -10,3 +10,8 @@ __pycache__/
 .pytest_cache/
 *.pyc
 *.log
+/scraper/PlaywrightWorker/bin/
+/scraper/PlaywrightWorker/obj/
+/scraper/PlaywrightWorker.Tests/bin/
+/scraper/PlaywrightWorker.Tests/obj/
+/scraper/PlaywrightWorker.Tests/TestResults/

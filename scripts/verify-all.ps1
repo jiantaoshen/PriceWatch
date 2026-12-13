@@ -18,12 +18,13 @@ if (-not (Test-Path "data/pricewatch.sqlite3") -and
 }
 
 Run-Checked "npm.cmd" @("install")
-Run-Checked "python" @("-m", "pip", "install", "-r", "scraper/requirements.txt")
-Run-Checked "python" @("-m", "playwright", "install", "firefox")
+Run-Checked "dotnet" @("build", "scraper/PlaywrightWorker", "-c", "Release")
+Run-Checked "dotnet" @("scraper/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll", "--install-browser")
+Run-Checked "python" @("scraper/run_once.py", "--check-worker")
+Run-Checked "dotnet" @("run", "--project", "scraper/PlaywrightWorker.Tests", "-c", "Release")
 Run-Checked "npm.cmd" @("run", "check:db")
 Run-Checked "npm.cmd" @("run", "smoke:db")
 Run-Checked "python" @("-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v")
-Run-Checked "python" @("-m", "pytest", "scraper/tests", "-q")
 Run-Checked "npm.cmd" @("run", "typecheck")
 Run-Checked "npm.cmd" @("run", "build")
 Write-Host "`nALL CHECKS PASSED. Start with: npm run dev" -ForegroundColor Green
