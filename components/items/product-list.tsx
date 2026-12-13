@@ -48,7 +48,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
             defaultValue={search}
             placeholder="Search products or stores…"
             aria-label="Search items"
-            className={cx(ui.field, "min-w-0 sm:max-w-[420px]")}
+            className={cx(ui.field, "min-w-0 sm:max-w-105")}
           />
           <select
             name="sort"
@@ -65,11 +65,6 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
           </button>
         </form>
       </div>
-
-      <p className={cx(ui.small, "mb-4")}>
-        Showing {visible.length} product
-        {visible.length === 1 ? "" : "s"}
-      </p>
 
       {visible.length > 0 ? (
         <div className="overflow-hidden rounded-xl border border-line bg-card">
