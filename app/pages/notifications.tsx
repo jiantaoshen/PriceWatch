@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { LoadState } from "../../components/load-state";
 import { MutationForm } from "../../components/items/mutation-form";
 import { TablePagination } from "../../components/table-pagination";

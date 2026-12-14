@@ -1,5 +1,5 @@
 import { XIcon } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { LoadState } from "../../components/load-state";
 import { TablePagination } from "../../components/table-pagination";
 import { Button } from "../../components/ui/button";

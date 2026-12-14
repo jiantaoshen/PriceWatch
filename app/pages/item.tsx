@@ -1,4 +1,4 @@
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router";
 import { ItemFormula } from "../../components/items/itemformula";
 import { LoadState } from "../../components/load-state";
 import { MutationForm } from "../../components/items/mutation-form";

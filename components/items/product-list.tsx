@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import type { ProductListData } from "../../lib/contracts";
 import { money, text } from "../../lib/format";
 import { cx, ui } from "../../lib/ui";

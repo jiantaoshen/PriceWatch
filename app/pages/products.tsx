@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { AddItemFormula } from "../../components/items/itemformula";
 import { LoadState } from "../../components/load-state";
 import { ProductList } from "../../components/items/product-list";

@@ -1,12 +1,29 @@
 # PriceWatch Local
 
+**********
+## Decision
+
+### Frontend: Next.js -> Vite
+
+PriceWatch is a local web app and does not need server-side rendering or search engine indexing. Vite provides a simpler setup for developing and building the React frontend.
+
+### Backend: Python -> C#
+
+PriceWatch runs on Windows. The C# implementation integrates directly with Windows Task Scheduler and uses Windows Forms for desktop notifications. This removes the need for the separate PowerShell and batch scripts used by the previous implementation.
+
+### UI: Custom React Components -> shadcn/ui
+
+Reusable shadcn/ui components make common controls such as buttons, popovers, and pagination more consistent and easier to maintain.
+
+**********
+
 PriceWatch is a local price-tracking app. It monitors product prices, shows price history, and displays Windows desktop alerts when a new best price meets your target. The website and scraper share one SQLite database, so the scraper can run even when the website is closed.
 
 ## Tech Stack
 
 | Part | Technology |
 | --- | --- |
-| Web app | Vite, React 19, React Router, TypeScript |
+| Web app | Vite, React 19, React Router 8, TypeScript |
 | Local web API | Node.js HTTP adapter with business rules in `logic/` |
 | Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
 | Database | SQLite (Node.js built-in `node:sqlite` and `Microsoft.Data.Sqlite`) |
@@ -21,7 +38,7 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
 ## Getting Started
 
-**Requirements:** Windows, Node.js 22.13 or later, the .NET 10 SDK, and the existing `pricewatch.sqlite3` database.
+**Requirements:** Windows, Node.js 22.22 or later, the .NET 10 SDK, and the existing `pricewatch.sqlite3` database.
 
 1. Extract the project into a new folder. Copy your latest SQLite database to `data/pricewatch.sqlite3`. Stop other programs writing to the database before copying it.
 2. Open a terminal in the project folder and install dependencies:

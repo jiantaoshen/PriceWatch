@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import type { PageInfo } from "../lib/contracts";
 import {
   Pagination,

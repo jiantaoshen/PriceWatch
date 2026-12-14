@@ -40,7 +40,7 @@ export function PriceChart({ points, target, currency }: PriceChartProps) {
         role="img"
         aria-label="Best price history trend"
         preserveAspectRatio="xMidYMid meet"
-        className="max-h-[340px] min-w-[450px] w-full"
+        className="max-h-85 min-w-112.5 w-full"
       >
         {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
           const price = lower + (upper - lower) * fraction;
