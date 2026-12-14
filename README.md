@@ -15,6 +15,10 @@ PriceWatch runs on Windows. The C# implementation integrates directly with Windo
 
 Reusable shadcn/ui components make common controls such as buttons, popovers, and pagination more consistent and easier to maintain.
 
+### Switching from Email to Windows Notifications
+
+PriceWatch runs scheduled scrapes on your Windows PC while you’re signed in. When a tracked price reaches or falls below its target, PriceWatch displays a notification directly on your desktop. This keeps price alerts on the same device that runs the scraper and eliminates email setup.
+
 **********
 
 PriceWatch is a local price-tracking app. It monitors product prices, shows price history, and displays Windows desktop alerts when a new best price meets your target. The website and scraper share one SQLite database, so the scraper can run even when the website is closed.
@@ -23,11 +27,11 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 
 | Part | Technology |
 | --- | --- |
-| Web app | Vite, React 19, React Router 8, TypeScript |
+| Web app | Vite 8, React 19, React Router 8, TypeScript 7|
 | Local web API | Node.js HTTP adapter with business rules in `logic/` |
 | Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
 | Database | SQLite (Node.js built-in `node:sqlite` and `Microsoft.Data.Sqlite`) |
-| Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
+| Scraper | C# (.NET 11), Microsoft.Playwright (NuGet), Firefox |
 | Scrape orchestration | C# (SQLite, run locking and alert submission) |
 | Notifications | C# Windows Forms `NotifyIcon` |
 | Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
@@ -116,50 +120,4 @@ You can also save a daily schedule from the project folder.
 
 To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. Scheduled C# runs write stdout and stderr logs under `logs/` and return their exit code to Windows.
 
-## Notes
 
-- Data is stored in `data/pricewatch.sqlite3` by default. You can set `PRICEWATCH_SQLITE_PATH` to use another file.
-- Schedule appears when the local API reports Windows scheduling support. Set `PRICEWATCH_SCHEDULER_ENABLED=0` and restart the local server to disable the tab and its API.
-- Back up your SQLite file before upgrading or testing changes.
-- The Email/SMTP/DPAPI code has been removed from this application. Any `local_email_settings` table from an older database is **left untouched but never read**; its password may remain in the database and older backups. You may remove it separately after backing up data if desired.
-- The website binds to `127.0.0.1` and is intended for local use only. **Do not publish it over a reverse proxy, tunnel or LAN**: product and scheduler controls assume a trusted local user, not a multi-user login system.
-- The local API checks the connection and `Host` and validates `Origin` for writes. The scheduler API launches a fixed C# executable, and the manager checks ownership before changing the PriceWatch task.
-- Price alerts retain the original SQLite `price_alert_events` table and `best_price_state_id` unique constraint. Only newly scraped accepted best prices at or below the target produce notifications, at most once per best-price state. **Suspicious but valid prices are also accepted and can trigger the same Windows notification.** Previous Sent/Failed events are not resent and old prices are not backfilled. Manual price entries, source restoration and deletion/exclusion actions do not trigger notifications.
-- Each scan with new eligible events submits **one summary Windows notification**, showing the first three items and a count of others. All alert events are listed in the **Notifications** tab. Notifications use the built-in Windows Forms `NotifyIcon`/Shell banner API (Windows 10 banner, Windows 11 may be transient); no SMTP, Windows App SDK, pywin32 or third-party PowerShell module is needed.
-- Your Windows user must be signed in to an interactive desktop when the scheduled scraper runs. Windows Do Not Disturb/Focus Assist or per-app notification settings can suppress the banner; a successful call means submitted to Windows, **not guaranteed viewed**. Failed submissions are marked Failed and, as with the original mail behavior, are not automatically retried. Test with the **Send test notification** button before relying on alerts.
-- The .NET worker checks every HTTP(S) redirect before fetching it, rejects local and non-public destinations and nonstandard ports, blocks Service Workers, WebSockets, downloads, images, media and fonts, and limits redirects, requests and response sizes. Each product source uses a fresh Firefox context. Check Scrape runs for errors after upgrading.
-- These guards do **not** guarantee a hard OS network sandbox: a DNS rebinding race between validation and the actual HTTP connection is still possible. Prefer trusted public stores; for scraping hostile sites, add OS-level outbound firewall restrictions or a secure proxy.
-- From the project folder, run `.\scheduler\bin\Release\net10.0\ScheduleManager.exe status` to check the task definition and status under the same Windows account as the website.
-- See [DESIGN.md](DESIGN.md) for architecture and implementation details.
-
-### Scheduler shows a task ownership mismatch
-
-The Scheduler page checks that the Windows task named `PriceWatchLocalScraper` uses the expected launcher, working folder, signed-in Windows account, and non-elevated interactive logon. After saving a task, the page checks those details **before** showing success. The red notice includes a specific mismatch reason.
-
-If a task created by an older version of PriceWatch shows a mismatch, first restart the local Vite server after updating the code and click **Refresh** on Schedule. If it still differs, open Windows Task Scheduler (`taskschd.msc`), locate `PriceWatchLocalScraper` in Task Scheduler Library, and verify its action and account. If it is indeed the old PriceWatch task, delete **only that task** from the Windows GUI, then use the Schedule page to install it again. This does not remove SQLite or scrape history. Do not delete an unfamiliar task solely because the name matches.
-
-### Switching from Email to Windows notifications
-
-1. Stop the local web server and any running scraper. Back up your existing SQLite database, then replace the source files without replacing `data/pricewatch.sqlite3` or your `.env`.
-2. Start `npm run dev`; open **Notifications** and click **Send test notification** while logged into Windows. It does not add an alert event to SQLite.
-3. Keep the existing Windows Schedule task or save it from **Schedule** to update the action. The scheduled scan submits the alert to the signed-in desktop. Check Windows notification settings if no banner appears.
-4. Previously sent email events stay in `price_alert_events` and remain deduplicated; no new alert table or database migration is necessary. Prior `local_email_settings` data remains untouched but is not used.
-
-To test from the Windows terminal:
-
-```powershell
-.\scheduler\bin\Release\net10.0\ScheduleManager.exe notification-test
-```
-
-The Windows Shell banner can be transient on Windows 11 and is not a guarantee of notification-center history. PriceWatch's Notifications page is the durable alert history.
-
-### Tailwind refactor notes
-
-- Tailwind 4 styling and readable multiline JSX are retained. This release also changes suspicious-price handling and source restoration as described above, without altering the existing SQLite schema or Windows Task Scheduler.
-- `app/globals.css` declares Tailwind v4 and shared theme colors; `lib/ui.ts` contains repeated button, input, table and panel utility classes.
-- `components/page-heading.tsx` centralizes recurring page headings. Individual pages keep their Tailwind utilities close to their JSX.
-- Since styles are compiled during `npm run dev` / `npm run build`, **install Node dependencies first** (`npm install`); a network connection is required for the first install.
-
-### Subscription feature removal
-
-The Subscriptions page and item-type selector have been removed. Existing rows with `tracked_items.item_type='Subscription'` are preserved and now appear in the Products list, including their price history. New items are always stored as `Product`. The legacy `item_type` database column is retained for compatibility; no data migration is required.
