@@ -13,7 +13,7 @@ internal sealed class WorkerClient(string root)
 {
     private static readonly JsonSerializerOptions Protocol = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private static readonly UTF8Encoding Utf8 = new(false);
-    private readonly string executable = Path.Combine(root, "backend", "PlaywrightWorker", "bin", "Release", "net10.0", "PlaywrightWorker.exe");
+    private readonly string executable = Path.Combine(root, "backend", "PlaywrightWorker", "bin", "Release", "net11.0", "PlaywrightWorker.exe");
 
     public async Task CheckAsync()
     {

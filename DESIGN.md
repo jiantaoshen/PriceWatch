@@ -72,7 +72,7 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 2. 运行 `dotnet run --project backend/Api -c Release -- verify`，并确认 Products、Runs、Notifications 和详情页能打开。
 3. 在副本中试做新增商品、改目标价、录入手工价格、归档/恢复，刷新后确认数据仍在。
 4. 打开 `/notifications`，使用测试按钮确认当前交互式桌面能出现本地通知。
-5. 把 `PRICEWATCH_SQLITE_PATH` 指向数据库副本，执行 `.\backend\Api\bin\Release\net10.0\ScheduleManager.exe scrape`，核对 `/runs`、价格历史及符合条件的提醒。
+5. 把 `PRICEWATCH_SQLITE_PATH` 指向数据库副本，执行 `.\backend\Api\bin\Release\net11.0\ScheduleManager.exe scrape`，核对 `/runs`、价格历史及符合条件的提醒。
 6. 本版可显式注册新的 Windows 计划任务；只有在新项目验收后才停用旧任务，避免重复抓取。
 
 ## Windows 任务计划与 Run now（新版）

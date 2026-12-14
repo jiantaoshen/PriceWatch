@@ -9,7 +9,7 @@ public class TaskDefinitionTests
     {
         using var fixture = new TestDatabase();
         var root = Path.GetDirectoryName(fixture.Path)!;
-        var executable = Path.Combine(root, "backend", "Api", "bin", "Release", "net10.0", "ScheduleManager.exe");
+        var executable = Path.Combine(root, "backend", "Api", "bin", "Release", "net11.0", "ScheduleManager.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
         File.Create(executable).Dispose();
         var task = new TaskDefinition(root);
@@ -25,6 +25,10 @@ public class TaskDefinitionTests
         var python = Path.Combine(root, "old python.exe");
         action.SetElementValue(ns + "Arguments", $"launch-scrape \"{python}\" \"{fixture.Path}\"");
         Assert.Equal(fixture.Path, task.ReadLaunch(action)?.DatabasePath);
+        Assert.Null(task.GetMismatch(definition, sid, user => user));
+        action.SetElementValue(ns + "Command", Path.Combine(root, "backend", "Api", "bin", "Release", "net10.0", "ScheduleManager.exe"));
+        Assert.Equal(fixture.Path, task.ReadLaunch(action)?.DatabasePath);
+        Assert.True(task.ReadLaunch(action)!.RequiresLaunchUpdate);
         Assert.Null(task.GetMismatch(definition, sid, user => user));
         action.SetElementValue(ns + "Command", Path.Combine(root, "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe"));
         Assert.Equal(fixture.Path, task.ReadLaunch(action)?.DatabasePath);

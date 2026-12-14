@@ -28,10 +28,10 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | Part | Technology |
 | --- | --- |
 | Web app | Vite 8, React 19, React Router 8, TypeScript 7|
-| Local web API | ASP.NET Core (.NET 10), with business rules in `backend/Api/` |
+| Local web API | ASP.NET Core (.NET 11), with business rules in `backend/Api/` |
 | Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
 | Database | SQLite via `Microsoft.Data.Sqlite` |
-| Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
+| Scraper | C# (.NET 11), Microsoft.Playwright (NuGet), Firefox |
 | Scrape orchestration | C# (SQLite, run locking and alert submission) |
 | Notifications | C# Windows Forms `NotifyIcon` |
 | Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
@@ -42,7 +42,7 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
 ## Getting Started
 
-**Requirements:** Windows, Node.js 22.22 or later, the .NET 10 SDK, and the existing `pricewatch.sqlite3` database.
+**Requirements:** Windows, Node.js 22.22 or later, the .NET 11 SDK, and the existing `pricewatch.sqlite3` database.
 
 1. Extract the project into a new folder. Copy your latest SQLite database to `data/pricewatch.sqlite3`. Stop other programs writing to the database before copying it.
 2. Open a terminal in the project folder and install dependencies:
@@ -50,8 +50,8 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
    ```powershell
    npm install
    dotnet build backend/Api -c Release
-   dotnet backend/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll --install-browser
-   .\backend\Api\bin\Release\net10.0\ScheduleManager.exe check-worker
+   dotnet backend/PlaywrightWorker/bin/Release/net11.0/PlaywrightWorker.dll --install-browser
+   .\backend\Api\bin\Release\net11.0\ScheduleManager.exe check-worker
    ```
 
    Building the API also builds the Playwright worker. Run the Firefox installation as the Windows user who runs the scraper and repeat it when the Playwright package version changes.
@@ -97,7 +97,7 @@ Use the tabs at the top of the website:
 ### Run the Scraper Manually
 
 ```powershell
-.\backend\Api\bin\Release\net10.0\ScheduleManager.exe scrape
+.\backend\Api\bin\Release\net11.0\ScheduleManager.exe scrape
 ```
 
 The C# entry point reads the configured SQLite database, sends jobs to the Playwright worker, and records the results. Pass a database path after `scrape` to run against a copy, or set `PRICEWATCH_SQLITE_PATH`. You can run it while the website is closed.
@@ -115,7 +115,7 @@ You no longer need to type any Task Scheduler commands. The scraper keeps runnin
 You can also save a daily schedule from the project folder.
 
 ```powershell
-.\backend\Api\bin\Release\net10.0\ScheduleManager.exe save 09:00 daily Monday
+.\backend\Api\bin\Release\net11.0\ScheduleManager.exe save 09:00 daily Monday
 ```
 
 To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. Scheduled C# runs write stdout and stderr logs under `logs/` and return their exit code to Windows.

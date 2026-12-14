@@ -42,7 +42,7 @@ try {
   if (exitCode !== 0) stop(exitCode ?? 1);
 
   if (!stopping) {
-    const backend = start(resolve("backend/Api/bin/Release/net10.0/ScheduleManager.exe"), ["serve"]);
+    const backend = start(resolve("backend/Api/bin/Release/net11.0/ScheduleManager.exe"), ["serve"]);
     backend.once("exit", (code) => stop(code || 1));
     const deadline = Date.now() + 15_000;
     let ready = false;

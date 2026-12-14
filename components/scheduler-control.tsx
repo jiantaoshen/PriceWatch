@@ -256,7 +256,7 @@ export function SchedulerControl() {
         )}
         {managed && task?.requiresLaunchUpdate && (
           <p className={cx(ui.note, ui.infoNote, "mt-4")} role="status">
-            Select Save schedule to update the existing Windows task to use the new C# backend.
+            Select Save schedule to update the existing Windows task to use the current PriceWatch launcher.
           </p>
         )}
 

@@ -9,8 +9,12 @@ internal sealed class TaskDefinition(string root)
     internal const string Name = "PriceWatchLocalScraper";
     internal static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
-    private readonly string launcher = Path.Combine(root, "backend", "Api", "bin", "Release", "net10.0", "ScheduleManager.exe");
-    private readonly string oldLauncher = Path.Combine(root, "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe");
+    private readonly string launcher = Path.Combine(root, "backend", "Api", "bin", "Release", "net11.0", "ScheduleManager.exe");
+    private readonly string[] oldLaunchers =
+    [
+        Path.Combine(root, "backend", "Api", "bin", "Release", "net10.0", "ScheduleManager.exe"),
+        Path.Combine(root, "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe"),
+    ];
     private readonly string powerShell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     private string LegacyPrefix => $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{Path.Combine(root, "scripts", "run-scraper.ps1")}\" -PythonPath \"";
     private const string LauncherPrefix = ScrapeLauncher.Command + " \"";
@@ -68,7 +72,7 @@ internal sealed class TaskDefinition(string root)
     {
         var executable = (string?)action?.Element(Ns + "Command");
         var legacy = SamePath(executable, powerShell);
-        var old = SamePath(executable, oldLauncher);
+        var old = oldLaunchers.Any(path => SamePath(executable, path));
         if (!legacy && !old && !SamePath(executable, launcher))
             return null;
 
