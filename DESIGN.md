@@ -4,7 +4,7 @@
 
 - 一套 Vite + React 界面，一份 SQLite，抓取由独立的 C# Playwright 进程执行。
 - 使用原网页的蓝灰品牌色 `#5576a3`、`#dce8f5`、横向导航、商品价格卡片、筛选工具、目标价和历史曲线。
-- 前端通过同源 HTTP 接口读取和修改数据。当前由本地 Node 适配器调用 `logic/`，以后可按接口迁移到 C#。
+- 前端通过同源 HTTP 接口读取和修改数据。Vite 把 `/api` 请求转发给本地 ASP.NET Core API。
 - **源码文件不超过 200 行**；每个源文件有用途注释，便于维护。
 - Windows Task Scheduler 负责自动调度；网页 Schedule 标签可直接注册、修改、运行、停止、启用、禁用、删除同一任务。
 
@@ -25,11 +25,9 @@
 app/                 React Router 入口和页面
 components/          原设计风格的导航、商品卡片、筛选、价格图
 lib/                 浏览器 API 客户端、接口类型和显示工具
-server/local-api.ts  本地 HTTP 路由、回环和来源校验
-logic/               SQLite 查询、价格规则、商品变更、提醒和调度操作
-scheduler/           C# 计划任务管理、抓取编排、SQLite 写入和 Windows 通知
-scraper/PlaywrightWorker/  C# Firefox 抓取、价格提取与网络校验
-scripts/             数据健康检查和 Windows 一键测试
+backend/Api/              ASP.NET Core API、SQLite、Windows 调度、抓取编排和通知
+backend/PlaywrightWorker/  C# Firefox 抓取、价格提取与网络校验
+scripts/                   本地启动和 SQLite 检查
 ```
 
 ## 数据库约定
@@ -37,7 +35,7 @@ scripts/             数据健康检查和 Windows 一键测试
 保留迁移过来的 8 张业务表：`tracked_items`, `item_sources`, `scrape_runs`, `scrape_results`, `price_history`, `best_price_states`, `best_price_state_sources`, `price_alert_events`。无需清空或转换旧数据。旧版 `local_email_settings` 表不读取、不修改（如存在则继续保留）。
 
 - 默认路径为 `data/pricewatch.sqlite3`；所有 SQL 参数绑定。
-- 本地 API 的写入使用短事务。SQLite 开启外键检查，锁等待 10 秒。
+- 本地 API 的写入使用短事务。SQLite 开启外键检查，锁等待 15 秒。
 - 爬虫写入同一数据库，使用独立文件锁并设置锁等待；不启用 WAL。
 - 迁移快照 `migration_audit` 只代表导出时的数据校验，业务变动后不会更新。
 - 商品的 `comparison_quantity` 用于计算目标单价和后续抓取的单价。
@@ -60,29 +58,29 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 
 ## 安全和限制
 
-- 服务仅绑定 `127.0.0.1`，没有公共认证；禁止转发到互联网。
+- Vite 和 C# API 分别绑定 `127.0.0.1:3000` 和 `127.0.0.1:5057`，仅供本机使用。
 - 网页样式已迁移到 Tailwind CSS 4；`app/globals.css` 管理主题变量、`lib/ui.ts` 统一可复用工具类，TSX 使用清晰的多行 JSX。未引入 shadcn 或 MSAL，个别页面布局和细节不会逐像素相同。
 - Windows 通知需要交互式 Windows 会话；勿扰模式可能抑制横幅，成功提交不代表用户一定看见。
 - C# 抓取进程通过 `Microsoft.Playwright` NuGet 包驱动 Firefox，对 HTTP(S) 请求与重定向逐跳做公网校验，通过 `APIRequestContext` 的 `MaxRedirects = 0` 禁用自动跟随。每个商品来源使用独立 context，关闭 Service Workers、WebSockets 和下载，并限制请求数、跳转数和响应大小。DNS 校验与实际连接之间仍存在竞态。
-- 网页的通知测试调用 C# 的 `notification-test`，使用和自动提醒相同的 Windows 通知接口。
+- 网页的通知测试和 `notification-test` 命令使用和自动提醒相同的 Windows 通知接口。
 - Windows Task Scheduler 用 `ScheduleManager.exe` 的 `launch-scrape` 命令执行抓取。保存计划时，管理器检查 Playwright worker 及对应的 Firefox 安装。
 - 安装 Node 和 Firefox 依赖后，可通过 C# 验证入口运行数据库检查、测试和 Vite 构建。
 
 ## 验收与切换
 
 1. 在独立文件夹解压，本机将现有 SQLite **复制成副本**。不要覆盖原项目。
-2. 运行 `dotnet run --project scheduler -c Release -- verify`，并确认 Products、Runs、Notifications 和详情页能打开。
+2. 运行 `dotnet run --project backend/Api -c Release -- verify`，并确认 Products、Runs、Notifications 和详情页能打开。
 3. 在副本中试做新增商品、改目标价、录入手工价格、归档/恢复，刷新后确认数据仍在。
 4. 打开 `/notifications`，使用测试按钮确认当前交互式桌面能出现本地通知。
-5. 把 `PRICEWATCH_SQLITE_PATH` 指向数据库副本，执行 `.\scheduler\bin\Release\net10.0\ScheduleManager.exe scrape`，核对 `/runs`、价格历史及符合条件的提醒。
+5. 把 `PRICEWATCH_SQLITE_PATH` 指向数据库副本，执行 `.\backend\Api\bin\Release\net10.0\ScheduleManager.exe scrape`，核对 `/runs`、价格历史及符合条件的提醒。
 6. 本版可显式注册新的 Windows 计划任务；只有在新项目验收后才停用旧任务，避免重复抓取。
 
 ## Windows 任务计划与 Run now（新版）
 
 - C# 管理器处理 Schedule 页面的每日或每周计划，通过 Windows Task Scheduler 注册固定任务 `\PriceWatchLocalScraper`。任务使用当前 Windows 用户、交互式登录、最低权限和 `IgnoreNew`。网页保存计划和命令行安装入口会触发注册。
-- Windows 直接启动 C#，由启动器接收数据库路径并保存 stdout、stderr 和退出码。旧版 PowerShell 任务可以通过保存计划更新启动动作。
-- `logic/scheduler.ts` 通过 `execFile` 调用固定的 C# 可执行文件。本地 API 校验连接来源、Host 和写请求 Origin。调度逻辑校验操作、时间和星期。
-- `components/scheduler-control.tsx` 每五秒刷新状态并支持安装、更新、运行、停止、启停和删除。由于调度程序只负责触发，不能保证所有商品均成功。
+- Windows 直接启动 C#，由启动器接收数据库路径并保存 stdout、stderr 和退出码。旧版 C# 或 PowerShell 任务可以通过保存计划更新启动动作。
+- ASP.NET Core 直接调用 C# 调度管理器。本地 API 校验连接来源、Host 和写请求 Origin，调度逻辑校验操作、时间和星期。
+- `components/scheduler-control.tsx` 在进入页面或点击 Refresh 时读取状态，并支持安装、更新、运行、停止、启停和删除。
 - C# 入口持有文件锁，通过 UTF-8 JSON 与独立的 Playwright worker 通信，再用 `Microsoft.Data.Sqlite` 写入现有表。计划任务、网页的 Run now 和命令行共用抓取编排。
 - 默认用户必须处于已登录状态；如果需要注销后运行，应单独变更 Windows 任务的安全上下文。
 
@@ -91,5 +89,5 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 
 - 原有 5 个 `app/classic-*.css` 文件已移除，使用 Tailwind 4 + `@tailwindcss/postcss`。
 - `components/page-heading.tsx` 复用页眉，`lib/ui.ts` 复用输入框、按钮、表格、状态标签等工具类，仍可在组件中直接写局部 Tailwind 类。
-- React 页面和 Scheduler 组件通过 API 读取数据。核心价格规则集中在 `logic/`。
+- React 页面和 Scheduler 组件通过 API 读取数据。核心价格规则集中在 `backend/Api/Data/`。
 - 在 Windows 上运行 `npm install` 后，用 C# 验证入口检查 TypeScript 和 Vite 构建。

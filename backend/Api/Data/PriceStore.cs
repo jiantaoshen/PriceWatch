@@ -73,17 +73,31 @@ internal sealed class PriceStore(SqliteStore db)
                 INSERT INTO price_history(item_id,source_id,scrape_result_id,price,quantity,unit_price,origin,recorded_at)
                 VALUES ($item,$source,$result,$price,$quantity,$unit,'Scrape',$when)
                 """, item, source, ("$result", resultId), storedPrice, storedQuantity, storedUnit, observed);
-            UpdateBest(job.ItemId, when);
+            BestPrices.Refresh(db, job.ItemId, when, "Automatic");
         }
         db.Execute("UPDATE tracked_items SET last_checked_at=$when,updated_at=$now WHERE id=$item",
             observed, ("$now", SqliteStore.Now()), item);
         return status;
     }
 
-    private void UpdateBest(string itemId, string when)
+    private static bool TryNumber(string text, out decimal result) =>
+        decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+    private static decimal Parse(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+    private static string Format(decimal number, int places) =>
+        decimal.Round(number, places).ToString($"F{places}", CultureInfo.InvariantCulture);
+}
+
+internal static class BestPrices
+{
+    private const decimal Tolerance = 0.000001m;
+
+    public static void Refresh(SqliteStore db, string itemId, string when, string cause)
     {
         var item = ("$item", itemId);
         var time = ("$when", when);
+        var summary = db.Row("SELECT current_unit_price FROM tracked_items WHERE id=$item", item)
+            ?? throw new ArgumentException("Unknown item.");
+        var automatic = cause == "Automatic";
         var offers = db.Query("""
             SELECT s.id,p.price,p.quantity,p.unit_price FROM item_sources s
             JOIN price_history p ON p.id=(
@@ -101,11 +115,11 @@ internal sealed class PriceStore(SqliteStore db)
             return;
         }
 
-        var bestUnit = offers.Min(offer => offer.Unit);
-        var best = offers.Where(offer => offer.Unit == bestUnit).ToArray();
-        var sample = best[0];
-        var old = (string?)db.Scalar("SELECT current_unit_price FROM tracked_items WHERE id=$item", item);
-        if (old is not null && Parse(old) != bestUnit)
+        var sample = offers.MinBy(offer => offer.Unit)!;
+        var bestUnit = sample.Unit;
+        bool SamePrice(decimal price) => automatic ? price == bestUnit : Math.Abs(price - bestUnit) < Tolerance;
+        if (summary["current_unit_price"] is string old
+            && Math.Abs(Parse(old) - bestUnit) > (automatic ? 0m : Tolerance))
         {
             db.Execute("""
                 UPDATE tracked_items SET previous_price=current_price,previous_quantity=current_quantity,
@@ -114,14 +128,16 @@ internal sealed class PriceStore(SqliteStore db)
         }
         db.Execute("""
             UPDATE tracked_items SET current_price=$price,current_quantity=$quantity,current_unit_price=$unit,
-               last_successful_price_at=$when,updated_at=$when WHERE id=$item
-            """, ("$price", sample.Price), ("$quantity", sample.Quantity), ("$unit", sample.UnitText), time, item);
+               last_successful_price_at=CASE WHEN $cause='PriceExcluded' THEN last_successful_price_at ELSE $when END,
+               updated_at=$when WHERE id=$item
+            """, ("$price", sample.Price), ("$quantity", sample.Quantity), ("$unit", sample.UnitText),
+            ("$cause", cause), time, item);
 
         var prior = db.Query("""
             SELECT id,unit_price FROM best_price_states WHERE item_id=$item ORDER BY recorded_at DESC,id DESC LIMIT 1
             """, row => new BestState(row.GetInt64(0), Parse(row.GetString(1))), item).SingleOrDefault();
-        var sources = best.Select(offer => offer.SourceId).ToArray();
-        if (prior is not null && prior.Unit == bestUnit)
+        var sources = offers.Where(offer => SamePrice(offer.Unit)).Select(offer => offer.SourceId).ToArray();
+        if (prior is not null && SamePrice(prior.Unit))
         {
             var priorSources = db.Query("""
                 SELECT source_id FROM best_price_state_sources WHERE best_price_state_id=$state ORDER BY source_id
@@ -131,8 +147,9 @@ internal sealed class PriceStore(SqliteStore db)
         }
         var state = db.Scalar("""
             INSERT INTO best_price_states(item_id,unit_price,cause,recorded_at)
-            VALUES ($item,$unit,'Automatic',$when) RETURNING id
-            """, item, ("$unit", Format(bestUnit, 6)), time);
+            VALUES ($item,$unit,$cause,$when) RETURNING id
+            """, item, ("$unit", automatic ? bestUnit.ToString("F6", CultureInfo.InvariantCulture) : sample.UnitText),
+            ("$cause", cause), time);
         foreach (var sourceId in sources)
         {
             db.Execute("""
@@ -141,11 +158,7 @@ internal sealed class PriceStore(SqliteStore db)
         }
     }
 
-    private static bool TryNumber(string text, out decimal result) =>
-        decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
     private static decimal Parse(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
-    private static string Format(decimal number, int places) =>
-        decimal.Round(number, places).ToString($"F{places}", CultureInfo.InvariantCulture);
 
     private sealed record Offer(long SourceId, string Price, string Quantity, string UnitText)
     {

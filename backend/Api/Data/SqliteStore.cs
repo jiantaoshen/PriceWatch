@@ -51,6 +51,21 @@ internal sealed class SqliteStore : IDisposable
         return results;
     }
 
+    public List<Dictionary<string, object?>> Rows(string sql, params (string Name, object? Value)[] parameters) =>
+        Query(sql, reader =>
+        {
+            var row = new Dictionary<string, object?>(reader.FieldCount);
+            for (var index = 0; index < reader.FieldCount; index++)
+                row.Add(reader.GetName(index), reader.IsDBNull(index) ? null : reader.GetValue(index));
+            return row;
+        }, parameters);
+
+    public Dictionary<string, object?>? Row(string sql, params (string Name, object? Value)[] parameters) =>
+        Rows(sql, parameters).FirstOrDefault();
+
+    public void RegisterSearchFunction() =>
+        connection.CreateFunction("lowercase", (string? value) => (value ?? "").ToLowerInvariant(), isDeterministic: true);
+
     public T InTransaction<T>(Func<T> work)
     {
         using var active = connection.BeginTransaction();

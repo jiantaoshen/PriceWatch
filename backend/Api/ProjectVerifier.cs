@@ -16,7 +16,7 @@ internal static class ProjectVerifier
             throw new InvalidOperationException("Run npm install from the project folder before verification.");
 
         await worker.CheckAsync();
-        await RunStepAsync(root, "dotnet.exe", "run", "--project", "scraper/PlaywrightWorker.Tests", "-c", "Release");
+        await RunStepAsync(root, "dotnet.exe", "run", "--project", "backend/PlaywrightWorker.Tests", "-c", "Release");
         // The verifier runs from the already-built scheduler executable.
         await RunStepAsync(root, "dotnet.exe", "run", "--project", "tests", "-c", "Release", "-p:BuildProjectReferences=false");
         await RunStepAsync(root, "node.exe", "scripts/check-db.mjs");

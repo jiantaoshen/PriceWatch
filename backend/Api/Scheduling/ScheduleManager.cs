@@ -40,7 +40,7 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
         }
 
         var installedDefinition = RequireManaged(existing, sid);
-        if (command.Operation is "run" or "enable" && UsesLegacyScript(installedDefinition))
+        if (command.Operation is "run" or "enable" && NeedsLaunchUpdate(installedDefinition))
             throw new InvalidOperationException(LaunchUpdateMessage);
         dynamic task = existing!;
         switch (command.Operation)
@@ -112,11 +112,11 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
         return new(true, mismatch is null, mismatch, state,
             FormatDate((DateTime)task.NextRunTime), FormatDate((DateTime)task.LastRunTime),
             unchecked((uint)(int)task.LastTaskResult), frequency, at, days,
-            mismatch is null && UsesLegacyScript(xml));
+            mismatch is null && NeedsLaunchUpdate(xml));
     }
 
-    private bool UsesLegacyScript(XElement task) =>
-        definition.ReadLaunch(task.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec"))?.UsesLegacyScript == true;
+    private bool NeedsLaunchUpdate(XElement task) =>
+        definition.ReadLaunch(task.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec"))?.RequiresLaunchUpdate == true;
 
     private XElement RequireManaged(object? task, string sid)
     {

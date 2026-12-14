@@ -25,6 +25,11 @@ internal static class Program
         var worker = new WorkerClient(root);
         try
         {
+            if (args is [] or ["serve"])
+            {
+                await LocalApi.Build(root, worker).RunAsync();
+                return 0;
+            }
             if (args is [ScrapeLauncher.Command, ..] && args.Length <= 3)
             {
                 // Older registered actions included a Python path before the database.

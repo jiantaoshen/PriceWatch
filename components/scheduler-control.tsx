@@ -6,6 +6,7 @@ type TaskStatus = {
   installed: boolean;
   managed: boolean;
   mismatchReason?: string | null;
+  requiresLaunchUpdate?: boolean;
   state?: string;
   nextRun?: string | null;
   lastRun?: string | null;
@@ -253,12 +254,17 @@ export function SchedulerControl() {
             {task?.mismatchReason && <> Reason: {task.mismatchReason}</>}
           </p>
         )}
+        {managed && task?.requiresLaunchUpdate && (
+          <p className={cx(ui.note, ui.infoNote, "mt-4")} role="status">
+            Select Save schedule to update the existing Windows task to use the new C# backend.
+          </p>
+        )}
 
         <div className={cx(ui.buttonRow, "mt-4")}>
           <button
             type="button"
             className={ui.button}
-            disabled={!managed || disabled || running || locked}
+            disabled={!managed || disabled || running || locked || task?.requiresLaunchUpdate}
             onClick={() => void operate("run")}
           >
             {busy === "run" ? "Starting…" : running ? "Scraping…" : "Run now"}
@@ -275,7 +281,7 @@ export function SchedulerControl() {
             <button
               type="button"
               className={ui.secondaryButton}
-              disabled={!managed || locked}
+              disabled={!managed || locked || (disabled && task?.requiresLaunchUpdate)}
               onClick={() => void operate(disabled ? "enable" : "disable")}
             >
               {disabled ? "Enable schedule" : "Disable schedule"}

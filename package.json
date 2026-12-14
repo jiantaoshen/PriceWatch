@@ -7,9 +7,9 @@
     "node": ">=22.22.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/serve.mjs",
     "build": "vite build",
-    "start": "vite preview",
+    "start": "node scripts/serve.mjs preview",
     "typecheck": "tsc --noEmit",
     "check:db": "node scripts/check-db.mjs",
     "smoke:db": "node scripts/smoke-db.mjs"

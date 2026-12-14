@@ -9,7 +9,8 @@ internal sealed class TaskDefinition(string root)
     internal const string Name = "PriceWatchLocalScraper";
     internal static readonly XNamespace Ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
 
-    private readonly string launcher = Path.Combine(root, "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe");
+    private readonly string launcher = Path.Combine(root, "backend", "Api", "bin", "Release", "net10.0", "ScheduleManager.exe");
+    private readonly string oldLauncher = Path.Combine(root, "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe");
     private readonly string powerShell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     private string LegacyPrefix => $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{Path.Combine(root, "scripts", "run-scraper.ps1")}\" -PythonPath \"";
     private const string LauncherPrefix = ScrapeLauncher.Command + " \"";
@@ -67,7 +68,8 @@ internal sealed class TaskDefinition(string root)
     {
         var executable = (string?)action?.Element(Ns + "Command");
         var legacy = SamePath(executable, powerShell);
-        if (!legacy && !SamePath(executable, launcher))
+        var old = SamePath(executable, oldLauncher);
+        if (!legacy && !old && !SamePath(executable, launcher))
             return null;
 
         var arguments = (string?)action?.Element(Ns + "Arguments") ?? "";
@@ -81,7 +83,7 @@ internal sealed class TaskDefinition(string root)
         if (!paths.Success || !Path.IsPathFullyQualified(paths.Groups[1].Value)
             || (paths.Groups[2].Success && !Path.IsPathFullyQualified(paths.Groups[2].Value)))
             return null;
-        return new(paths.Groups[2].Success ? paths.Groups[2].Value : legacy ? null : paths.Groups[1].Value, legacy);
+        return new(paths.Groups[2].Success ? paths.Groups[2].Value : legacy ? null : paths.Groups[1].Value, legacy || old);
     }
 
     internal static (string? Frequency, string? At, string[] Days) ReadSchedule(XElement task)
@@ -119,4 +121,4 @@ internal sealed class TaskDefinition(string root)
     }
 }
 
-internal sealed record TaskLaunch(string? DatabasePath, bool UsesLegacyScript);
+internal sealed record TaskLaunch(string? DatabasePath, bool RequiresLaunchUpdate);

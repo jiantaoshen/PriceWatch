@@ -18,5 +18,8 @@ __pycache__/
 /scraper/PlaywrightWorker.Tests/TestResults/
 /scheduler/bin/
 /scheduler/obj/
+/backend/**/bin/
+/backend/**/obj/
+/backend/**/TestResults/
 /tests/bin/
 /tests/obj/

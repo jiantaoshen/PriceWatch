@@ -13,7 +13,7 @@ internal sealed class WorkerClient(string root)
 {
     private static readonly JsonSerializerOptions Protocol = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private static readonly UTF8Encoding Utf8 = new(false);
-    private readonly string executable = Path.Combine(root, "scraper", "PlaywrightWorker", "bin", "Release", "net10.0", "PlaywrightWorker.exe");
+    private readonly string executable = Path.Combine(root, "backend", "PlaywrightWorker", "bin", "Release", "net10.0", "PlaywrightWorker.exe");
 
     public async Task CheckAsync()
     {
@@ -51,7 +51,7 @@ internal sealed class WorkerClient(string root)
     private async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(string? argument, string? input, TimeSpan limit)
     {
         if (!File.Exists(executable))
-            throw new FileNotFoundException("Playwright worker is missing. Run: dotnet build scheduler -c Release", executable);
+            throw new FileNotFoundException("Playwright worker is missing. Run: dotnet build backend/Api -c Release", executable);
 
         var options = new ProcessStartInfo(executable)
         {

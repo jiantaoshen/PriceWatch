@@ -28,15 +28,15 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | Part | Technology |
 | --- | --- |
 | Web app | Vite 8, React 19, React Router 8, TypeScript 7|
-| Local web API | Node.js HTTP adapter with business rules in `logic/` |
+| Local web API | ASP.NET Core (.NET 10), with business rules in `backend/Api/` |
 | Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
-| Database | SQLite (Node.js built-in `node:sqlite` and `Microsoft.Data.Sqlite`) |
-| Scraper | C# (.NET 11), Microsoft.Playwright (NuGet), Firefox |
+| Database | SQLite via `Microsoft.Data.Sqlite` |
+| Scraper | C# (.NET 10), Microsoft.Playwright (NuGet), Firefox |
 | Scrape orchestration | C# (SQLite, run locking and alert submission) |
 | Notifications | C# Windows Forms `NotifyIcon` |
 | Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
 
-Vite's local server hosts the React frontend and the temporary Node.js API. The frontend calls same-origin `/api` endpoints. The server-side modules in `logic/` are the boundary for a later C# API migration.
+Vite serves the frontend on `127.0.0.1:3000` and proxies same-origin `/api` requests to ASP.NET Core on `127.0.0.1:5057`. The API reads and writes the existing SQLite file and manages the Windows scheduled task. The Playwright worker lives in `backend/PlaywrightWorker/` and runs in its own process.
 
 The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were removed. See [STYLE_GUIDE.md](STYLE_GUIDE.md) for the file layout, utility conventions, and examples.
 
@@ -49,12 +49,12 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
    ```powershell
    npm install
-   dotnet build scheduler -c Release
-   dotnet scraper/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll --install-browser
-   .\scheduler\bin\Release\net10.0\ScheduleManager.exe check-worker
+   dotnet build backend/Api -c Release
+   dotnet backend/PlaywrightWorker/bin/Release/net10.0/PlaywrightWorker.dll --install-browser
+   .\backend\Api\bin\Release\net10.0\ScheduleManager.exe check-worker
    ```
 
-   Building the scheduler also builds the Playwright worker. Run the Firefox installation as the Windows user who runs the scraper and repeat it when the Playwright package version changes.
+   Building the API also builds the Playwright worker. Run the Firefox installation as the Windows user who runs the scraper and repeat it when the Playwright package version changes.
 
 3. Check the database and start the website:
 
@@ -63,14 +63,14 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
    npm run dev
    ```
 
-4. Open **http://127.0.0.1:3000**.
+4. Open **http://127.0.0.1:3000**. `npm run dev` starts both the backend and Vite. Restart it after editing C# code.
 
 To preview the production build on this PC, run `npm run build` and `npm run start`. Vite writes the browser assets to `dist/`. The frontend build contains no local SQLite data. A static portfolio deployment would need its own demo data source.
 
 After setup, run the browser, database, test, build and scheduler checks from the project folder.
 
 ```powershell
-dotnet run --project scheduler -c Release -- verify
+dotnet run --project backend/Api -c Release -- verify
 ```
 
 ## Using PriceWatch
@@ -97,14 +97,14 @@ Use the tabs at the top of the website:
 ### Run the Scraper Manually
 
 ```powershell
-.\scheduler\bin\Release\net10.0\ScheduleManager.exe scrape
+.\backend\Api\bin\Release\net10.0\ScheduleManager.exe scrape
 ```
 
 The C# entry point reads the configured SQLite database, sends jobs to the Playwright worker, and records the results. Pass a database path after `scrape` to run against a copy, or set `PRICEWATCH_SQLITE_PATH`. You can run it while the website is closed.
 
 ### Set Up Automatic Scraping (Windows)
 
-For an existing installation, build with `dotnet build scheduler -c Release`. If the task still points to the old PowerShell launcher, open **Schedule** and select **Save schedule** to switch its action to C#. The manager recognizes the old definition and reuses its saved database path.
+For an existing installation, open **Schedule** and select **Save schedule** to update a task that still points to the previous C# or PowerShell launcher. The manager recognizes both older definitions and reuses the saved database path and enabled state.
 
 1. Start the website as your normal Windows user and open **Schedule**.
 2. Choose **Every day** or **Selected weekdays**, choose the local Windows time, then select **Install schedule**.
@@ -115,7 +115,7 @@ You no longer need to type any Task Scheduler commands. The scraper keeps runnin
 You can also save a daily schedule from the project folder.
 
 ```powershell
-.\scheduler\bin\Release\net10.0\ScheduleManager.exe save 09:00 daily Monday
+.\backend\Api\bin\Release\net10.0\ScheduleManager.exe save 09:00 daily Monday
 ```
 
 To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. Scheduled C# runs write stdout and stderr logs under `logs/` and return their exit code to Windows.
