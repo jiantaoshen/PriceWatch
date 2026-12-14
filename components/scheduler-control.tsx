@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cx, ui } from "../lib/ui";
@@ -18,6 +17,11 @@ type TaskStatus = {
 
 type Operation = "save" | "run" | "stop" | "enable" | "disable" | "remove";
 type TaskResponse = TaskStatus & { error?: string };
+type ScheduleSettings = {
+  at: string;
+  frequency: "daily" | "weekly";
+  days: string[];
+};
 
 const weekdays = [
   { name: "Monday", short: "Mon" },
@@ -71,58 +75,55 @@ export function SchedulerControl() {
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
   const [message, setMessage] = useState("");
-  const [at, setAt] = useState("09:00");
-  const [frequency, setFrequency] = useState<"daily" | "weekly">("daily");
-  const [selectedDays, setSelectedDays] = useState<string[]>(["Monday"]);
+  const [draft, setDraft] = useState<ScheduleSettings | null>(null);
+  const schedule = draft ?? {
+    at: task?.at || "09:00",
+    frequency: task?.frequency ?? "daily",
+    days: task?.days?.length ? task.days : ["Monday"],
+  };
+  const { at, frequency, days: selectedDays } = schedule;
 
-  const initialised = useRef(false);
   // A GET started before a mutation must never overwrite that mutation's result.
   const operationRevision = useRef(0);
 
-  const refresh = useCallback(async (syncSchedule = false) => {
+  const refresh = useCallback(async (signal?: AbortSignal) => {
     const revision = operationRevision.current;
     setRefreshing(true);
 
     try {
-      const response = await fetch("/api/scheduler", { cache: "no-store" });
+      const response = await fetch("/api/scheduler", { cache: "no-store", signal });
       const result: TaskResponse = await response.json();
 
-      if (revision !== operationRevision.current) return;
+      if (signal?.aborted || revision !== operationRevision.current) return;
       if (!response.ok) {
         throw new Error(result.error || "Task status unavailable");
       }
 
       setTask(result);
-
-      // Do not erase unsaved form edits during the periodic refresh.
-      if (!initialised.current || syncSchedule) {
-        if (result.at) setAt(result.at);
-        if (result.frequency === "daily" || result.frequency === "weekly") {
-          setFrequency(result.frequency);
-        }
-        if (result.days?.length) setSelectedDays(result.days);
-        initialised.current = true;
-      }
-
       setStatusError("");
     } catch (cause) {
-      if (revision === operationRevision.current) {
+      if (!signal?.aborted && revision === operationRevision.current) {
         setStatusError(
           cause instanceof Error ? cause.message : "Task status unavailable",
         );
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void refresh();
-    // Status polling changes only the webpage; it does not change task timing.
-    const interval = setInterval(() => void refresh(), 5000);
-    return () => clearInterval(interval);
+    const request = new AbortController();
+    void refresh(request.signal);
+    return () => request.abort();
   }, [refresh]);
+
+  function editSchedule(changes: Partial<ScheduleSettings>) {
+    setDraft({ ...schedule, ...changes });
+  }
 
   async function operate(operation: Operation) {
     if (busy) return;
@@ -187,21 +188,13 @@ export function SchedulerControl() {
       setTask(result);
       setStatusError("");
 
-      if (operation === "save") {
-        if (result.at) setAt(result.at);
-        if (result.frequency === "daily" || result.frequency === "weekly") {
-          setFrequency(result.frequency);
-        }
-        if (result.days?.length) setSelectedDays(result.days);
-      }
+      if (operation === "save") setDraft(null);
 
       setMessage(successMessages[operation]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Scheduler operation failed");
     } finally {
-      operationRevision.current += 1;
       setBusy(null);
-      void refresh();
     }
   }
 
@@ -288,9 +281,6 @@ export function SchedulerControl() {
               {disabled ? "Enable schedule" : "Disable schedule"}
             </button>
           )}
-          <Link className={ui.secondaryButton} to="/runs">
-            View scrape history
-          </Link>
         </div>
 
         {message && (!installed || managed) && (
@@ -306,7 +296,7 @@ export function SchedulerControl() {
 
         <p className={cx(ui.small, "mt-4")}>
           Running or stopping a task sends a request to Windows; check Scrape
-          runs for scraper results. Status refreshes every five seconds.
+          runs for scraper results. Select Refresh for the latest task status.
         </p>
       </section>
 
@@ -334,7 +324,7 @@ export function SchedulerControl() {
                 value={frequency}
                 disabled={scheduleLocked}
                 onChange={(event) =>
-                  setFrequency(event.target.value as "daily" | "weekly")
+                  editSchedule({ frequency: event.target.value as ScheduleSettings["frequency"] })
                 }
               >
                 <option value="daily">Every day</option>
@@ -350,7 +340,7 @@ export function SchedulerControl() {
                 value={at}
                 required
                 disabled={scheduleLocked}
-                onChange={(event) => setAt(event.target.value)}
+                onChange={(event) => editSchedule({ at: event.target.value })}
               />
             </label>
           </div>
@@ -372,11 +362,10 @@ export function SchedulerControl() {
                       checked={chosenDays.has(name)}
                       onChange={(event) => {
                         const checked = event.currentTarget.checked;
-                        setSelectedDays((current) =>
-                          checked
-                            ? [...current, name]
-                            : current.filter((value) => value !== name),
-                        );
+                        const days = checked
+                          ? [...selectedDays, name]
+                          : selectedDays.filter((value) => value !== name);
+                        editSchedule({ days });
                       }}
                     />
                     {short}

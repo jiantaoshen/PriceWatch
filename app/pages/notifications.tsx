@@ -1,24 +1,29 @@
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { LoadState } from "../../components/load-state";
-import { MutationForm } from "../../components/mutation-form";
-import { PageHeading } from "../../components/page-heading";
+import { MutationForm } from "../../components/items/mutation-form";
+import { TablePagination } from "../../components/table-pagination";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { useApi } from "../../lib/api";
-import type { Row } from "../../lib/contracts";
+import type { Page, Row } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
 import { cx, ui } from "../../lib/ui";
+
 export default function Notifications() {
   const [params] = useSearchParams();
   const message = params.get("message");
-  const state = useApi<Row[]>("/api/notifications");
+  const page = params.get("page") ?? "1";
+  const state = useApi<Page<Row>>(`/api/notifications?${new URLSearchParams({ page })}`);
   if (!state?.data) return <LoadState error={state?.error} />;
-  const events = state.data;
+  const events = state.data.items;
 
   return (
     <>
-      <PageHeading
-        title="Windows notifications"
-        description="Automatic local alerts when a newly accepted scraped best price is at or below its target. Each best-price state is alerted at most once."
-      />
+      <header className="mb-6">
+        <h1 className={ui.pageTitle}>Windows notifications</h1>
+        <p className={ui.subtitle}>
+          Automatic local alerts when a newly accepted scraped best price is at or below its target. Each best-price state is alerted at most once.
+        </p>
+      </header>
 
       {message && (
         <div
@@ -44,25 +49,25 @@ export default function Notifications() {
 
       <section className={ui.panel}>
         <h2 className={ui.sectionTitle}>Recent price alerts</h2>
-        <div className={ui.tableWrap}>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th className={ui.th}>Item</th>
-                <th className={ui.th}>Price / target</th>
-                <th className={ui.th}>Status</th>
-                <th className={ui.th}>When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {events.map((event) => (
-                <tr key={text(event.id)}>
-                  <td className={ui.td}>{event.name || "—"}</td>
-                  <td className={ui.td}>
-                    {money(event.unit_price)} / {money(event.target_unit_price)}{" "}
-                    {text(event.currency)}
-                  </td>
-                  <td className={ui.td}>
+        <Table aria-label="Recent price alerts">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Item</TableHead>
+              <TableHead scope="col">Price / target</TableHead>
+              <TableHead scope="col">Status</TableHead>
+              <TableHead scope="col">When</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {events.map((event) => {
+              const currency = text(event.currency) || "SEK";
+              return (
+                <TableRow key={text(event.id)}>
+                  <TableCell>{event.name || "-"}</TableCell>
+                  <TableCell>
+                    {money(event.unit_price, currency)} / {money(event.target_unit_price, currency)}
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
                     <span
                       className={cx(
                         ui.tag,
@@ -76,19 +81,20 @@ export default function Notifications() {
                       {event.status === "Sent" ? "Notified" : text(event.status)}
                     </span>
                     {event.error && <p className={ui.small}>{text(event.error)}</p>}
-                  </td>
-                  <td className={ui.td}>
+                  </TableCell>
+                  <TableCell>
                     {time(event.sent_at || event.created_at)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
 
         {events.length === 0 && (
           <div className={ui.empty}>No price alerts yet.</div>
         )}
+        <TablePagination pagination={state.data} label="Price alerts pagination" />
       </section>
     </>
   );

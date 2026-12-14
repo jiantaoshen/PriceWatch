@@ -1,7 +1,10 @@
 /** Item/source mutations use explicit SQLite transactions and preserve IDs. */
 import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
 import { refreshBest } from "./best-price.ts";
-import { transaction, withDb } from "./db.ts";
+import { all, one, transaction, withDb } from "./db.ts";
+
+type ItemTracking = { quantity: string; enabled: number };
 
 export function required(
   value: FormDataEntryValue | null,
@@ -45,7 +48,7 @@ export function optionalPrice(
   return number.toFixed(4);
 }
 
-export function saveItem(form: FormData, itemId?: string) {
+export function saveItem(form: FormData, itemId?: string, currentSourceId?: number | null) {
   const id = itemId || randomUUID();
   const name = required(form.get("name"));
   const currency = required(form.get("currency"), 3).toUpperCase();
@@ -63,7 +66,10 @@ export function saveItem(form: FormData, itemId?: string) {
   const target = optionalPrice(form.get("target_price"));
   const targetUnit =
     target === null ? null : (Number(target) / quantity).toFixed(6);
-  const enabled = form.get("tracking_enabled") === "on" ? 1 : 0;
+  const tracking = {
+    quantity: quantity.toFixed(4),
+    enabled: form.get("tracking_enabled") === "on" ? 1 : 0,
+  };
   const now = new Date().toISOString();
 
   withDb((db) =>
@@ -78,14 +84,17 @@ export function saveItem(form: FormData, itemId?: string) {
           currency,
           unit,
           target,
-          quantity.toFixed(4),
+          tracking.quantity,
           targetUnit,
-          enabled,
+          tracking.enabled,
           now,
           id,
         );
 
         if (!result.changes) throw new Error("Item not found.");
+        if (currentSourceId !== undefined) {
+          saveSourceSettings(db, id, currentSourceId, form, tracking, now);
+        }
       } else {
         db.prepare(
           `INSERT INTO tracked_items
@@ -99,12 +108,15 @@ export function saveItem(form: FormData, itemId?: string) {
           currency,
           unit,
           target,
-          quantity.toFixed(4),
+          tracking.quantity,
           targetUnit,
-          enabled,
+          tracking.enabled,
           now,
           now,
         );
+        if (hasSourceFields(form)) {
+          insertSource(db, id, readSourceFields(form, tracking), null, now);
+        }
       }
     }),
   );
@@ -122,8 +134,36 @@ export function archiveItem(id: string) {
   );
 }
 
-export function addSource(form: FormData) {
-  const itemId = required(form.get("item_id"), 40);
+function archiveSourceRow(db: DatabaseSync, id: number, itemId: string, now: string) {
+  db.prepare(
+    "UPDATE item_sources SET archived_at=?,scraping_enabled=0,updated_at=? WHERE id=? AND item_id=?",
+  ).run(now, now, id, itemId);
+}
+
+/** Check the source seen by the user under the same write lock as the save. */
+function getCurrentSource(db: DatabaseSync, itemId: string, expectedId: number | null) {
+  const sources = all(
+    db,
+    "SELECT id,store,url FROM item_sources WHERE item_id=? AND archived_at IS NULL LIMIT 2",
+    itemId,
+  );
+  if (sources.length > 1) {
+    throw new Error("Archive the extra sources before changing the current source.");
+  }
+  const [current] = sources;
+  const currentId = current ? Number(current.id) : null;
+  if (currentId !== expectedId) {
+    throw new Error("The current source changed. Refresh this page and try again.");
+  }
+  return current;
+}
+
+function hasSourceFields(form: FormData): boolean {
+  return ["store", "url", "note"]
+    .some((field) => String(form.get(field) ?? "").trim());
+}
+
+function readSourceFields(form: FormData, tracking: ItemTracking) {
   const store = required(form.get("store"), 200);
   const rawUrl = String(form.get("url") || "").trim();
 
@@ -153,30 +193,71 @@ export function addSource(form: FormData) {
     }
   }
 
-  const quantity = positive(form.get("default_quantity"), 1).toFixed(4);
-  const enabled = rawUrl && form.get("scraping_enabled") === "on" ? 1 : 0;
   const note = String(form.get("note") || "").trim() || null;
   if (note && note.length > 2000) {
     throw new Error("Source note is too long.");
   }
+  // Populate the legacy source columns from the item for existing databases.
+  return {
+    store,
+    url: rawUrl || null,
+    enabled: rawUrl ? tracking.enabled : 0,
+    quantity: tracking.quantity,
+    note,
+  };
+}
+
+function insertSource(
+  db: DatabaseSync,
+  itemId: string,
+  source: ReturnType<typeof readSourceFields>,
+  currentSourceId: number | null,
+  now: string,
+) {
+  if (currentSourceId !== null) archiveSourceRow(db, currentSourceId, itemId, now);
+  db.prepare(
+    "INSERT INTO item_sources (item_id,store,url,scraping_enabled,default_quantity,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+  ).run(itemId, source.store, source.url, source.enabled, source.quantity, source.note, now, now);
+  if (currentSourceId !== null) refreshBest(db, itemId, now, "SourceChange");
+}
+
+function saveSourceSettings(
+  db: DatabaseSync,
+  itemId: string,
+  currentSourceId: number | null,
+  form: FormData,
+  tracking: ItemTracking,
+  now: string,
+) {
+  const current = getCurrentSource(db, itemId, currentSourceId);
+  if (!current && !hasSourceFields(form)) return;
+
+  const source = readSourceFields(form, tracking);
+  // Keep the original store and URL attached to its historical prices.
+  if (current && String(current.store).trim() === source.store &&
+      (String(current.url ?? "").trim() || null) === source.url) {
+    db.prepare(
+      "UPDATE item_sources SET scraping_enabled=?,default_quantity=?,note=?,updated_at=? WHERE id=? AND item_id=?",
+    ).run(source.enabled, source.quantity, source.note, now, currentSourceId, itemId);
+  } else {
+    insertSource(db, itemId, source, currentSourceId, now);
+  }
+}
+
+export function addSource(form: FormData, currentSourceId: number | null = null) {
+  const itemId = required(form.get("item_id"), 40);
 
   const now = new Date().toISOString();
   withDb((db) =>
     transaction(db, () => {
-      db.prepare(
-        `INSERT INTO item_sources
-          (item_id,store,url,scraping_enabled,default_quantity,note,created_at,updated_at)
-          VALUES (?,?,?,?,?,?,?,?)`,
-      ).run(
-        itemId,
-        store,
-        rawUrl || null,
-        enabled,
-        quantity,
-        note,
-        now,
-        now,
-      );
+      const item = one(db, "SELECT comparison_quantity,tracking_enabled FROM tracked_items WHERE id=?", itemId);
+      if (!item) throw new Error("Item not found.");
+      const source = readSourceFields(form, {
+        quantity: String(item.comparison_quantity),
+        enabled: Number(item.tracking_enabled),
+      });
+      getCurrentSource(db, itemId, currentSourceId);
+      insertSource(db, itemId, source, currentSourceId, now);
     }),
   );
 
@@ -187,10 +268,7 @@ export function archiveSource(id: number, itemId: string) {
   withDb((db) =>
     transaction(db, () => {
       const now = new Date().toISOString();
-      db.prepare(
-        "UPDATE item_sources SET archived_at=?,scraping_enabled=0,updated_at=? WHERE id=? AND item_id=?",
-      ).run(now, now, id, itemId);
-
+      archiveSourceRow(db, id, itemId, now);
       refreshBest(db, itemId, now, "SourceChange");
     }),
   );
@@ -209,14 +287,17 @@ export function restoreItem(id: string) {
 }
 
 /** Restore a source without silently re-enabling automatic network requests. */
-export function restoreSource(id: number, itemId: string) {
+export function restoreSource(id: number, itemId: string, currentSourceId: number | null = null) {
   if (!Number.isSafeInteger(id) || id <= 0 || !itemId) {
     throw new Error("Invalid source.");
   }
+  if (id === currentSourceId) throw new Error("Archived source not found.");
 
   withDb((db) =>
     transaction(db, () => {
       const now = new Date().toISOString();
+      getCurrentSource(db, itemId, currentSourceId);
+      if (currentSourceId !== null) archiveSourceRow(db, currentSourceId, itemId, now);
       const result = db.prepare(
         `UPDATE item_sources
           SET archived_at=NULL,scraping_enabled=0,updated_at=?
@@ -227,29 +308,8 @@ export function restoreSource(id: number, itemId: string) {
         throw new Error("Archived source not found.");
       }
 
+      db.prepare("UPDATE tracked_items SET tracking_enabled=0 WHERE id=?").run(itemId);
       refreshBest(db, itemId, now, "SourceChange");
-    }),
-  );
-}
-
-/** Explicitly choose whether an active source may be automatically scraped. */
-export function setSourceScraping(id: number, itemId: string, enabled: boolean) {
-  if (!Number.isSafeInteger(id) || id <= 0 || !itemId) {
-    throw new Error("Invalid source.");
-  }
-
-  withDb((db) =>
-    transaction(db, () => {
-      const now = new Date().toISOString();
-      const result = db.prepare(
-        `UPDATE item_sources SET scraping_enabled=?,updated_at=?
-         WHERE id=? AND item_id=? AND archived_at IS NULL
-           AND (?=0 OR (url IS NOT NULL AND TRIM(url)!=''))`,
-      ).run(enabled ? 1 : 0, now, id, itemId, enabled ? 1 : 0);
-
-      if (!result.changes) {
-        throw new Error("Active source not found or has no URL.");
-      }
     }),
   );
 }

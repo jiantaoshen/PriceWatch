@@ -1,25 +1,7 @@
 /** Parameterized read-only queries against the existing SQLite tables. */
 import type { RunsData } from "../lib/contracts.ts";
 import { all, one, withDb } from "./db.ts";
-
-export function listItems() {
-  return withDb((db) =>
-    all(
-      db,
-      `SELECT i.id,i.name,i.currency,i.unit,i.current_price,i.current_unit_price,
-        i.previous_unit_price,i.target_price,i.target_unit_price,i.tracking_enabled,i.archived_at,
-        (SELECT COUNT(*) FROM item_sources s WHERE s.item_id=i.id AND s.archived_at IS NULL) AS sources,
-        (SELECT GROUP_CONCAT(s.store, ', ') FROM item_sources s
-         JOIN price_history p ON p.id=(SELECT h.id FROM price_history h
-           LEFT JOIN scrape_results r ON r.id=h.scrape_result_id
-           WHERE h.source_id=s.id AND COALESCE(r.review_status,'')!='Rejected'
-           ORDER BY h.recorded_at DESC,h.id DESC LIMIT 1)
-         WHERE s.item_id=i.id AND s.archived_at IS NULL
-           AND CAST(p.unit_price AS REAL)=CAST(i.current_unit_price AS REAL)) AS current_stores
-      FROM tracked_items i ORDER BY i.name`,
-    ),
-  );
-}
+import { queryPage } from "./pagination.ts";
 
 export function itemDetails(id: string) {
   return withDb((db) => ({
@@ -66,46 +48,63 @@ export function itemDetails(id: string) {
        ORDER BY b.recorded_at DESC,b.id DESC LIMIT 80`,
       id,
     ).reverse(),
-    history: all(
+  }));
+}
+
+export function itemHistory(id: string, page: string | null) {
+  return withDb((db) => {
+    if (!one(db, "SELECT id FROM tracked_items WHERE id=?", id)) return undefined;
+    return queryPage(
       db,
+      page,
       `SELECT p.id,p.price,p.quantity,p.unit_price,p.origin,p.recorded_at,s.store,
           r.result_status,r.suspicious_reason,
           CASE WHEN r.review_status='Rejected' THEN 1 ELSE 0 END AS excluded,
           r.reviewed_at AS excluded_at
         FROM price_history p JOIN item_sources s ON s.id=p.source_id
         LEFT JOIN scrape_results r ON r.id=p.scrape_result_id
-        WHERE p.item_id=? ORDER BY p.recorded_at DESC,p.id DESC LIMIT 50`,
+        WHERE p.item_id=? ORDER BY p.recorded_at DESC,p.id DESC`,
       id,
-    ),
-  }));
+    );
+  });
 }
 
-export function recentRuns() {
-  return withDb((db) =>
-    all(
+export function runOverview(id: string | null, page: string | null, resultsPage: string | null): RunsData {
+  return withDb((db) => {
+    const runs = queryPage(
       db,
+      page,
       `SELECT id,started_at,finished_at,status,total_items,successful,failed,suspicious
-        FROM scrape_runs ORDER BY started_at DESC LIMIT 40`,
-    ),
-  );
-}
-
-export function resultsForRun(id: string) {
-  return withDb((db) =>
-    all(
+        FROM scrape_runs ORDER BY started_at DESC,id DESC`,
+    );
+    const summary = one(
       db,
-      `SELECT r.result_status,r.scraped_price,r.error,r.suspicious_reason,
-          r.observed_at,i.name,s.store
-        FROM scrape_results r JOIN tracked_items i ON i.id=r.item_id
-        LEFT JOIN item_sources s ON s.id=r.source_id
-        WHERE r.run_id=? ORDER BY i.name`,
-      id,
-    ),
-  );
-}
-
-export function runOverview(id: string | null): RunsData {
-  const runs = recentRuns();
-  const selectedId = id && runs.some((run) => run.id === id) ? id : undefined;
-  return { runs, selectedId, results: selectedId ? resultsForRun(selectedId) : [] };
+      `SELECT (SELECT COUNT(*) FROM scrape_runs) AS total,successful,failed,suspicious
+        FROM scrape_runs ORDER BY started_at DESC,id DESC LIMIT 1`,
+    );
+    const selectedId = id && one(db, "SELECT id FROM scrape_runs WHERE id=?", id) ? id : undefined;
+    const results = selectedId
+      ? queryPage(
+          db,
+          resultsPage,
+          `SELECT r.id,r.result_status,r.scraped_price,r.error,r.suspicious_reason,
+              r.observed_at,i.name,s.store
+            FROM scrape_results r JOIN tracked_items i ON i.id=r.item_id
+            LEFT JOIN item_sources s ON s.id=r.source_id
+            WHERE r.run_id=? ORDER BY i.name,r.id`,
+          selectedId,
+        )
+      : undefined;
+    return {
+      runs,
+      selectedId,
+      results,
+      stats: {
+        total: Number(summary?.total ?? 0),
+        successful: Number(summary?.successful ?? 0),
+        failed: Number(summary?.failed ?? 0),
+        suspicious: Number(summary?.suspicious ?? 0),
+      },
+    };
+  });
 }

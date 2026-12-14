@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace PriceWatch.Scheduler;
 
-internal sealed record ScrapeJob(string ItemId, long SourceId, string Name, string Store, string Url, string DefaultQuantity);
+internal sealed record ScrapeJob(string ItemId, long SourceId, string Name, string Store, string Url, string ComparisonQuantity);
 
 internal sealed record ScrapeResult(string ItemId, long SourceId, bool Ok, double? Price, string? Error, string? ObservedAt);
 

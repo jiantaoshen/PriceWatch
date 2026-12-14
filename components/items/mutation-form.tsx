@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import type { ComponentProps, FormEvent } from "react";
-import { api } from "../lib/api";
-import { cx, ui } from "../lib/ui";
+import type { ComponentProps, SubmitEvent } from "react";
+import { api } from "../../lib/api";
+import { cx, ui } from "../../lib/ui";
 
 type Props = Omit<ComponentProps<"form">, "action" | "method" | "onSubmit"> & { endpoint: string };
 
@@ -10,7 +10,7 @@ export function MutationForm({ endpoint, children, ...props }: Props) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
     submitting.current = true;

@@ -3,7 +3,7 @@ import { recentAlerts } from "../logic/alerts.ts";
 import { updatePrices } from "../logic/mutations.ts";
 import { testNotification } from "../logic/notification-test.ts";
 import { products } from "../logic/products.ts";
-import { itemDetails, runOverview } from "../logic/queries.ts";
+import { itemDetails, itemHistory, runOverview } from "../logic/queries.ts";
 import { changeScheduler, readScheduler, schedulerAvailable } from "../logic/scheduler.ts";
 
 const localAddress = new Set(["127.0.0.1", "::ffff:127.0.0.1", "::1"]);
@@ -17,20 +17,26 @@ async function dispatch(request: Request, url: URL): Promise<Response> {
   const scheduler = schedulerAvailable();
   const route = url.pathname;
   if (request.method === "GET") {
+    const { searchParams } = url;
+    const page = searchParams.get("page");
     if (route === "/api/capabilities") return Response.json({ scheduler });
     if (route === "/api/products") {
-      const { searchParams } = url;
       return Response.json(products(searchParams.get("filter") ?? "active",
-        searchParams.get("q") ?? "", searchParams.get("sort") ?? "name"));
+        searchParams.get("q") ?? "", searchParams.get("sort") ?? "name", page));
     }
     if (route.startsWith("/api/items/")) {
-      const encodedId = route.slice("/api/items/".length);
-      if (!encodedId || encodedId.includes("/")) return failure("Item not found.", 404);
-      const details = itemDetails(decodeURIComponent(encodedId));
+      const match = /^\/api\/items\/([^/]+)(\/history)?$/.exec(route);
+      if (!match) return failure("Item not found.", 404);
+      const id = decodeURIComponent(match[1]);
+      if (match[2]) {
+        const history = itemHistory(id, page);
+        return history ? Response.json(history) : failure("Item not found.", 404);
+      }
+      const details = itemDetails(id);
       return details.item ? Response.json(details) : failure("Item not found.", 404);
     }
-    if (route === "/api/runs") return Response.json(runOverview(url.searchParams.get("id")));
-    if (route === "/api/notifications") return Response.json(recentAlerts());
+    if (route === "/api/runs") return Response.json(runOverview(searchParams.get("id"), page, searchParams.get("resultsPage")));
+    if (route === "/api/notifications") return Response.json(recentAlerts(page));
     if (route === "/api/scheduler") {
       return scheduler ? readScheduler() : failure("Windows Task Scheduler is unavailable.", 501);
     }

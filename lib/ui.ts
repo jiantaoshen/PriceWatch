@@ -12,9 +12,9 @@ export const ui = {
   sectionTitle: "mb-4 text-lg font-semibold text-ink",
   eyebrow:
     "mb-2 text-[11px] font-bold uppercase tracking-widest text-brand",
-  subtitle: "max-w-3xl text-sm leading-6 text-muted",
-  muted: "text-sm text-muted",
-  small: "text-xs leading-5 text-muted",
+  subtitle: "max-w-3xl text-sm leading-6 text-muted-foreground",
+  muted: "text-sm text-muted-foreground",
+  small: "text-xs leading-5 text-muted-foreground",
   panel: "mb-5 rounded-xl border border-line bg-white p-5 md:p-[22px]",
   twoColumns: "grid grid-cols-1 gap-5 md:grid-cols-2",
   form: "flex flex-col gap-4",
@@ -55,26 +55,19 @@ export const ui = {
   successNote: "border-green-200 bg-green-50 text-green-800",
   empty: [
     "rounded-xl border border-dashed border-line px-6 py-10",
-    "text-center text-sm text-muted",
+    "text-center text-sm text-muted-foreground",
   ].join(" "),
-  tableWrap: "overflow-x-auto",
-  table: "w-full border-collapse text-left text-[13px]",
-  th: [
-    "whitespace-nowrap border-b border-line px-2.5 py-3",
-    "text-xs font-semibold text-muted",
-  ].join(" "),
-  td: "border-b border-slate-100 px-2.5 py-3 align-top",
   metricGrid:
     "mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4",
   metric: "rounded-xl border border-line bg-white p-4.5",
-  metricLabel: "text-xs text-muted",
+  metricLabel: "text-xs text-muted-foreground",
   metricValue:
     "mt-2 text-[26px] font-semibold tracking-tight text-ink",
   tag: [
     "inline-flex items-center rounded-md px-2 py-1",
     "text-xs font-medium",
   ].join(" "),
-  tagNeutral: "bg-slate-100 text-muted",
+  tagNeutral: "bg-slate-100 text-muted-foreground",
   tagGood: "bg-green-50 text-green-800",
   tagWarn: "bg-amber-50 text-amber-800",
   tagBad: "bg-red-50 text-red-800",
