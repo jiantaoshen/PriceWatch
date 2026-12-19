@@ -1,11 +1,12 @@
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { MutationForm } from "@/components/items/mutation-form";
+import { Button, ButtonRow } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import type { ItemDetails, Row } from "@/lib/contracts";
 import { text } from "@/lib/format";
-import { ui } from "@/lib/ui";
 
 type Props = Pick<ItemDetails, "item" | "sources"> & { id: string };
 
@@ -44,9 +45,8 @@ function ItemFields({ item }: { item?: Row }) {
     <>
       <Field>
         <FieldLabel htmlFor="item-name">Name</FieldLabel>
-        <input
+        <Input
           id="item-name"
-          className={ui.field}
           name="name"
           defaultValue={text(item?.name)}
           maxLength={500}
@@ -54,12 +54,11 @@ function ItemFields({ item }: { item?: Row }) {
         />
       </Field>
 
-      <div className={ui.twoColumns}>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Field>
           <FieldLabel htmlFor="item-target-price">Target Price</FieldLabel>
-          <input
+          <Input
             id="item-target-price"
-            className={ui.field}
             name="target_price"
             type="number"
             min="0"
@@ -69,9 +68,8 @@ function ItemFields({ item }: { item?: Row }) {
         </Field>
         <Field>
           <FieldLabel htmlFor="item-currency">Currency</FieldLabel>
-          <input
+          <Input
             id="item-currency"
-            className={ui.field}
             name="currency"
             defaultValue={item ? text(item.currency) : "SEK"}
             maxLength={3}
@@ -80,12 +78,11 @@ function ItemFields({ item }: { item?: Row }) {
         </Field>
       </div>
 
-      <div className={ui.twoColumns}>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Field>
           <FieldLabel htmlFor="item-comparison-quantity">Comparison Quantity</FieldLabel>
-          <input
+          <Input
             id="item-comparison-quantity"
-            className={ui.field}
             name="comparison_quantity"
             type="number"
             min="0.0001"
@@ -96,9 +93,8 @@ function ItemFields({ item }: { item?: Row }) {
         </Field>
         <Field>
           <FieldLabel htmlFor="item-unit">Unit</FieldLabel>
-          <input
+          <Input
             id="item-unit"
-            className={ui.field}
             name="unit"
             defaultValue={text(item?.unit)}
             placeholder={item ? undefined : "kg / L / item"}
@@ -107,9 +103,8 @@ function ItemFields({ item }: { item?: Row }) {
       </div>
 
       <Field orientation="horizontal">
-        <input
+        <Input
           id="item-tracking-enabled"
-          className={ui.checkbox}
           name="tracking_enabled"
           type="checkbox"
           defaultChecked={item ? Boolean(item.tracking_enabled) : true}
@@ -125,9 +120,8 @@ function SourceFields({ currentSource }: { currentSource?: Row }) {
     <>
       <Field>
         <FieldLabel htmlFor="item-store">Store Name</FieldLabel>
-        <input
+        <Input
           id="item-store"
-          className={ui.field}
           name="store"
           defaultValue={text(currentSource?.store)}
           maxLength={200}
@@ -137,9 +131,8 @@ function SourceFields({ currentSource }: { currentSource?: Row }) {
       </Field>
       <Field>
         <FieldLabel htmlFor="item-product-url">Product URL</FieldLabel>
-        <input
+        <Input
           id="item-product-url"
-          className={ui.field}
           name="url"
           type="url"
           defaultValue={text(currentSource?.url)}
@@ -155,9 +148,8 @@ function SourceFields({ currentSource }: { currentSource?: Row }) {
       </Field>
       <Field>
         <FieldLabel htmlFor="item-notes">Notes</FieldLabel>
-        <input
+        <Input
           id="item-notes"
-          className={ui.field}
           name="note"
           defaultValue={text(currentSource?.note)}
           maxLength={2000}
@@ -169,13 +161,13 @@ function SourceFields({ currentSource }: { currentSource?: Row }) {
 
 export function AddItemForm({ children }: { children?: ReactNode }) {
   return (
-    <MutationForm className={ui.compactForm} endpoint="/api/mutations/save-item">
+    <MutationForm className="flex flex-col gap-3" endpoint="/api/mutations/save-item">
       <ItemFields />
       <SourceFields />
-      <div className={ui.buttonRow}>
-        <button className={ui.button} type="submit">Add</button>
+      <ButtonRow>
+        <Button type="submit" variant="brand" size="compact">Add</Button>
         {children}
-      </div>
+      </ButtonRow>
     </MutationForm>
   );
 }
@@ -194,7 +186,7 @@ export function ItemFormula({ id, item, sources }: Props) {
 
   return (
     <ItemFormPanel title="Item Settings" summary={text(currentSource?.store)}>
-      <MutationForm className={ui.compactForm} endpoint="/api/mutations/save-item">
+      <MutationForm className="flex flex-col gap-3" endpoint="/api/mutations/save-item">
         <input type="hidden" name="id" value={id} />
         <ItemFields item={item} />
 
@@ -207,16 +199,16 @@ export function ItemFormula({ id, item, sources }: Props) {
           </>
         )}
 
-        <div className={ui.buttonRow}>
-          <button className={ui.button} type="submit" disabled={Boolean(item.archived_at)}>
+        <ButtonRow>
+          <Button type="submit" variant="brand" size="compact" disabled={Boolean(item.archived_at)}>
             Save Changes
-          </button>
+          </Button>
           {!item.archived_at && (
-            <button className={ui.dangerButton} type="submit" form="archive-item-form">
+            <Button type="submit" variant="destructive-outline" size="compact" form="archive-item-form">
               Archive Item
-            </button>
+            </Button>
           )}
-        </div>
+        </ButtonRow>
       </MutationForm>
 
       {!item.archived_at && (

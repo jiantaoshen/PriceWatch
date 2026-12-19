@@ -1,6 +1,7 @@
 import type { Row } from "../../lib/contracts";
 import { money, time } from "../../lib/format";
-import { ui } from "../../lib/ui";
+import { EmptyState } from "../ui/feedback";
+import { MutedText } from "../ui/typography";
 
 type PriceChartProps = {
   points: Row[];
@@ -15,7 +16,7 @@ export function PriceChart({ points, target, currency }: PriceChartProps) {
     .filter(Number.isFinite);
 
   if (values.length === 0) {
-    return <div className={ui.empty}>No lowest-price history yet.</div>;
+    return <EmptyState>No lowest-price history yet.</EmptyState>;
   }
 
   const targetPrice = target == null ? null : Number(target);
@@ -117,9 +118,9 @@ export function PriceChart({ points, target, currency }: PriceChartProps) {
         </text>
       </svg>
 
-      <p className={ui.small}>
+      <MutedText size="xs">
         Latest best: {money(values[values.length - 1], currency)}
-      </p>
+      </MutedText>
     </div>
   );
 }

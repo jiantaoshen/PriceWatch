@@ -2,7 +2,10 @@ import { XIcon } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { LoadState } from "../../components/load-state";
 import { TablePagination } from "../../components/table-pagination";
+import { StatusBadge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { EmptyState } from "../../components/ui/feedback";
 import {
   Popover,
   PopoverClose,
@@ -13,16 +16,16 @@ import {
   PopoverTrigger,
 } from "../../components/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { MutedText, PageHeading, SectionTitle } from "../../components/ui/typography";
 import { money, text, time } from "../../lib/format";
 import { useApi } from "../../lib/api";
 import type { RunsData } from "../../lib/contracts";
 import { isDemo } from "../../lib/mode";
-import { cx, ui } from "../../lib/ui";
 
-function statusClass(value: unknown): string {
-  if (value === "Success") return ui.tagGood;
-  if (value === "Failed") return ui.tagBad;
-  return ui.tagWarn;
+function statusTone(value: unknown) {
+  if (value === "Success") return "success";
+  if (value === "Failed") return "error";
+  return "warning";
 }
 
 function RunResults({ id, resultsPage }: { id: string; resultsPage: string }) {
@@ -30,21 +33,21 @@ function RunResults({ id, resultsPage }: { id: string; resultsPage: string }) {
   if (!state?.data) return <LoadState error={state?.error} />;
 
   const { results } = state.data;
-  if (!results) return <p className={ui.small}>This run is unavailable.</p>;
+  if (!results) return <MutedText size="xs">This run is unavailable.</MutedText>;
 
   return (
     <>
       {results.items.length === 0 ? (
-        <p className={ui.small}>No results recorded on this page.</p>
+        <MutedText size="xs">No results recorded on this page.</MutedText>
       ) : (
         <ul className="divide-y divide-border">
           {results.items.map((result) => (
             <li key={text(result.id)} className="space-y-1 py-3 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                 <p className="min-w-0 font-medium wrap-anywhere">{result.name}</p>
-                <span className={cx(ui.tag, statusClass(result.result_status))}>
+                <StatusBadge tone={statusTone(result.result_status)}>
                   {result.result_status}
-                </span>
+                </StatusBadge>
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-muted-foreground">
                 <p className="min-w-0 wrap-anywhere">{result.store || "-"}</p>
@@ -85,17 +88,15 @@ export default function Runs() {
 
   return (
     <>
-      <header className="mb-6">
-        <h1 className={ui.pageTitle}>Scrape runs</h1>
-        <p className={ui.subtitle}>
-          {isDemo
-            ? "Sample scrape runs and store-level results."
-            : "Recent crawler executions and their source-level results from SQLite."}
-        </p>
-      </header>
+      <PageHeading
+        title="Scrape runs"
+        description={isDemo
+          ? "Sample scrape runs and store-level results."
+          : "Recent crawler executions and their source-level results from SQLite."}
+      />
 
-      <section className={ui.panel}>
-        <h2 className={ui.sectionTitle}>Recent runs</h2>
+      <Card variant="panel" render={<section />}>
+        <SectionTitle>Recent runs</SectionTitle>
         <Popover
           open={Boolean(selectedRun)}
           triggerId={selectedRun ? `run-${selectedRun.id}` : null}
@@ -129,9 +130,9 @@ export default function Runs() {
                       </PopoverTrigger>
                     </TableCell>
                     <TableCell>
-                      <span className={cx(ui.tag, statusClass(run.status))}>
+                      <StatusBadge tone={statusTone(run.status)}>
                         {run.status}
-                      </span>
+                      </StatusBadge>
                     </TableCell>
                     <TableCell>{run.successful}</TableCell>
                     <TableCell>{run.failed}</TableCell>
@@ -162,10 +163,10 @@ export default function Runs() {
           </PopoverContent>
         </Popover>
         {runs.items.length === 0 && (
-          <div className={ui.empty}>No scrape runs recorded yet.</div>
+          <EmptyState>No scrape runs recorded yet.</EmptyState>
         )}
         <TablePagination pagination={runs} label="Scrape runs pagination" />
-      </section>
+      </Card>
     </>
   );
 }

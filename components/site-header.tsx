@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { cx } from "../lib/ui";
+import { cn } from "../lib/utils";
 
 const tabs = [
   { href: "/", title: "Chat" },
@@ -39,7 +39,7 @@ export function SiteHeader({ scheduler, connected }: { scheduler: boolean; conne
                 key={tab.href}
                 to={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={cx(
+                className={cn(
                   navLink,
                   active
                     ? "bg-[#f0f4f9] text-ink"

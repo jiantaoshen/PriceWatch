@@ -8,7 +8,7 @@ export function ChatPanel() {
   const chat = useChatSession();
 
   return (
-    <div className="mx-auto grid w-full max-w-[1600px] grid-cols-1 gap-4 xl:min-h-0 xl:flex-1 xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] 2xl:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="grid w-full grid-cols-1 gap-4 xl:min-h-0 xl:flex-1 xl:grid-rows-[minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)] 2xl:grid-cols-[20rem_minmax(0,1fr)]">
       <ConversationSidebar
         activeConversationId={chat.conversationId}
         archiveRevision={chat.archiveRevision}

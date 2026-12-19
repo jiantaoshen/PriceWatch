@@ -1,26 +1,23 @@
 import { SchedulerControl } from "../../components/scheduler-control";
+import { Card } from "../../components/ui/card";
+import { MutedText, PageHeading, SectionTitle } from "../../components/ui/typography";
 import { isDemo } from "../../lib/mode";
-import { cx, ui } from "../../lib/ui";
 
 export default function Schedule() {
   return (
     <>
-      <header className="mb-6">
-        <h1 className={ui.pageTitle}>Schedule</h1>
-        {!isDemo && (
-          <p className={ui.subtitle}>
-            Install and manage Windows Task Scheduler from the website. No manual PowerShell commands required.
-          </p>
-        )}
-      </header>
+      <PageHeading
+        title="Schedule"
+        description={!isDemo && "Install and manage Windows Task Scheduler from the website. No manual PowerShell commands required."}
+      />
 
       {isDemo ? (
-        <section className={ui.panel}>
-          <h2 className={ui.sectionTitle}>Windows Task Scheduler</h2>
-          <p className={cx(ui.muted, "leading-6")}>
+        <Card variant="panel" render={<section />}>
+          <SectionTitle>Windows Task Scheduler</SectionTitle>
+          <MutedText className="leading-6">
             The local Windows app can run daily or weekly price checks. Scraping and scheduling are local features.
-          </p>
-        </section>
+          </MutedText>
+        </Card>
       ) : <SchedulerControl />}
     </>
   );

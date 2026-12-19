@@ -2,9 +2,13 @@ import type { SubmitEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import type { ProductListData } from "../../lib/contracts";
 import { money, text } from "../../lib/format";
-import { cx, ui } from "../../lib/ui";
+import { cn } from "../../lib/utils";
 import { TablePagination } from "../table-pagination";
+import { Button } from "../ui/button";
+import { EmptyState } from "../ui/feedback";
+import { Input, Select } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { MutedText } from "../ui/typography";
 
 type ProductListProps = { filter: string; search: string; sort: string; data: ProductListData };
 
@@ -33,7 +37,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
           <Link
             key={id}
             to={`/product?filter=${id}`}
-            className={cx(
+            className={cn(
               "rounded-lg border border-line px-3 py-2 text-[13px] font-semibold no-underline",
               filter === id
                 ? "bg-[#edf3f9] text-ink"
@@ -53,26 +57,26 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
           className="flex min-w-0 flex-1 flex-wrap gap-2 sm:flex-nowrap"
         >
           <input type="hidden" name="filter" value={filter} />
-          <input
+          <Input
             name="q"
             defaultValue={search}
             placeholder="Search products or stores…"
             aria-label="Search items"
-            className={cx(ui.field, "min-w-0 sm:max-w-105")}
+            className="min-w-0 sm:max-w-105"
           />
-          <select
+          <Select
             name="sort"
             defaultValue={sort}
             aria-label="Sort items"
-            className={cx(ui.field, "w-auto min-w-40")}
+            className="w-auto min-w-40"
           >
             <option value="name">Name</option>
             <option value="price">Current price</option>
             <option value="gap">Target gap</option>
-          </select>
-          <button type="submit" className={ui.secondaryButton}>
+          </Select>
+          <Button type="submit" variant="secondary-outline" size="compact">
             Apply
-          </button>
+          </Button>
         </form>
       </div>
 
@@ -111,7 +115,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className={cx("text-right font-semibold tabular-nums", belowTarget && "text-price-good")}>
+                    <TableCell className={cn("text-right font-semibold tabular-nums", belowTarget && "text-price-good")}>
                       {money(item.current_unit_price, currency)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -119,7 +123,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {money(item.previous_unit_price, currency)}
-                      {changePercent !== null && <div className={ui.small}>{changePercent}%</div>}
+                      {changePercent !== null && <MutedText size="xs">{changePercent}%</MutedText>}
                     </TableCell>
                   </TableRow>
                 );
@@ -128,9 +132,9 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
           </Table>
         </div>
       ) : (
-        <div className={ui.empty}>
+        <EmptyState>
           No matching products. Add a product or change the filter.
-        </div>
+        </EmptyState>
       )}
       <TablePagination pagination={data} label="Products pagination" />
     </>

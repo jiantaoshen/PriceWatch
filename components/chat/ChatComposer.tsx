@@ -54,6 +54,7 @@ export function ChatComposer({
           />
           <Button
             type="submit"
+            variant="brand"
             size="lg"
             disabled={!canSend}
             className="min-h-16 rounded-2xl"

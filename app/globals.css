@@ -34,19 +34,6 @@
   * {
     @apply border-border outline-ring/50;
   }
-
-  .chat-theme {
-    text-rendering: optimizeLegibility;
-  }
-
-  .chat-theme :is(button, select) {
-    cursor: pointer;
-  }
-
-  .chat-theme ::selection {
-    background-color: var(--primary);
-    color: var(--primary-foreground);
-  }
 }
 
 @theme inline {
@@ -109,8 +96,9 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --destructive-foreground: #ffffff;
+  --border: var(--color-line);
+  --input: var(--color-line);
   --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -144,6 +132,7 @@
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.145 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
@@ -160,35 +149,4 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-}
-
-/* Chat theme. */
-.chat-theme {
-  --brand-dark: #182033;
-  --brand-role: #7196c9;
-  --brand-soft: #dce8f5;
-  --brand-light: #fafbfd;
-  --brand-white: #ffffff;
-  --brand-slate: #5f6c84;
-
-  --background: var(--brand-white);
-  --foreground: var(--brand-dark);
-  --card: var(--brand-white);
-  --card-foreground: var(--brand-dark);
-  --popover: var(--brand-white);
-  --popover-foreground: var(--brand-dark);
-  --primary: var(--brand-role);
-  --primary-foreground: var(--brand-white);
-  --secondary: var(--brand-soft);
-  --secondary-foreground: var(--brand-dark);
-  --muted: var(--brand-light);
-  --muted-foreground: var(--brand-slate);
-  --accent: var(--brand-soft);
-  --accent-foreground: var(--brand-dark);
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: var(--brand-soft);
-  --input: var(--brand-soft);
-  --ring: var(--brand-role);
-  --radius: 1rem;
 }

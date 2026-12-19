@@ -2,9 +2,9 @@ import { useSearchParams } from "react-router";
 import { AddItemFormula } from "../../components/items/itemformula";
 import { LoadState } from "../../components/load-state";
 import { ProductList } from "../../components/items/product-list";
+import { PageHeading } from "../../components/ui/typography";
 import { useApi } from "../../lib/api";
 import type { ProductListData } from "../../lib/contracts";
-import { ui } from "../../lib/ui";
 
 export default function Products() {
   const [params] = useSearchParams();
@@ -16,10 +16,7 @@ export default function Products() {
 
   return (
     <>
-      <header className="mb-6">
-        <h1 className={ui.pageTitle}>Products</h1>
-        <p className={ui.subtitle}>Compare normalized prices, watch targets, and keep archived items for later.</p>
-      </header>
+      <PageHeading title="Products" description="Compare normalized prices, watch targets, and keep archived items for later." />
       <AddItemFormula />
       {state?.data ? (
         <ProductList filter={filter} search={search} sort={sort} data={state.data} />

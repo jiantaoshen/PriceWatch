@@ -4,12 +4,17 @@ import { LoadState } from "../../components/load-state";
 import { MutationForm } from "../../components/items/mutation-form";
 import { PriceChart } from "../../components/items/price-chart";
 import { TablePagination } from "../../components/table-pagination";
+import { StatusBadge } from "../../components/ui/badge";
+import { Button, buttonVariants } from "../../components/ui/button";
+import { Card } from "../../components/ui/card";
+import { Alert } from "../../components/ui/feedback";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { MutedText, PageHeading, SectionTitle } from "../../components/ui/typography";
 import { useApi } from "../../lib/api";
 import type { ItemDetails, Page, Row } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
 import { isDemo } from "../../lib/mode";
-import { cx, ui } from "../../lib/ui";
+import { cn } from "../../lib/utils";
 
 export default function ItemPage() {
   const { id = "" } = useParams();
@@ -20,40 +25,40 @@ export default function ItemPage() {
 
   return (
     <>
-      <header className={ui.pageHeading}>
-        <div>
-          <p className={ui.eyebrow}>ITEM DETAILS</p>
-          <h1 className={ui.pageTitle}>{text(item.name)}</h1>
-          <p className={ui.subtitle}>Current lowest price: {money(item.current_price, currency)}</p>
-        </div>
-        <Link className={ui.secondaryButton} to="/product">
-          Back to list
-        </Link>
-      </header>
+      <PageHeading
+        eyebrow="ITEM DETAILS"
+        title={text(item.name)}
+        description={<>Current lowest price: {money(item.current_price, currency)}</>}
+        action={(
+          <Link className={cn(buttonVariants({ variant: "secondary-outline", size: "compact" }))} to="/product">
+            Back to list
+          </Link>
+        )}
+      />
 
       {item.archived_at && (
-        <MutationForm
-          endpoint="/api/mutations/restore-item"
-          className={cx(ui.note, ui.infoNote, "flex flex-wrap items-center justify-between gap-3")}
+        <Alert
+          render={<MutationForm endpoint="/api/mutations/restore-item" />}
+          className="flex flex-wrap items-center justify-between gap-3"
         >
           <span>This item is archived.</span>
           <input type="hidden" name="id" value={id} />
-          <button type="submit" className={ui.button}>
+          <Button type="submit" variant="brand" size="compact">
             Restore item (tracking remains off)
-          </button>
-        </MutationForm>
+          </Button>
+        </Alert>
       )}
 
       <ItemFormula id={id} item={item} sources={sources} />
 
-      <section className={ui.panel}>
-        <h2 className={ui.sectionTitle}>Lowest Price History</h2>
+      <Card variant="panel" render={<section />}>
+        <SectionTitle>Lowest Price History</SectionTitle>
         <PriceChart
           points={bestHistory}
           target={item.target_unit_price}
           currency={currency}
         />
-      </section>
+      </Card>
 
       <ItemPriceHistory id={id} currency={currency} />
     </>
@@ -67,13 +72,13 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
   const history = state?.data;
 
   return (
-    <section className={ui.panel}>
-      <h2 className={ui.sectionTitle}>Recent Price History</h2>
-      <p className={cx(ui.small, "mb-3")}>
+    <Card variant="panel" render={<section />}>
+      <SectionTitle>Recent Price History</SectionTitle>
+      <MutedText size="xs" className="mb-3">
         {isDemo
           ? "Try deleting a suspicious price to exclude it from the current lowest price and chart."
           : "Suspicious prices are recorded automatically and can trigger a target-price notification. Excluding one keeps an audit record, but removes it from the current lowest-price calculation and valid-price chart. Manual price entries remain optional."}
-      </p>
+      </MutedText>
       {history ? (
         <>
           <Table aria-label="Recent price history">
@@ -104,15 +109,15 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
                     <TableCell>{price.origin}</TableCell>
                     <TableCell>
                       {excluded ? (
-                        <span className={cx(ui.tag, ui.tagNeutral)} title={`Excluded at ${time(price.excluded_at)}`}>
+                        <StatusBadge title={`Excluded at ${time(price.excluded_at)}`}>
                           Excluded
-                        </span>
+                        </StatusBadge>
                       ) : suspicious ? (
-                        <span className={cx(ui.tag, ui.tagWarn)} title={text(price.suspicious_reason)}>
+                        <StatusBadge tone="warning" title={text(price.suspicious_reason)}>
                           Suspicious
-                        </span>
+                        </StatusBadge>
                       ) : (
-                        <span className={cx(ui.tag, ui.tagGood)}>Normal</span>
+                        <StatusBadge tone="success">Normal</StatusBadge>
                       )}
                     </TableCell>
                     <TableCell>
@@ -121,13 +126,14 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
                           <input type="hidden" name="item_id" value={id} />
                           <input type="hidden" name="price_id" value={text(price.id)} />
                           <input type="hidden" name="page" value={history.page} />
-                          <button
-                            className={ui.dangerButton}
+                          <Button
                             type="submit"
+                            variant="destructive-outline"
+                            size="compact"
                             title="Soft-delete this suspicious price; the record remains for audit."
                           >
                             Delete
-                          </button>
+                          </Button>
                         </MutationForm>
                       )}
                     </TableCell>
@@ -136,12 +142,12 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
               })}
             </TableBody>
           </Table>
-          {history.items.length === 0 && <p className={cx(ui.muted, "mt-3")}>No price history yet.</p>}
+          {history.items.length === 0 && <MutedText className="mt-3">No price history yet.</MutedText>}
           <TablePagination pagination={history} label="Price history pagination" />
         </>
       ) : (
         <LoadState error={state?.error} />
       )}
-    </section>
+    </Card>
   );
 }

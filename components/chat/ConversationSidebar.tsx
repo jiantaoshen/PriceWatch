@@ -169,11 +169,13 @@ export function ConversationSidebar({
 
                 return (
                   <div key={conversation.id} className="relative">
-                    <button
+                    <Button
                       type="button"
+                      variant={null}
+                      size={null}
                       disabled={isConversationLoading || isDeleting}
                       onClick={() => onSelectConversation(conversation.id)}
-                      className={`w-full rounded-2xl border px-3 py-3 pr-11 text-left transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                      className={`block w-full whitespace-normal rounded-2xl border px-3 py-3 pr-11 text-left transition-colors disabled:pointer-events-auto disabled:cursor-wait disabled:opacity-60 ${
                         isActive
                           ? "border-primary/50 bg-primary/10"
                           : "border-border bg-card hover:bg-muted"
@@ -197,7 +199,7 @@ export function ConversationSidebar({
                           </span>
                         </span>
                       </span>
-                    </button>
+                    </Button>
 
                     <Button
                       type="button"

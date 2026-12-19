@@ -1,7 +1,8 @@
-import { cx, ui } from "../lib/ui";
+import { Alert } from "./ui/feedback";
+import { MutedText } from "./ui/typography";
 
 export function LoadState({ error }: { error?: string }) {
   return error
-    ? <p role="alert" className={cx(ui.note, ui.errorNote)}>{error}</p>
-    : <p role="status" className={ui.small}>Loading…</p>;
+    ? <Alert variant="error" render={<p role="alert" />}>{error}</Alert>
+    : <MutedText size="xs" role="status">Loading…</MutedText>;
 }

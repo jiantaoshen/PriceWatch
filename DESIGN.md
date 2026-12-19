@@ -59,7 +59,7 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 ## 安全和限制
 
 - Vite 和 C# API 分别绑定 `127.0.0.1:3000` 和 `127.0.0.1:5057`，仅供本机使用。
-- 网页样式已迁移到 Tailwind CSS 4；`app/globals.css` 管理主题变量、`lib/ui.ts` 统一可复用工具类，TSX 使用清晰的多行 JSX。未引入 shadcn 或 MSAL，个别页面布局和细节不会逐像素相同。
+- 网页样式使用 Tailwind CSS 4。`app/globals.css` 管理主题变量，`components/ui/` 管理共用组件。
 - Windows 通知需要交互式 Windows 会话；勿扰模式可能抑制横幅，成功提交不代表用户一定看见。
 - C# 抓取进程通过 `Microsoft.Playwright` NuGet 包驱动 Firefox，对 HTTP(S) 请求与重定向逐跳做公网校验，通过 `APIRequestContext` 的 `MaxRedirects = 0` 禁用自动跟随。每个商品来源使用独立 context，关闭 Service Workers、WebSockets 和下载，并限制请求数、跳转数和响应大小。DNS 校验与实际连接之间仍存在竞态。
 - 网页的通知测试和 `notification-test` 命令使用和自动提醒相同的 Windows 通知接口。
@@ -88,6 +88,6 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 ## Tailwind CSS 与代码可读性重构
 
 - 原有 5 个 `app/classic-*.css` 文件已移除，使用 Tailwind 4 + `@tailwindcss/postcss`。
-- `components/page-heading.tsx` 复用页眉，`lib/ui.ts` 复用输入框、按钮、表格、状态标签等工具类，仍可在组件中直接写局部 Tailwind 类。
+- 页眉、输入框、按钮、表格和状态标签使用 `components/ui/` 的共用组件。页面特有的布局通过局部 Tailwind 类表达。
 - React 页面和 Scheduler 组件通过 API 读取数据。核心价格规则集中在 `backend/Api/Data/`。
 - 在 Windows 上运行 `npm install` 后，用 C# 验证入口检查 TypeScript 和 Vite 构建。

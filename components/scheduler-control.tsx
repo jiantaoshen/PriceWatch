@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { cx, ui } from "../lib/ui";
+import { Button, ButtonRow } from "./ui/button";
+import { Card } from "./ui/card";
+import { Alert } from "./ui/feedback";
+import { Input, Select } from "./ui/input";
+import { MutedText, SectionTitle } from "./ui/typography";
 
 type TaskStatus = {
   installed: boolean;
@@ -56,8 +60,8 @@ function readableTime(value?: string | null): string {
 
 function TaskMetric({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className={ui.metric}>
-      <p className={ui.metricLabel}>{label}</p>
+    <div className="rounded-xl border border-line bg-white p-4.5">
+      <MutedText className="text-xs">{label}</MutedText>
       <p className="mt-2 text-base font-semibold text-ink break-words">{value}</p>
     </div>
   );
@@ -209,26 +213,27 @@ export function SchedulerControl() {
 
   return (
     <>
-      <section className={ui.panel}>
+      <Card variant="panel" render={<section />}>
         <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className={ui.sectionTitle}>Windows Task Scheduler</h2>
-            <p className={ui.subtitle}>
+            <SectionTitle>Windows Task Scheduler</SectionTitle>
+            <MutedText className="max-w-3xl leading-6">
               Manage the PriceWatch scheduled task here. The scraper works even
               when this website is closed.
-            </p>
+            </MutedText>
           </div>
-          <button
+          <Button
             type="button"
-            className={ui.secondaryButton}
+            variant="secondary-outline"
+            size="compact"
             disabled={locked || refreshing}
             onClick={() => void refresh()}
           >
             {refreshing ? "Refreshing…" : "Refresh"}
-          </button>
+          </Button>
         </div>
 
-        <div className={ui.metricGrid}>
+        <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
           <TaskMetric
             label="Task status"
             value={
@@ -248,85 +253,87 @@ export function SchedulerControl() {
         </div>
 
         {installed && !managed && (
-          <p className={cx(ui.note, ui.errorNote, "mt-4")} role="alert">
+          <Alert variant="error" className="mt-4" render={<p role="alert" />}>
             This Windows task does not match the PriceWatch configuration. For
             safety it cannot be modified from this page.
             {task?.mismatchReason && <> Reason: {task.mismatchReason}</>}
-          </p>
+          </Alert>
         )}
         {managed && task?.requiresLaunchUpdate && (
-          <p className={cx(ui.note, ui.infoNote, "mt-4")} role="status">
+          <Alert className="mt-4" render={<p role="status" />}>
             Select Save schedule to update the existing Windows task to use the current PriceWatch launcher.
-          </p>
+          </Alert>
         )}
 
-        <div className={cx(ui.buttonRow, "mt-4")}>
-          <button
+        <ButtonRow className="mt-4">
+          <Button
             type="button"
-            className={ui.button}
+            variant="brand"
+            size="compact"
             disabled={!managed || disabled || running || locked || task?.requiresLaunchUpdate}
             onClick={() => void operate("run")}
           >
             {busy === "run" ? "Starting…" : running ? "Scraping…" : "Run now"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className={ui.secondaryButton}
+            variant="secondary-outline"
+            size="compact"
             disabled={!managed || !running || locked}
             onClick={() => void operate("stop")}
           >
             Stop current run
-          </button>
+          </Button>
           {installed && (
-            <button
+            <Button
               type="button"
-              className={ui.secondaryButton}
+              variant="secondary-outline"
+              size="compact"
               disabled={!managed || locked || (disabled && task?.requiresLaunchUpdate)}
               onClick={() => void operate(disabled ? "enable" : "disable")}
             >
               {disabled ? "Enable schedule" : "Disable schedule"}
-            </button>
+            </Button>
           )}
-        </div>
+        </ButtonRow>
 
         {message && (!installed || managed) && (
-          <p className={cx(ui.note, ui.successNote, "mt-4")} role="status">
+          <Alert variant="success" className="mt-4" render={<p role="status" />}>
             {message}
-          </p>
+          </Alert>
         )}
         {(error || statusError) && (
-          <p className={cx(ui.note, ui.errorNote, "mt-4")} role="alert">
+          <Alert variant="error" className="mt-4" render={<p role="alert" />}>
             {error || statusError}
-          </p>
+          </Alert>
         )}
 
-        <p className={cx(ui.small, "mt-4")}>
+        <MutedText size="xs" className="mt-4">
           Running or stopping a task sends a request to Windows; check Scrape
           runs for scraper results. Select Refresh for the latest task status.
-        </p>
-      </section>
+        </MutedText>
+      </Card>
 
-      <section className={ui.panel}>
-        <h2 className={ui.sectionTitle}>
+      <Card variant="panel" render={<section />}>
+        <SectionTitle>
           {installed ? "Edit automatic schedule" : "Create automatic schedule"}
-        </h2>
-        <p className={cx(ui.subtitle, "mb-5")}>
+        </SectionTitle>
+        <MutedText className="mb-5 max-w-3xl leading-6">
           Runs as your current Windows user while signed in. Save will register
           or update only this app&apos;s task, without a command prompt.
-        </p>
+        </MutedText>
 
         <form
-          className={ui.compactForm}
+          className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             void operate("save");
           }}
         >
-          <div className={ui.twoColumns}>
-            <label className={ui.label}>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <label className="flex flex-col gap-2 text-[13px] font-semibold text-ink">
               Repeat
-              <select
-                className={ui.field}
+              <Select
                 value={frequency}
                 disabled={scheduleLocked}
                 onChange={(event) =>
@@ -335,13 +342,12 @@ export function SchedulerControl() {
               >
                 <option value="daily">Every day</option>
                 <option value="weekly">Selected weekdays</option>
-              </select>
+              </Select>
             </label>
 
-            <label className={ui.label}>
+            <label className="flex flex-col gap-2 text-[13px] font-semibold text-ink">
               Run at (Windows local time)
-              <input
-                className={ui.field}
+              <Input
                 type="time"
                 value={at}
                 required
@@ -361,9 +367,8 @@ export function SchedulerControl() {
               </legend>
               <div className="flex flex-wrap gap-x-5 gap-y-3">
                 {weekdays.map(({ name, short }) => (
-                  <label className={ui.checkboxLabel} key={name}>
-                    <input
-                      className={ui.checkbox}
+                  <label className="inline-flex items-center gap-2 text-[13px] font-semibold" key={name}>
+                    <Input
                       type="checkbox"
                       checked={chosenDays.has(name)}
                       onChange={(event) => {
@@ -381,10 +386,11 @@ export function SchedulerControl() {
             </fieldset>
           )}
 
-          <div className={cx(ui.buttonRow, "mt-3")}>
-            <button
+          <ButtonRow className="mt-3">
+            <Button
               type="submit"
-              className={ui.button}
+              variant="brand"
+              size="compact"
               disabled={
                 scheduleLocked ||
                 (frequency === "weekly" && selectedDays.length === 0)
@@ -395,26 +401,27 @@ export function SchedulerControl() {
                 : installed
                   ? "Save schedule"
                   : "Install schedule"}
-            </button>
+            </Button>
             {installed && (
-              <button
+              <Button
                 type="button"
-                className={ui.dangerButton}
+                variant="destructive-outline"
+                size="compact"
                 disabled={!managed || locked}
                 onClick={() => void operate("remove")}
               >
                 Delete scheduled task
-              </button>
+              </Button>
             )}
-          </div>
+          </ButtonRow>
         </form>
 
-        <p className={cx(ui.small, "mt-5")}>
+        <MutedText size="xs" className="mt-5">
           Requires Windows, the .NET Playwright worker with Firefox, and an existing
           SQLite database. If permissions block registration, launch the
           website under the Windows account that should own the task.
-        </p>
-      </section>
+        </MutedText>
+      </Card>
     </>
   );
 }
