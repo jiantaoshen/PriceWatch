@@ -2,6 +2,8 @@
 node_modules/
 .next/
 /dist/
+/dist-demo/
+/.vercel/
 *.tsbuildinfo
 .env*
 !.env.example

@@ -1,4 +1,5 @@
-import { Link } from "react-router";
+import type { SubmitEvent } from "react";
+import { Link, useNavigate } from "react-router";
 import type { ProductListData } from "../../lib/contracts";
 import { money, text } from "../../lib/format";
 import { cx, ui } from "../../lib/ui";
@@ -8,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 type ProductListProps = { filter: string; search: string; sort: string; data: ProductListData };
 
 export function ProductList({ filter, search, sort, data }: ProductListProps) {
+  const navigate = useNavigate();
   const { counts, items: visible } = data;
   const filters = [
     { id: "active", label: "Active", count: counts.active },
@@ -16,6 +18,13 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
     { id: "increases", label: "Price increases", count: counts.increases },
     { id: "archived", label: "Archived", count: counts.archived },
   ];
+
+  function applyFilters(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const query = new URLSearchParams({ filter, q: text(form.get("q")), sort: text(form.get("sort")) });
+    void navigate({ pathname: "/", search: query.toString() });
+  }
 
   return (
     <>
@@ -40,6 +49,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
         <form
           action="/"
           method="get"
+          onSubmit={applyFilters}
           className="flex min-w-0 flex-1 flex-wrap gap-2 sm:flex-nowrap"
         >
           <input type="hidden" name="filter" value={filter} />

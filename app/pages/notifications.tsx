@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { useApi } from "../../lib/api";
 import type { Page, Row } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
+import { isDemo } from "../../lib/mode";
 import { cx, ui } from "../../lib/ui";
 
 export default function Notifications() {
@@ -21,11 +22,13 @@ export default function Notifications() {
       <header className="mb-6">
         <h1 className={ui.pageTitle}>Windows notifications</h1>
         <p className={ui.subtitle}>
-          Automatic local alerts when a newly accepted scraped best price is at or below its target. Each best-price state is alerted at most once.
+          {isDemo
+            ? "Sample price alerts. Sending desktop notifications requires the local Windows app."
+            : "Automatic local alerts when a newly accepted scraped best price is at or below its target. Each best-price state is alerted at most once."}
         </p>
       </header>
 
-      {message && (
+      {!isDemo && message && (
         <div
           className={cx(
             ui.note,
@@ -38,14 +41,16 @@ export default function Notifications() {
         </div>
       )}
 
-      <section className={ui.panel}>
-        <h2 className={ui.sectionTitle}>Desktop notification</h2>
-        <MutationForm endpoint="/api/notifications/test">
-          <button className={ui.secondaryButton} type="submit">
-            Send test notification
-          </button>
-        </MutationForm>
-      </section>
+      {!isDemo && (
+        <section className={ui.panel}>
+          <h2 className={ui.sectionTitle}>Desktop notification</h2>
+          <MutationForm endpoint="/api/notifications/test">
+            <button className={ui.secondaryButton} type="submit">
+              Send test notification
+            </button>
+          </MutationForm>
+        </section>
+      )}
 
       <section className={ui.panel}>
         <h2 className={ui.sectionTitle}>Recent price alerts</h2>

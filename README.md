@@ -65,13 +65,19 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
 
 4. Open **http://127.0.0.1:3000**. `npm run dev` starts both the backend and Vite. Restart it after editing C# code.
 
-To preview the production build on this PC, run `npm run build` and `npm run start`. Vite writes the browser assets to `dist/`. The frontend build contains no local SQLite data. A static portfolio deployment would need its own demo data source.
+To preview the local app's production build on this PC, run `npm run build` and `npm run start`. Vite writes the browser assets to `dist/`.
 
 After setup, run the browser, database, test, build and scheduler checks from the project folder.
 
 ```powershell
 dotnet run --project backend/Api -c Release -- verify
 ```
+
+## Portfolio Demo
+
+Run `npm ci` and `npm run dev:demo`, then open **http://127.0.0.1:3000**. The demo uses sample products, price history, scrape runs, and alerts. Visitors can search, sort, add, edit, archive and restore products, and exclude suspicious sample prices. Edits live in the current page's memory and reset on reload. Scraping, scheduling, desktop notifications, and permanent saving are available in the local app.
+
+Run `npm run build:demo` and `npm run preview:demo` to try the static production build. For Vercel, import the repository with its root as the project directory. [vercel.json](vercel.json) selects the demo build, serves `dist-demo/`, and handles direct links to frontend pages. The Vercel project needs no environment variables, database, or .NET runtime.
 
 ## Using PriceWatch
 

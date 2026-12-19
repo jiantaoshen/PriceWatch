@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { money, text, time } from "../../lib/format";
 import { useApi } from "../../lib/api";
 import type { RunsData } from "../../lib/contracts";
+import { isDemo } from "../../lib/mode";
 import { cx, ui } from "../../lib/ui";
 
 function statusClass(value: unknown): string {
@@ -86,7 +87,11 @@ export default function Runs() {
     <>
       <header className="mb-6">
         <h1 className={ui.pageTitle}>Scrape runs</h1>
-        <p className={ui.subtitle}>Recent crawler executions and their source-level results from SQLite.</p>
+        <p className={ui.subtitle}>
+          {isDemo
+            ? "Sample scrape runs and store-level results."
+            : "Recent crawler executions and their source-level results from SQLite."}
+        </p>
       </header>
 
       <section className={ui.panel}>

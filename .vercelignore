@@ -1,0 +1,11 @@
+/*
+!/app
+!/components
+!/lib
+!/index.html
+!/package.json
+!/package-lock.json
+!/postcss.config.mjs
+!/tsconfig.json
+!/vercel.json
+!/vite.config.ts

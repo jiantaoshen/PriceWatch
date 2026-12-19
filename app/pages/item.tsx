@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { useApi } from "../../lib/api";
 import type { ItemDetails, Page, Row } from "../../lib/contracts";
 import { money, text, time } from "../../lib/format";
+import { isDemo } from "../../lib/mode";
 import { cx, ui } from "../../lib/ui";
 
 export default function ItemPage() {
@@ -69,10 +70,9 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
     <section className={ui.panel}>
       <h2 className={ui.sectionTitle}>Recent Price History</h2>
       <p className={cx(ui.small, "mb-3")}>
-        Suspicious prices are recorded automatically and can trigger a target-price
-        notification. Excluding one keeps an audit record, but removes it from
-        the current lowest-price calculation and valid-price chart.
-        Manual price entries remain optional.
+        {isDemo
+          ? "Try deleting a suspicious price to exclude it from the current lowest price and chart."
+          : "Suspicious prices are recorded automatically and can trigger a target-price notification. Excluding one keeps an audit record, but removes it from the current lowest-price calculation and valid-price chart. Manual price entries remain optional."}
       </p>
       {history ? (
         <>

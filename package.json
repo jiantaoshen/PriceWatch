@@ -10,6 +10,9 @@
     "dev": "node scripts/serve.mjs",
     "build": "vite build",
     "start": "node scripts/serve.mjs preview",
+    "dev:demo": "vite --mode demo",
+    "build:demo": "vite build --mode demo",
+    "preview:demo": "vite preview --mode demo",
     "typecheck": "tsc --noEmit",
     "check:db": "node scripts/check-db.mjs",
     "smoke:db": "node scripts/smoke-db.mjs"
