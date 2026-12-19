@@ -12,6 +12,7 @@ export interface ChatSessionState {
 }
 
 export type ChatSessionAction =
+  | { type: "modelStatusLoaded"; modelName: string | null }
   | { type: "inputChanged"; value: string }
   | { type: "sendStarted"; userMessage: ChatMessage }
   | { type: "sendSucceeded"; response: ChatResponse }
@@ -39,6 +40,12 @@ export function chatSessionReducer(
   action: ChatSessionAction,
 ): ChatSessionState {
   switch (action.type) {
+    case "modelStatusLoaded":
+      // A completed reply reports the model that actually handled the turn.
+      return state.archiveRevision === 0
+        ? { ...state, modelName: action.modelName?.trim() || null }
+        : state;
+
     case "inputChanged":
       return { ...state, input: action.value };
 

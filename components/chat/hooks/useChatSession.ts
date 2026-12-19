@@ -4,7 +4,7 @@ import {
   createInitialChatSessionState,
 } from "@/components/chat/hooks/chatSessionState";
 import { useChatTurnTransport } from "@/components/chat/hooks/useChatTurnTransport";
-import { getConversation } from "@/components/chat/lib/api";
+import { getChatModelName, getConversation } from "@/components/chat/lib/api";
 
 export function useChatSession() {
   const [state, dispatch] = useReducer(
@@ -19,7 +19,22 @@ export function useChatSession() {
   const canSend = state.input.trim().length > 0 && !isThinking && !state.isConversationLoading;
 
   useEffect(() => {
-    return () => conversationLoadAbortRef.current?.abort();
+    const controller = new AbortController();
+
+    async function loadModelName() {
+      try {
+        const modelName = await getChatModelName(controller.signal);
+        if (!controller.signal.aborted) dispatch({ type: "modelStatusLoaded", modelName });
+      } catch {
+        // A stopped chat service leaves the model name unknown.
+      }
+    }
+
+    void loadModelName();
+    return () => {
+      controller.abort();
+      conversationLoadAbortRef.current?.abort();
+    };
   }, []);
 
   async function sendMessage() {

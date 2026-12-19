@@ -9,6 +9,14 @@ import type {
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5191";
 
+export async function getChatModelName(signal: AbortSignal): Promise<string | null> {
+  const response = await fetch(`${API_BASE_URL}/health`, { signal, cache: "no-store" });
+  if (!response.ok) return null;
+
+  const status: { modelName?: string | null } = await response.json();
+  return status.modelName ?? null;
+}
+
 export async function sendChatRequest(
   request: ChatRequest,
   signal?: AbortSignal,

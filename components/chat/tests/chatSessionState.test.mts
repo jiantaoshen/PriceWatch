@@ -50,6 +50,8 @@ test("single-flight send failure removes exactly its optimistic user message and
 test("text replies carry the model name when the backend provides one", () => {
   const initial = createInitialChatSessionState();
   assert.equal(initial.modelName, null);
+  const ready = chatSessionReducer(initial, { type: "modelStatusLoaded", modelName: " Qwen3:4b " });
+  assert.equal(ready.modelName, "Qwen3:4b");
 
   const replied = chatSessionReducer(initial, {
     type: "sendSucceeded",
@@ -60,6 +62,7 @@ test("text replies carry the model name when the backend provides one", () => {
     },
   });
   assert.equal(replied.modelName, "Qwen3:4b");
+  assert.equal(chatSessionReducer(replied, { type: "modelStatusLoaded", modelName: null }), replied);
   assert.deepEqual(replied.messages.at(-1), {
     role: "assistant",
     content: "Hello from the model",

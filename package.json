@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "node scripts/serve.mjs",
+    "dev:ai": "dotnet run --project backend/AiAvatar.Backend",
     "build": "vite build",
     "start": "node scripts/serve.mjs preview",
     "dev:demo": "vite --mode demo",

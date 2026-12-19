@@ -38,7 +38,9 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 
 Vite serves the frontend on `127.0.0.1:3000` and proxies same-origin `/api` requests to ASP.NET Core on `127.0.0.1:5057`. The API reads and writes the existing SQLite file and manages the Windows scheduled task. The Playwright worker lives in `backend/PlaywrightWorker/` and runs in its own process.
 
-The home page (`/`) loads the chat from `app/pages/chat.tsx`. Open **Products** in the header to go to the price tracker at `/product`. Chat uses a separate API for text replies and conversation history. The model name comes from the `telemetry.model` field in a chat reply. Set `VITE_API_BASE_URL` in the root `.env.local` when connecting the chat service. It defaults to `http://localhost:5191`, and `npm run dev` starts the PriceWatch API and Vite. Run the chat frontend tests with `npm run test:chat`.
+The home page (`/`) loads the chat from `app/pages/chat.tsx`. Open **Products** in the header to go to the price tracker at `/product`. The chat API runs separately in `backend/AiAvatar.Backend/` on `http://localhost:5191`. Start it with `npm run dev:ai` in a second terminal alongside `npm run dev`. The chat API creates `data/ai-avatar.sqlite3` on startup, while PriceWatch uses `data/pricewatch.sqlite3`.
+
+Set `LLamaSharp__ModelPath` to an absolute path to your GGUF model before starting the chat API, or place the default model at `tools/llm/models/qwen3-4b-instruct-2507-q4_k_m.gguf`. The frontend checks `/health` for the configured model name and uses `telemetry.model` on new replies. Archived replies expose the original model name when available. Set `VITE_API_BASE_URL` in the root `.env.local` if the chat API runs at a different address. Run the chat frontend tests with `npm run test:chat`.
 
 The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were removed. See [STYLE_GUIDE.md](STYLE_GUIDE.md) for the file layout, utility conventions, and examples.
 

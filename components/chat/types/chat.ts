@@ -3,7 +3,7 @@ export type MessageRole = "user" | "assistant";
 export interface ChatMessage {
   role: MessageRole;
   content: string;
-  modelName?: string;
+  modelName?: string | null;
 }
 
 export interface ChatResponse {
