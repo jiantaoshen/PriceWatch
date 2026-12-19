@@ -36,11 +36,11 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 | Notifications | C# Windows Forms `NotifyIcon` |
 | Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
 
-Vite serves the frontend on `127.0.0.1:3000` and proxies same-origin `/api` requests to ASP.NET Core on `127.0.0.1:5057`. The API reads and writes the existing SQLite file and manages the Windows scheduled task. The Playwright worker lives in `backend/PlaywrightWorker/` and runs in its own process.
+Vite serves both pages on `127.0.0.1:3000`. It routes `/api` requests to the PriceWatch API on `127.0.0.1:5057` and `/ai` requests to the AI API on `127.0.0.1:5191`. The PriceWatch API manages the Windows scheduled task. The Playwright worker lives in `backend/PlaywrightWorker/` and runs in its own process.
 
-The home page (`/`) loads the chat from `app/pages/chat.tsx`. Open **Products** in the header to go to the price tracker at `/product`. The chat API runs separately in `backend/AiAvatar.Backend/` on `http://localhost:5191`. Start it with `npm run dev:ai` in a second terminal alongside `npm run dev`. The chat API creates `data/ai-avatar.sqlite3` on startup, while PriceWatch uses `data/pricewatch.sqlite3`.
+The home page (`/`) loads the chat from `app/pages/chat.tsx`. Open **Products** in the header to go to the price tracker at `/product`. Run `npm run dev` from the repository root to start Vite, the PriceWatch API, and the AI API together. `Ctrl+C` stops all three. The chat API creates `data/ai-avatar.sqlite3` on startup, while PriceWatch uses `data/pricewatch.sqlite3`.
 
-Set `LLamaSharp__ModelPath` to an absolute path to your GGUF model before starting the chat API, or place the default model at `tools/llm/models/qwen3-4b-instruct-2507-q4_k_m.gguf`. The frontend checks `/health` for the configured model name and uses `telemetry.model` on new replies. Archived replies expose the original model name when available. Set `VITE_API_BASE_URL` in the root `.env.local` if the chat API runs at a different address. Run the chat frontend tests with `npm run test:chat`.
+Set `LLamaSharp__ModelPath` to an absolute path to your GGUF model in the terminal or the root `.env.local`, or place the default model at `tools/llm/qwen3-4b-instruct-2507-q4_K_M.gguf`. The frontend checks `/ai/health` for the configured model name and uses `telemetry.model` on new replies. Archived replies expose the original model name when available. `VITE_API_BASE_URL` can override the default proxy. Run the chat frontend tests with `npm run test:chat`.
 
 The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were removed. See [STYLE_GUIDE.md](STYLE_GUIDE.md) for the file layout, utility conventions, and examples.
 
@@ -67,9 +67,9 @@ The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were
    npm run dev
    ```
 
-4. Open **http://127.0.0.1:3000**. `npm run dev` starts both the backend and Vite. Restart it after editing C# code.
+4. Open **http://127.0.0.1:3000**. Restart `npm run dev` after editing C# code.
 
-To preview the local app's production build on this PC, run `npm run build` and `npm run start`. Vite writes the browser assets to `dist/`.
+To preview the local app's production build on this PC, run `npm run build` and `npm run start`. Vite writes the browser assets to `dist/`, and `npm run start` starts the preview with both APIs.
 
 After setup, run the browser, database, test, build and scheduler checks from the project folder.
 

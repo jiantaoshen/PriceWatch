@@ -9,7 +9,7 @@ node_modules/
 !.env.example
 data/*
 !data/.gitkeep
-/tools/llm/models/*.gguf
+/tools/llm/**/*.gguf
 __pycache__/
 .pytest_cache/
 *.pyc

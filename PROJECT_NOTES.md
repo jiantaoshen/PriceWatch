@@ -106,7 +106,6 @@ Do not duplicate installation steps or runtime policy lists here.
 
 - `README.md` - overview, architecture, model downloads, and quick start.
 - `WINDOWS_SETUP.md` - Windows prerequisites, dependency installation, startup, verification, and recovery.
-- `VOICE_TTS_SETUP_WINDOWS.md` — historical Kokoro notes and benchmark results.
 - `PROJECT_NOTES.md` — current engineering boundaries, invariants, and code ownership. When an ownership boundary moves in code, update this file in the same change.
 
 Future areas may include RAG, long-term memory, LoRA/preference tuning, and Live2D/3D rendering.

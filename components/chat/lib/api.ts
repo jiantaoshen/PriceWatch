@@ -7,7 +7,7 @@ import type {
 } from "@/components/chat/types/chat";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5191";
+  import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.MODE === "demo" ? "http://localhost:5191" : "/ai");
 
 export async function getChatModelName(signal: AbortSignal): Promise<string | null> {
   const response = await fetch(`${API_BASE_URL}/health`, { signal, cache: "no-store" });

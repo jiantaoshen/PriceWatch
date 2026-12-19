@@ -65,21 +65,17 @@ Download the GGUF file and save it at the path below, relative to the repository
 
 | Model | Download | Save as |
 | --- | --- | --- |
-| Qwen3 4B Instruct 2507 Q4_K_M | [Hugging Face GGUF](https://huggingface.co/fzhnk/qwen3-4b-instruct-2507-gguf/blob/main/qwen3-4b-instruct-2507-q4_K_M.gguf) | `tools/llm/models/qwen3-4b-instruct-2507-q4_k_m.gguf` |
+| Qwen3 4B Instruct 2507 Q4_K_M | [Hugging Face GGUF](https://huggingface.co/fzhnk/qwen3-4b-instruct-2507-gguf/blob/main/qwen3-4b-instruct-2507-q4_K_M.gguf) | `tools/llm/qwen3-4b-instruct-2507-q4_K_M.gguf` |
 
 ### Start the app
 
-For the first run, install the prerequisites and frontend dependencies in the [Windows 11 setup guide](WINDOWS_SETUP.md). Then start the backend and frontend in separate terminals from the repository root.
-
-```powershell
-npm run dev:ai
-```
+Install the prerequisites and frontend dependencies, then run the following command from the repository root. [Windows 11 setup guide](WINDOWS_SETUP.md)
 
 ```powershell
 npm run dev
 ```
 
-Open the [local app](http://localhost:3000).
+The command starts the shared frontend and both APIs. [Local app](http://127.0.0.1:3000)
 
 ## How It Works
 
@@ -114,5 +110,4 @@ Run the [backend tests and frontend checks](WINDOWS_SETUP.md#verify).
 ## Documentation
 
 - **[Windows Setup](WINDOWS_SETUP.md)** - installation, prerequisites, startup, and recovery
-- **[Historical voice benchmarks](VOICE_TTS_SETUP_WINDOWS.md)** - results from the earlier Kokoro implementation
 - **[Project Notes](PROJECT_NOTES.md)** - architecture, engineering decisions, and implementation details

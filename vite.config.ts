@@ -13,7 +13,13 @@ export default defineConfig(({ mode }) => {
     port: 3000,
     strictPort: true,
     cors: false,
-    proxy: demo ? undefined : { "^/api(?:/|$)": { target: "http://127.0.0.1:5057", changeOrigin: false } },
+    proxy: demo ? undefined : {
+      "^/api(?:/|$)": { target: "http://127.0.0.1:5057", changeOrigin: false },
+      "^/ai/": {
+        target: "http://127.0.0.1:5191",
+        rewrite: (path: string) => path.slice("/ai".length),
+      },
+    },
   };
   return {
     resolve: { tsconfigPaths: true },

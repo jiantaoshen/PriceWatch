@@ -34,25 +34,19 @@ Follow the [manual model download instructions](CHAT%20README.md#download-the-mo
 npm ci
 ```
 
-`dotnet run` restores the backend's NuGet packages on the first run. Set `VITE_API_BASE_URL` in the root `.env.local` for a custom chat backend URL.
+The launcher restores the backend NuGet packages on the first run. Set `LLamaSharp__ModelPath` in the root `.env.local` to use a GGUF file outside the default model folder. `VITE_API_BASE_URL` can override the default chat proxy.
 
 ## Start
 
-Start the chat backend from the repository root.
-
-```powershell
-npm run dev:ai
-```
-
-In a second terminal from the repository root, start Vite and the PriceWatch backend.
+Start Vite, the PriceWatch backend, and the AI backend from the repository root.
 
 ```powershell
 npm run dev
 ```
 
-LLamaSharp loads the model on the first chat request. The health endpoint reports the configured model file when it is present. [Frontend](http://127.0.0.1:3000) · [Chat API health](http://localhost:5191/health)
+LLamaSharp loads the model on the first chat request. The health endpoint reports the configured model file when it is present. [Frontend](http://127.0.0.1:3000) · [Chat API health](http://127.0.0.1:3000/ai/health)
 
-`npm run build` writes the browser app to `dist/`. With the dev server stopped, run `npm run start` to verify that build on port 3000.
+`npm run build` writes the browser app to `dist/`. With the dev server stopped, run `npm run start` to preview that build with both APIs on port 3000.
 
 ## Verify
 
