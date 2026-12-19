@@ -6,7 +6,7 @@ import { useApi } from "../../lib/api";
 import type { ProductListData } from "../../lib/contracts";
 import { ui } from "../../lib/ui";
 
-export default function Home() {
+export default function Products() {
   const [params] = useSearchParams();
   const filter = params.get("filter") ?? "active";
   const search = params.get("q") ?? "";

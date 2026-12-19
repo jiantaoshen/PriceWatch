@@ -14,6 +14,7 @@
     "build:demo": "vite build --mode demo",
     "preview:demo": "vite preview --mode demo",
     "typecheck": "tsc --noEmit",
+    "test:chat": "node --test \"components/chat/tests/**/*.test.mts\"",
     "check:db": "node scripts/check-db.mjs",
     "smoke:db": "node scripts/smoke-db.mjs"
   },

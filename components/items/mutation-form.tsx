@@ -27,6 +27,7 @@ export function MutationForm({ endpoint, children, ...props }: Props) {
       const { redirect } = await api<{ redirect: string }>(endpoint, { method: "POST", body: payload });
       const location = new URL(redirect, window.location.origin);
       if (location.origin !== window.location.origin) throw new Error("Invalid return location.");
+      if (location.pathname === "/") location.pathname = "/product";
       if (isDemo) {
         await navigate(location.pathname + location.search);
       } else {

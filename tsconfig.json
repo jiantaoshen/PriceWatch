@@ -28,6 +28,7 @@
   },
   "include": [
     "**/*.ts",
+    "components/chat/tests/**/*.mts",
     "**/*.tsx"
   ],
   "exclude": [

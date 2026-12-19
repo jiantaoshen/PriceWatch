@@ -2,7 +2,8 @@ import { Link, useLocation } from "react-router";
 import { cx } from "../lib/ui";
 
 const tabs = [
-  { href: "/", title: "Products" },
+  { href: "/", title: "Chat" },
+  { href: "/product", title: "Products" },
   { href: "/runs", title: "Scrape runs" },
   { href: "/notifications", title: "Notifications" },
   { href: "/schedule", title: "Schedule" },
@@ -30,10 +31,8 @@ export function SiteHeader({ scheduler, connected }: { scheduler: boolean; conne
           className="order-3 flex w-full items-center gap-1 overflow-x-auto md:order-none md:w-auto"
         >
           {tabs.filter((tab) => tab.href !== "/schedule" || scheduler).map((tab) => {
-            const active =
-              tab.href === "/"
-                ? pathname === "/" || pathname.startsWith("/items")
-                : pathname.startsWith(tab.href);
+            const active = pathname === tab.href || pathname === `${tab.href}/`
+              || (tab.href === "/product" && pathname.startsWith("/items/"));
 
             return (
               <Link

@@ -26,7 +26,7 @@ export default function ItemPage() {
           <h1 className={ui.pageTitle}>{text(item.name)}</h1>
           <p className={ui.subtitle}>Current lowest price: {money(item.current_price, currency)}</p>
         </div>
-        <Link className={ui.secondaryButton} to="/">
+        <Link className={ui.secondaryButton} to="/product">
           Back to list
         </Link>
       </header>

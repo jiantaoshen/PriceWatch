@@ -23,7 +23,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const query = new URLSearchParams({ filter, q: text(form.get("q")), sort: text(form.get("sort")) });
-    void navigate({ pathname: "/", search: query.toString() });
+    void navigate({ pathname: "/product", search: query.toString() });
   }
 
   return (
@@ -32,7 +32,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
         {filters.map(({ id, label, count }) => (
           <Link
             key={id}
-            to={`/?filter=${id}`}
+            to={`/product?filter=${id}`}
             className={cx(
               "rounded-lg border border-line px-3 py-2 text-[13px] font-semibold no-underline",
               filter === id
@@ -47,7 +47,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form
-          action="/"
+          action="/product"
           method="get"
           onSubmit={applyFilters}
           className="flex min-w-0 flex-1 flex-wrap gap-2 sm:flex-nowrap"
