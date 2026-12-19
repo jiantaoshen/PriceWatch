@@ -44,7 +44,7 @@ scripts/                   本地启动和 SQLite 检查
 
 ## 可疑价格处理
 
-Playwright 抓取相对来源的上次有效（未排除）单位价变化超过 80% 时，结果为 `Suspicious`。只要价格可用且大于零，直接保存到 `price_history`，参与当前最低价计算，并可能按原规则触发 Windows 目标价通知。详情页显示 `Suspicious` 标识，用户可以单击 `Delete` 软删除；软删除仅设置原 `scrape_results` 的 `review_status='Rejected'` 和 `reviewed_at`，不物理删价、不撤回提醒、不触发新提醒。来源最新价、最低价查询、价格走势图均排除标记为 `Rejected` 的记录；此前未审批的老数据仍留在 `scrape_results`，不自动追溯采纳。纯抓取失败及非法价格只记在运行记录，不进入价格历史；手动录价可选。
+Playwright 抓取相对来源的上次有效（未排除）单位价变化超过 80% 时，结果为 `Suspicious`。只要价格可用且大于零，直接保存到 `price_history`，参与当前最低价计算，并可能按原规则触发 Windows 目标价通知。详情页显示 `Suspicious` 和 `Excluded` 标识。来源最新价、最低价查询、价格走势图均排除标记为 `Rejected` 的记录。此前未审批的老数据仍留在 `scrape_results`，不自动追溯采纳。纯抓取失败及非法价格只记在运行记录，不进入价格历史。手动录价可选。
 
 ## Windows 桌面通知
 

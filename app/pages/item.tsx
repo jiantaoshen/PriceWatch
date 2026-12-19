@@ -76,8 +76,8 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
       <SectionTitle>Recent Price History</SectionTitle>
       <MutedText size="xs" className="mb-3">
         {isDemo
-          ? "Try deleting a suspicious price to exclude it from the current lowest price and chart."
-          : "Suspicious prices are recorded automatically and can trigger a target-price notification. Excluding one keeps an audit record, but removes it from the current lowest-price calculation and valid-price chart. Manual price entries remain optional."}
+          ? "Sample price history includes normal and suspicious prices."
+          : "Suspicious prices are recorded automatically and can trigger a target-price notification."}
       </MutedText>
       {history ? (
         <>
@@ -91,7 +91,6 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
                 <TableHead scope="col">Unit Price</TableHead>
                 <TableHead scope="col">Method</TableHead>
                 <TableHead scope="col">Status</TableHead>
-                <TableHead scope="col">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -118,23 +117,6 @@ function ItemPriceHistory({ id, currency }: { id: string; currency: string }) {
                         </StatusBadge>
                       ) : (
                         <StatusBadge tone="success">Normal</StatusBadge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {suspicious && !excluded && (
-                        <MutationForm endpoint="/api/mutations/exclude-price">
-                          <input type="hidden" name="item_id" value={id} />
-                          <input type="hidden" name="price_id" value={text(price.id)} />
-                          <input type="hidden" name="page" value={history.page} />
-                          <Button
-                            type="submit"
-                            variant="destructive-outline"
-                            size="compact"
-                            title="Soft-delete this suspicious price; the record remains for audit."
-                          >
-                            Delete
-                          </Button>
-                        </MutationForm>
                       )}
                     </TableCell>
                   </TableRow>

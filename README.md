@@ -79,7 +79,7 @@ dotnet run --project backend/Api -c Release -- verify
 
 ## Portfolio Demo
 
-Run `npm ci` and `npm run dev:demo`, then open **http://127.0.0.1:3000**. The demo uses sample products, price history, scrape runs, and alerts. Visitors can search, sort, add, edit, archive and restore products, and exclude suspicious sample prices. Edits live in the current page's memory and reset on reload. Scraping, scheduling, desktop notifications, and permanent saving are available in the local app.
+Run `npm ci` and `npm run dev:demo`, then open **http://127.0.0.1:3000**. The demo uses sample products, price history, scrape runs, and alerts. Visitors can search, sort, add, edit, archive, and restore products. Edits live in the current page's memory and reset on reload. Scraping, scheduling, desktop notifications, and permanent saving are available in the local app.
 
 Run `npm run build:demo` and `npm run preview:demo` to try the static production build. For Vercel, import the repository with its root as the project directory. [vercel.json](vercel.json) selects the demo build, serves `dist-demo/`, and handles direct links to frontend pages. The Vercel project needs no environment variables, database, or .NET runtime.
 
@@ -88,7 +88,7 @@ Run `npm run build:demo` and `npm run preview:demo` to try the static production
 Use the tabs on the price tracker:
 
 - **Chat:** Return to the avatar chat home page.
-- **Products:** View, add, edit, and track products and their prices. In each item, restore archived sources, optionally enter manual prices, or exclude a suspicious record without erasing its audit trail.
+- **Products:** View, add, edit, and track products and their prices. In each item, review price history, restore archived sources, and optionally enter manual prices.
 - **Scrape runs:** Check recent scraping results and errors.
 - **Notifications:** Test Windows desktop notifications and view the existing below-target alert history.
 - **Schedule:** Install or update a daily/weekly Windows task and change its time, choose weekdays, run now, stop a running task, enable/disable the schedule, or delete the task. All from the website.
@@ -100,7 +100,7 @@ Use the tabs on the price tracker:
 - **Enable Tracking** controls scheduled scans for a product with a current source URL. **Comparison Quantity** is used to calculate both the target unit price and the unit price of future scans.
 - In **Archived Sources**, use **Restore Source** when the product has no current source or **Replace with This Source** to archive the current one and switch back. Restoring a source pauses tracking. Turn on **Enable Tracking** in **Item Settings** and save to resume.
 - A successfully parsed price that changes more than **80%** from that source's latest non-excluded price is marked **Suspicious** in **Recent Price History**, but is **saved immediately**, considered for the current lowest price, and eligible for the usual one-time target-price notification. An invalid/nonpositive price or a scraping failure is still rejected from price history and logged under **Scrape runs**. There is no Reviews approval page.
-- **Delete** on a Suspicious row is a **soft deletion**. The row stays in `price_history` for audit; `scrape_results.review_status='Rejected'` and `reviewed_at` mark its exclusion (reusing the legacy rejected status for maximum database compatibility). It no longer counts as the active source price, the current lowest price is recalculated, and invalid snapshots are filtered from the lowest-price chart. Existing notification events are never removed or retracted, and this action never sends a notification.
+- Previously excluded prices remain visible in **Recent Price History** for audit. Active source prices and the lowest-price chart use eligible records.
 - The existing database schema is unchanged, including prior pending/rejected reviews, which remain as historical scrape results. Older pending suspicious observations are **not retroactively approved**; the new rule applies to future scans.
 - Manual price entry remains optional and does not send Windows notifications. There is no need to explain a failed scan or submit a replacement price.
 - Back up `pricewatch.sqlite3` before switching releases. Stop both the local web app and scraper before copying the file.
