@@ -1,6 +1,7 @@
 import type { ItemDetails, Page, ProductListData, Row, RunsData } from "../contracts";
 import { alerts, products, runs } from "./data";
 import type { DemoProduct } from "./data";
+import { getDemoSchedule } from "./scheduler";
 
 const pageSize = 10;
 
@@ -175,6 +176,8 @@ export function demoRequest(url: string, options?: RequestInit): unknown {
   const [, api, resource, id, action] = pathname.split("/");
   if (api !== "api") throw new Error("Unknown demo request.");
 
+  if (pathname === "/api/scheduler" && (options?.method ?? "GET") === "GET") return getDemoSchedule();
+
   if (options?.method === "POST") {
     if (resource !== "mutations" || !(options.body instanceof URLSearchParams)) {
       throw new Error("This action requires the local app.");
@@ -184,7 +187,7 @@ export function demoRequest(url: string, options?: RequestInit): unknown {
 
   switch (resource) {
     case "capabilities":
-      return { scheduler: false };
+      return { scheduler: true };
     case "products":
       return productList(searchParams);
     case "items": {

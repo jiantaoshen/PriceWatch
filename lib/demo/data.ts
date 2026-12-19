@@ -54,6 +54,16 @@ export const products = new Map<string, DemoProduct>(samples.map((sample) => {
   return [id, { item, sources: [source], history }];
 }));
 
+function summarizeRun(id: string, startedAt: string, results: Row[]) {
+  const successful = results.filter((result) => result.result_status === "Success").length;
+  const failed = results.filter((result) => result.result_status === "Failed").length;
+  const suspicious = results.filter((result) => result.result_status === "Suspicious").length;
+  return {
+    run: { id, started_at: startedAt, status: failed ? "Partial" : "Success", successful, failed, suspicious },
+    results: results.sort((a, b) => String(a.name).localeCompare(String(b.name))),
+  };
+}
+
 export const runs = [0, 1, 2].map((index) => {
   const startedAt = sampleTime(1 + index * 2);
   const results: Row[] = samples.filter((sample) => !sample.archived).map((sample) => {
@@ -64,17 +74,8 @@ export const runs = [0, 1, 2].map((index) => {
       scraped_price: observation?.price ?? null, error: observation ? null : "Product page timed out.",
       suspicious_reason: observation?.suspicious_reason ?? null,
     };
-  }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  return {
-    run: {
-      id: `sample-run-${index + 1}`, started_at: startedAt,
-      status: results.some((result) => result.result_status === "Failed") ? "Partial" : "Success",
-      successful: results.filter((result) => result.result_status === "Success").length,
-      failed: results.filter((result) => result.result_status === "Failed").length,
-      suspicious: results.filter((result) => result.result_status === "Suspicious").length,
-    },
-    results,
-  };
+  });
+  return summarizeRun(`sample-run-${index + 1}`, startedAt, results);
 });
 
 export const alerts: Row[] = ["keyboard", "coffee", "lamp"].map((id) => {

@@ -66,15 +66,6 @@ C# 抓取流程提交价格后，从现有 SQLite 事件表判断是否需要发
 - Windows Task Scheduler 用 `ScheduleManager.exe` 的 `launch-scrape` 命令执行抓取。保存计划时，管理器检查 Playwright worker 及对应的 Firefox 安装。
 - 安装 Node 和 Firefox 依赖后，可通过 C# 验证入口运行数据库检查、测试和 Vite 构建。
 
-## 验收与切换
-
-1. 在独立文件夹解压，本机将现有 SQLite **复制成副本**。不要覆盖原项目。
-2. 运行 `dotnet run --project backend/Api -c Release -- verify`，并确认 Products、Runs、Notifications 和详情页能打开。
-3. 在副本中试做新增商品、改目标价、录入手工价格、归档/恢复，刷新后确认数据仍在。
-4. 打开 `/notifications`，使用测试按钮确认当前交互式桌面能出现本地通知。
-5. 把 `PRICEWATCH_SQLITE_PATH` 指向数据库副本，执行 `.\backend\Api\bin\Release\net11.0\ScheduleManager.exe scrape`，核对 `/runs`、价格历史及符合条件的提醒。
-6. 本版可显式注册新的 Windows 计划任务；只有在新项目验收后才停用旧任务，避免重复抓取。
-
 ## Windows 任务计划与 Run now（新版）
 
 - C# 管理器处理 Schedule 页面的每日或每周计划，通过 Windows Task Scheduler 注册固定任务 `\PriceWatchLocalScraper`。任务使用当前 Windows 用户、交互式登录、最低权限和 `IgnoreNew`。网页保存计划和命令行安装入口会触发注册。

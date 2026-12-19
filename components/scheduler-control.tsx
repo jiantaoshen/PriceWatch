@@ -1,42 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { api } from "../lib/api";
+import { scheduleWeekdays } from "../lib/contracts";
+import type { ScheduleRequest, ScheduleSettings, ScheduleStatus } from "../lib/contracts";
+import { isDemo } from "../lib/mode";
 import { Button, ButtonRow } from "./ui/button";
 import { Card } from "./ui/card";
 import { Alert } from "./ui/feedback";
 import { Input, Select } from "./ui/input";
 import { MutedText, SectionTitle } from "./ui/typography";
 
-type TaskStatus = {
-  installed: boolean;
-  managed: boolean;
-  mismatchReason?: string | null;
-  requiresLaunchUpdate?: boolean;
-  state?: string;
-  nextRun?: string | null;
-  lastRun?: string | null;
-  lastResult?: number | null;
-  frequency?: "daily" | "weekly" | null;
-  at?: string | null;
-  days?: string[];
-};
-
-type Operation = "save" | "run" | "stop" | "enable" | "disable" | "remove";
-type TaskResponse = TaskStatus & { error?: string };
-type ScheduleSettings = {
-  at: string;
-  frequency: "daily" | "weekly";
-  days: string[];
-};
-
-const weekdays = [
-  { name: "Monday", short: "Mon" },
-  { name: "Tuesday", short: "Tue" },
-  { name: "Wednesday", short: "Wed" },
-  { name: "Thursday", short: "Thu" },
-  { name: "Friday", short: "Fri" },
-  { name: "Saturday", short: "Sat" },
-  { name: "Sunday", short: "Sun" },
-];
+type Operation = ScheduleRequest["operation"];
 
 const successMessages: Record<Operation, string> = {
   save: "Schedule saved in Windows Task Scheduler.",
@@ -73,7 +47,7 @@ function TaskMetric({ label, value }: { label: string; value: ReactNode }) {
  * /api/scheduler supplies status and verifies task ownership before changes.
  */
 export function SchedulerControl() {
-  const [task, setTask] = useState<TaskStatus | null>(null);
+  const [task, setTask] = useState<ScheduleStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<Operation | null>(null);
@@ -87,6 +61,7 @@ export function SchedulerControl() {
     days: task?.days?.length ? task.days : ["Monday"],
   };
   const { at, frequency, days: selectedDays } = schedule;
+  const running = task?.state === "Running";
 
   // A GET started before a mutation must never overwrite that mutation's result.
   const operationRevision = useRef(0);
@@ -96,13 +71,9 @@ export function SchedulerControl() {
     setRefreshing(true);
 
     try {
-      const response = await fetch("/api/scheduler", { cache: "no-store", signal });
-      const result: TaskResponse = await response.json();
+      const result = await api<ScheduleStatus>("/api/scheduler", { cache: "no-store", signal });
 
       if (signal?.aborted || revision !== operationRevision.current) return;
-      if (!response.ok) {
-        throw new Error(result.error || "Task status unavailable");
-      }
 
       setTask(result);
       setStatusError("");
@@ -131,7 +102,7 @@ export function SchedulerControl() {
   }
 
   async function operate(operation: Operation) {
-    if (busy) return;
+    if (isDemo || busy) return;
 
     if (
       operation === "remove" &&
@@ -162,7 +133,7 @@ export function SchedulerControl() {
     setError("");
 
     try {
-      const body =
+      const body: ScheduleRequest =
         operation === "save"
           ? {
               operation,
@@ -172,18 +143,13 @@ export function SchedulerControl() {
             }
           : { operation };
 
-      const response = await fetch("/api/scheduler", {
+      const result = await api<ScheduleStatus>("/api/scheduler", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         cache: "no-store",
         body: JSON.stringify(body),
       });
-      const result: TaskResponse = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.error || "Scheduler operation failed");
-      }
       if (operation === "save" && (!result.installed || !result.managed)) {
         throw new Error(
           `Windows registered the task, but its ownership check failed: ${result.mismatchReason || "Unknown mismatch"}`,
@@ -205,9 +171,8 @@ export function SchedulerControl() {
 
   const installed = task?.installed ?? false;
   const managed = installed && task?.managed;
-  const running = task?.state === "Running";
   const disabled = task?.state === "Disabled";
-  const locked = Boolean(busy) || loading;
+  const locked = isDemo || Boolean(busy) || loading;
   const scheduleLocked = (installed && !managed) || locked;
   const chosenDays = new Set(selectedDays);
 
@@ -218,8 +183,9 @@ export function SchedulerControl() {
           <div>
             <SectionTitle>Windows Task Scheduler</SectionTitle>
             <MutedText className="max-w-3xl leading-6">
-              Manage the PriceWatch scheduled task here. The scraper works even
-              when this website is closed.
+              {isDemo
+                ? "This status shows a sample Windows scheduled task."
+                : "Manage the PriceWatch scheduled task here. The scraper works even when this website is closed."}
             </MutedText>
           </div>
           <Button
@@ -309,8 +275,9 @@ export function SchedulerControl() {
         )}
 
         <MutedText size="xs" className="mt-4">
-          Running or stopping a task sends a request to Windows; check Scrape
-          runs for scraper results. Select Refresh for the latest task status.
+          {isDemo
+            ? "Task controls are available in the local Windows app."
+            : "Running or stopping a task sends a request to Windows. Check Scrape runs for results, or select Refresh for the latest task status."}
         </MutedText>
       </Card>
 
@@ -319,8 +286,9 @@ export function SchedulerControl() {
           {installed ? "Edit automatic schedule" : "Create automatic schedule"}
         </SectionTitle>
         <MutedText className="mb-5 max-w-3xl leading-6">
-          Runs as your current Windows user while signed in. Save will register
-          or update only this app&apos;s task, without a command prompt.
+          {isDemo
+            ? "These settings show how a weekly schedule is configured."
+            : "Runs as your current Windows user while signed in. Save will register or update only this app's task, without a command prompt."}
         </MutedText>
 
         <form
@@ -346,7 +314,7 @@ export function SchedulerControl() {
             </label>
 
             <label className="flex flex-col gap-2 text-[13px] font-semibold text-ink">
-              Run at (Windows local time)
+              {isDemo ? "Run at (local time)" : "Run at (Windows local time)"}
               <Input
                 type="time"
                 value={at}
@@ -366,7 +334,7 @@ export function SchedulerControl() {
                 Days of the week
               </legend>
               <div className="flex flex-wrap gap-x-5 gap-y-3">
-                {weekdays.map(({ name, short }) => (
+                {scheduleWeekdays.map((name) => (
                   <label className="inline-flex items-center gap-2 text-[13px] font-semibold" key={name}>
                     <Input
                       type="checkbox"
@@ -379,7 +347,7 @@ export function SchedulerControl() {
                         editSchedule({ days });
                       }}
                     />
-                    {short}
+                    {name.slice(0, 3)}
                   </label>
                 ))}
               </div>
@@ -417,9 +385,9 @@ export function SchedulerControl() {
         </form>
 
         <MutedText size="xs" className="mt-5">
-          Requires Windows, the .NET Playwright worker with Firefox, and an existing
-          SQLite database. If permissions block registration, launch the
-          website under the Windows account that should own the task.
+          {isDemo
+            ? "Open the local Windows app to edit a schedule."
+            : "Requires Windows, the .NET Playwright worker with Firefox, and an existing SQLite database. If permissions block registration, launch the website under the Windows account that should own the task."}
         </MutedText>
       </Card>
     </>

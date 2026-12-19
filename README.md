@@ -79,7 +79,7 @@ dotnet run --project backend/Api -c Release -- verify
 
 ## Portfolio Demo
 
-Run `npm ci` and `npm run dev:demo`, then open **http://127.0.0.1:3000**. The demo uses sample products, price history, scrape runs, and alerts. Visitors can search, sort, add, edit, archive, and restore products. Edits live in the current page's memory and reset on reload. Scraping, scheduling, desktop notifications, and permanent saving are available in the local app.
+Run `npm ci` and `npm run dev:demo`, then open **http://127.0.0.1:3000**. The demo uses sample products, price history, scrape runs, and alerts. Visitors can search, sort, add, edit, archive, and restore products. The **Schedule** page displays sample task status and settings in the local app's layout with read-only controls. Demo edits reset on reload. Live scraping, Windows scheduling, desktop notifications, and permanent saving are available in the local app.
 
 Run `npm run build:demo` and `npm run preview:demo` to try the static production build. For Vercel, import the repository with its root as the project directory. [vercel.json](vercel.json) selects the demo build, serves `dist-demo/`, and handles direct links to frontend pages. The Vercel project needs no environment variables, database, or .NET runtime.
 
