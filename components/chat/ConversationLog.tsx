@@ -1,15 +1,19 @@
-// This sidebar shows the active conversation and follows new messages within its own scroll area.
+// This panel shows the active conversation and scrolls to follow new messages.
 import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ChatMessage } from "@/components/chat/types/chat";
 
-interface ChatLogSidebarProps {
+interface ConversationLogProps {
   messages: ChatMessage[];
+  modelName: string | null;
   isThinking: boolean;
+  error: string | null;
 }
 
-export function ChatLogSidebar({ messages, isThinking }: ChatLogSidebarProps) {
+const noModelLabel = "no ai model connected";
+
+export function ConversationLog({ messages, modelName, isThinking, error }: ConversationLogProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -17,21 +21,21 @@ export function ChatLogSidebar({ messages, isThinking }: ChatLogSidebarProps) {
     if (viewport) {
       viewport.scrollTop = viewport.scrollHeight;
     }
-  }, [messages, isThinking]);
+  }, [messages, isThinking, error]);
 
   return (
     <Card
-      role="complementary"
+      role="region"
       aria-labelledby="conversation-log-title"
-      className="h-88 min-h-0 min-w-0 gap-3 overflow-hidden rounded-3xl p-4 xl:h-full"
+      className="h-88 min-h-0 min-w-0 gap-3 overflow-hidden rounded-3xl p-4 xl:h-auto"
     >
-      <CardHeader className="shrink-0 gap-0 border-b p-0 pb-4">
-        <p className="text-xs font-bold uppercase tracking-widest text-primary">
-          Session history
-        </p>
+      <CardHeader className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b p-0 pb-4">
         <CardTitle className="text-xl">
           <h2 id="conversation-log-title">Conversation log</h2>
         </CardTitle>
+        <p role="status" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {modelName ?? noModelLabel}
+        </p>
       </CardHeader>
 
       <CardContent
@@ -55,9 +59,9 @@ export function ChatLogSidebar({ messages, isThinking }: ChatLogSidebarProps) {
               >
                 <Badge
                   variant="outline"
-                  className="mb-1.5 h-5 px-2 text-xs uppercase tracking-wider text-muted-foreground"
+                  className="mb-1.5 h-auto min-h-5 max-w-full whitespace-normal px-2 text-xs text-muted-foreground [overflow-wrap:anywhere]"
                 >
-                  {isUser ? "You" : "Avatar"}
+                  {isUser ? "You" : (message.modelName?.trim() || noModelLabel)}
                 </Badge>
                 <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">
                   {message.content}
@@ -67,15 +71,15 @@ export function ChatLogSidebar({ messages, isThinking }: ChatLogSidebarProps) {
           })}
 
           {isThinking && (
-            <article className="mr-auto rounded-2xl border bg-muted px-3 py-2">
-              <Badge
-                variant="outline"
-                className="mb-1.5 h-5 px-2 text-xs uppercase tracking-wider text-muted-foreground"
-              >
-                Avatar
-              </Badge>
-              <p className="animate-pulse text-sm text-muted-foreground">...</p>
-            </article>
+            <p className="mr-auto animate-pulse rounded-2xl border bg-muted px-3 py-2 text-sm text-muted-foreground">
+              Thinking…
+            </p>
+          )}
+
+          {error && (
+            <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]">
+              {error}
+            </p>
           )}
         </div>
       </CardContent>

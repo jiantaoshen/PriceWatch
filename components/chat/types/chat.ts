@@ -1,56 +1,16 @@
-// Frontend types for chat, conversation history, avatar rendering, audio playback, and telemetry.
-export type Emotion =
-  | "neutral"
-  | "happy"
-  | "sad"
-  | "angry"
-  | "surprised"
-  | "confused";
-
-export type Gesture = "none" | "nod" | "shake" | "jump";
-
-export type OperationalState =
-  | "idle"
-  | "thinking"
-  | "synthesizing"
-  | "speaking"
-  | "unsupported"
-  | "error";
-
 export type MessageRole = "user" | "assistant";
 
 export interface ChatMessage {
   role: MessageRole;
   content: string;
+  modelName?: string;
 }
 
-export interface AvatarDecision {
-  speech: string;
-  language: string;
-  emotion: Emotion;
-  emotionIntensity: number;
-  gesture: Gesture;
-  gestureIntensity: number;
-}
-
-export interface ModelTelemetry {
-  model: string;
-  totalDurationMs: number | null;
-  loadDurationMs: number | null;
-  promptTokens: number | null;
-  outputTokens: number | null;
-}
-
-export interface SpeechCapability {
-  supported: boolean;
-}
-
-export interface AvatarChatResponse {
+export interface ChatResponse {
   conversationId: string;
-  assistantMessageId: string;
-  decision: AvatarDecision;
-  telemetry: ModelTelemetry;
-  speechCapability: SpeechCapability;
+  // The backend returns the assistant's reply text as decision.speech.
+  decision: { speech: string };
+  telemetry?: { model?: string | null } | null;
 }
 
 export interface ChatRequest {
@@ -73,8 +33,4 @@ export interface ConversationSnapshot {
   createdAtUtc: string;
   updatedAtUtc: string;
   messages: ChatMessage[];
-}
-
-export interface SpeechSynthesisRequest {
-  messageId: string;
 }

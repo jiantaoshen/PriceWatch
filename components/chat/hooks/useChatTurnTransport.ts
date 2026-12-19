@@ -5,10 +5,10 @@ import {
   type ExecuteTurnOptions,
 } from "@/components/chat/hooks/chatTurnTransportController";
 import { sendChatRequest } from "@/components/chat/lib/api";
-import type { AvatarChatResponse } from "@/components/chat/types/chat";
+import type { ChatResponse } from "@/components/chat/types/chat";
 
 export function useChatTurnTransport() {
-  const controllerRef = useRef<ChatTurnTransportController<AvatarChatResponse> | null>(
+  const controllerRef = useRef<ChatTurnTransportController<ChatResponse> | null>(
     null,
   );
 

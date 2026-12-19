@@ -1,12 +1,10 @@
-// This component renders the SQLite-backed conversation archive and voice/session controls.
+// This component renders the SQLite-backed conversation archive and session controls.
 import { useEffect, useMemo, useState } from "react";
 import {
   LoaderCircleIcon,
   MessageSquareTextIcon,
   PlusIcon,
   Trash2Icon,
-  Volume2Icon,
-  VolumeXIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,20 +24,16 @@ interface ConversationSidebarProps {
   activeConversationId: string | null;
   archiveRevision: number;
   isConversationLoading: boolean;
-  voiceEnabled: boolean;
   onSelectConversation: (conversationId: string) => void;
   onNewConversation: () => void;
-  onToggleVoice: () => void;
 }
 
 export function ConversationSidebar({
   activeConversationId,
   archiveRevision,
   isConversationLoading,
-  voiceEnabled,
   onSelectConversation,
   onNewConversation,
-  onToggleVoice,
 }: ConversationSidebarProps) {
   const [conversations, setConversations] = useState<ConversationArchiveItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -146,17 +140,6 @@ export function ConversationSidebar({
               <PlusIcon />
             </Button>
           </div>
-
-          <Button
-            type="button"
-            variant={voiceEnabled ? "secondary" : "outline"}
-            className="w-full justify-start"
-            onClick={onToggleVoice}
-            aria-pressed={voiceEnabled}
-          >
-            {voiceEnabled ? <Volume2Icon /> : <VolumeXIcon />}
-            Voice: {voiceEnabled ? "On" : "Off"}
-          </Button>
         </CardHeader>
 
         <CardContent className="flex min-h-0 flex-1 flex-col p-0">

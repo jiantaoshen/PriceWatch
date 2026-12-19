@@ -38,7 +38,7 @@ PriceWatch is a local price-tracking app. It monitors product prices, shows pric
 
 Vite serves the frontend on `127.0.0.1:3000` and proxies same-origin `/api` requests to ASP.NET Core on `127.0.0.1:5057`. The API reads and writes the existing SQLite file and manages the Windows scheduled task. The Playwright worker lives in `backend/PlaywrightWorker/` and runs in its own process.
 
-The home page (`/`) loads the avatar chat from `app/pages/chat.tsx`. Open **Products** in the header to go to the price tracker at `/product`. Chat uses a separate API for replies, conversation history, and speech synthesis. Set `VITE_API_BASE_URL` in the root `.env.local` when connecting that service. It defaults to `http://localhost:5191`, and `npm run dev` starts the PriceWatch API and Vite. Run the chat frontend tests with `npm run test:chat`.
+The home page (`/`) loads the chat from `app/pages/chat.tsx`. Open **Products** in the header to go to the price tracker at `/product`. Chat uses a separate API for text replies and conversation history. The model name comes from the `telemetry.model` field in a chat reply. Set `VITE_API_BASE_URL` in the root `.env.local` when connecting the chat service. It defaults to `http://localhost:5191`, and `npm run dev` starts the PriceWatch API and Vite. Run the chat frontend tests with `npm run test:chat`.
 
 The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were removed. See [STYLE_GUIDE.md](STYLE_GUIDE.md) for the file layout, utility conventions, and examples.
 

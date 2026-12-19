@@ -1,10 +1,9 @@
-// Wraps browser calls to the backend for Qwen chat and Kokoro speech, with readable HTTP errors.
+// Text chat and conversation archive requests.
 import type {
-  AvatarChatResponse,
   ChatRequest,
+  ChatResponse,
   ConversationArchiveItem,
   ConversationSnapshot,
-  SpeechSynthesisRequest,
 } from "@/components/chat/types/chat";
 
 const API_BASE_URL =
@@ -13,7 +12,7 @@ const API_BASE_URL =
 export async function sendChatRequest(
   request: ChatRequest,
   signal?: AbortSignal,
-): Promise<AvatarChatResponse> {
+): Promise<ChatResponse> {
   const response = await fetch(`${API_BASE_URL}/api/chat`, {
     method: "POST",
     headers: {
@@ -30,7 +29,7 @@ export async function sendChatRequest(
     );
   }
 
-  return (await response.json()) as AvatarChatResponse;
+  return (await response.json()) as ChatResponse;
 }
 
 export async function listConversations(
@@ -82,29 +81,6 @@ export async function getConversation(
   }
 
   return (await response.json()) as ConversationSnapshot;
-}
-
-export async function synthesizeSpeech(
-  request: SpeechSynthesisRequest,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const response = await fetch(`${API_BASE_URL}/api/speech`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(request),
-    signal,
-  });
-
-  if (!response.ok) {
-    const details = await response.text();
-    throw new Error(
-      extractProblemDetail(details) ?? `TTS returned HTTP ${response.status}.`,
-    );
-  }
-
-  return await response.blob();
 }
 
 function extractProblemDetail(raw: string): string | null {

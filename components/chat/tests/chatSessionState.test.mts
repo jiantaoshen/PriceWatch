@@ -8,15 +8,6 @@ import {
 
 const userMessage = { role: "user" as const, content: "hello" };
 
-const fallbackDecision = {
-  speech: "",
-  language: "en",
-  emotion: "confused" as const,
-  emotionIntensity: 0.5,
-  gesture: "none" as const,
-  gestureIntensity: 0,
-};
-
 test("reset while LLM is thinking removes the optimistic user message and returns to idle", () => {
   const initial = createInitialChatSessionState();
   const thinking = chatSessionReducer(initial, {
@@ -47,7 +38,6 @@ test("single-flight send failure removes exactly its optimistic user message and
   const failed = chatSessionReducer(thinking, {
     type: "sendFailed",
     message: "temporary failure",
-    decision: fallbackDecision,
     retryMessage: "hello",
   });
 
@@ -55,4 +45,36 @@ test("single-flight send failure removes exactly its optimistic user message and
   assert.equal(failed.input, "hello");
   assert.equal(failed.error, "temporary failure");
   assert.deepEqual(failed.messages, initial.messages);
+});
+
+test("text replies carry the model name when the backend provides one", () => {
+  const initial = createInitialChatSessionState();
+  assert.equal(initial.modelName, null);
+
+  const replied = chatSessionReducer(initial, {
+    type: "sendSucceeded",
+    response: {
+      conversationId: "conversation-1",
+      decision: { speech: "Hello from the model" },
+      telemetry: { model: " Qwen3:4b " },
+    },
+  });
+  assert.equal(replied.modelName, "Qwen3:4b");
+  assert.deepEqual(replied.messages.at(-1), {
+    role: "assistant",
+    content: "Hello from the model",
+    modelName: "Qwen3:4b",
+  });
+  assert.equal(chatSessionReducer(replied, { type: "reset" }).modelName, "Qwen3:4b");
+
+  const unnamed = chatSessionReducer(replied, {
+    type: "sendSucceeded",
+    response: {
+      conversationId: "conversation-1",
+      decision: { speech: "Hello without model metadata" },
+    },
+  });
+  assert.equal(unnamed.modelName, null);
+  assert.equal(unnamed.messages.at(-1)?.modelName, undefined);
+  assert.equal(unnamed.messages[0]?.modelName, "Qwen3:4b");
 });
