@@ -1,6 +1,6 @@
-import { SchedulerControl } from "../../components/scheduler-control";
-import { PageHeading } from "../../components/ui/typography";
-import { isDemo } from "../../lib/mode";
+import { ScheduleControl } from "@/features/schedule/schedule-control";
+import { PageHeading } from "@/components/ui/typography";
+import { isDemo } from "@/lib/mode";
 
 export default function Schedule() {
   return (
@@ -12,7 +12,7 @@ export default function Schedule() {
           : "Install and manage Windows Task Scheduler from the website. No manual PowerShell commands required."}
       />
 
-      <SchedulerControl />
+      <ScheduleControl />
     </>
   );
 }

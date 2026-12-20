@@ -1,5 +1,5 @@
-import { scheduleWeekdays } from "../contracts";
-import type { ScheduleSettings, ScheduleStatus } from "../contracts";
+import { scheduleWeekdays } from "@/features/schedule/types";
+import type { ScheduleSettings, ScheduleStatus } from "@/features/schedule/types";
 
 const sampleSchedule: ScheduleSettings = {
   at: "09:00",

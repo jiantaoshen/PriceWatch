@@ -1,5 +1,5 @@
 import { useRender } from "@base-ui/react/use-render";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import type { ComponentProps } from "react";
 
 const alertVariants = {

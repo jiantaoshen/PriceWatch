@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { jsonPost, request, requestJson } from "../../lib/http.ts";
+
+test("both APIs report their own validation messages", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch");
+  fetch.mock.mockImplementationOnce(async () => Response.json({ error: "Invalid item" }, { status: 400 }));
+  await assert.rejects(requestJson("/products"), /Invalid item/);
+  fetch.mock.mockImplementationOnce(async () => Response.json({ detail: "Invalid turn" }, {
+    status: 409, headers: { "content-type": "application/problem+json" },
+  }));
+  await assert.rejects(requestJson("/chat"), /Invalid turn/);
+});
+
+test("JSON requests preserve cancellation and DELETE accepts no content", async (t) => {
+  const { signal } = new AbortController();
+  const options = jsonPost({ message: "hello" }, signal);
+  assert.equal(options.signal, signal);
+  assert.equal(options.body, '{"message":"hello"}');
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  await request("/conversation", { method: "DELETE" });
+  fetch.mock.mockImplementationOnce(async () => new Response("<html>", { headers: { "content-type": "text/html" } }));
+  await assert.rejects(requestJson("/products"), /did not return JSON/);
+});

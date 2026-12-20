@@ -1,5 +1,5 @@
-import { Alert } from "./ui/feedback";
-import { MutedText } from "./ui/typography";
+import { Alert } from "@/components/ui/feedback";
+import { MutedText } from "@/components/ui/typography";
 
 export function LoadState({ error }: { error?: string }) {
   return error

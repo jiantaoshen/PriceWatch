@@ -9,6 +9,7 @@
 /* Explicit source paths keep shared class strings discoverable in Tailwind v4. */
 @source "../app";
 @source "../components";
+@source "../features";
 @source "../lib";
 
 @theme {

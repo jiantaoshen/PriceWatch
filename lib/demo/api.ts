@@ -1,4 +1,6 @@
-import type { ItemDetails, Page, ProductListData, Row, RunsData } from "../contracts";
+import type { Page } from "@/lib/contracts";
+import type { ItemDetails, ProductListData, ProductSummary } from "@/features/products/types";
+import type { RunsData } from "@/features/runs/types";
 import { alerts, products, runs } from "./data";
 import type { DemoProduct } from "./data";
 import { getDemoSchedule } from "./scheduler";
@@ -18,7 +20,7 @@ function findProduct(id: string) {
   return product;
 }
 
-function describeProduct(product: DemoProduct): ItemDetails {
+function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSummary } {
   const sources = product.sources.filter((source) => !source.archived_at);
   const valid = product.history.filter((price) => !price.excluded);
   const active = valid.filter((price) => price.source_id === sources[0]?.id);
@@ -49,9 +51,9 @@ function productList(params: URLSearchParams): ProductListData {
   for (const product of products.values()) {
     const { item, sources } = describeProduct(product);
     const archived = Boolean(item.archived_at);
-    const current = item.current_unit_price as number | null;
-    const previous = item.previous_unit_price as number | null;
-    const target = item.target_unit_price as number | null;
+    const current = item.current_unit_price === null ? null : Number(item.current_unit_price);
+    const previous = item.previous_unit_price === null ? null : Number(item.previous_unit_price);
+    const target = item.target_unit_price === null ? null : Number(item.target_unit_price);
     const belowTarget = current !== null && target !== null && current <= target;
     const drop = current !== null && previous !== null && current < previous;
     const increase = current !== null && previous !== null && current > previous;
@@ -72,7 +74,7 @@ function productList(params: URLSearchParams): ProductListData {
     items.push({ item, belowTarget, changePercent });
   }
 
-  function sortValue(item: Row) {
+  function sortValue(item: ProductSummary) {
     if (item.current_unit_price === null) return Infinity;
     return Number(item.current_unit_price) - (sort === "gap" ? Number(item.target_unit_price) : 0);
   }
@@ -96,8 +98,8 @@ function runList(params: URLSearchParams): RunsData {
 
 function saveItem(form: URLSearchParams) {
   const existingId = form.get("id");
-  const product: DemoProduct = existingId ? findProduct(existingId) : { item: {}, sources: [], history: [] };
-  if (product.item.archived_at) throw new Error("Restore the item before editing.");
+  const product = existingId ? findProduct(existingId) : undefined;
+  if (product?.item.archived_at) throw new Error("Restore the item before editing.");
 
   const name = form.get("name")?.trim();
   const currency = form.get("currency")?.trim().toUpperCase() ?? "";
@@ -125,21 +127,22 @@ function saveItem(form: URLSearchParams) {
   }
 
   const id = existingId || `demo-${crypto.randomUUID()}`;
-  const currentSource = product.sources.find((source) => !source.archived_at);
+  const sources = product?.sources ?? [];
+  const currentSource = sources.find((source) => !source.archived_at);
   if (store) {
     if (currentSource && currentSource.store === store && currentSource.url === url) {
       currentSource.note = note;
     } else {
       if (currentSource) currentSource.archived_at = new Date().toISOString();
-      product.sources.push({ id: crypto.randomUUID(), store, url, note, archived_at: null });
+      sources.push({ id: crypto.randomUUID(), store, url, note, archived_at: null });
     }
   }
-  product.item = {
+  const item = {
     id, name, currency, comparison_quantity: quantity, unit: form.get("unit")?.trim() || null,
     target_price: target, target_unit_price: target === null ? null : target / quantity,
     tracking_enabled: Number(form.get("tracking_enabled") === "on"), archived_at: null,
   };
-  products.set(id, product);
+  products.set(id, { item, sources, history: product?.history ?? [] });
   return `/items/${id}`;
 }
 
@@ -172,7 +175,7 @@ function mutate(operation: string, form: URLSearchParams): string {
 }
 
 export function demoRequest(url: string, options?: RequestInit): unknown {
-  const { pathname, searchParams } = new URL(url, window.location.origin);
+  const { pathname, searchParams } = new URL(url, "https://demo.invalid");
   const [, api, resource, id, action] = pathname.split("/");
   if (api !== "api") throw new Error("Unknown demo request.");
 

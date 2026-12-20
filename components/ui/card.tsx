@@ -1,7 +1,7 @@
 // This file provides the shadcn/ui Card family and owns reusable card surface, border, radius, text, and structural styles.
 import * as React from "react";
 import { useRender } from "@base-ui/react/use-render";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 
 function Card({
   className,

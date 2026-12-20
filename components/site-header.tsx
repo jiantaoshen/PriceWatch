@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { cn } from "../lib/utils";
+import { cn } from "@/lib/utils";
 
 const tabs = [
   { href: "/", title: "Chat" },

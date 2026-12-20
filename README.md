@@ -1,134 +1,56 @@
 # PriceWatch Local
 
-**********
-## Decision
+PriceWatch tracks product prices on Windows and includes a local AI chat. You can compare prices per unit, schedule checks in Firefox, and get a desktop alert when a new best price meets your target. Chat runs a GGUF model on your computer and keeps conversations in a separate SQLite database.
 
-### Frontend: Next.js -> Vite
+The two features share a React interface. Chat cannot query your tracked products or run the scraper.
 
-PriceWatch is a local web app and does not need server-side rendering or search engine indexing. Vite provides a simpler setup for developing and building the React frontend.
+## Try the demo
 
-### Backend: Python -> C#
+With **Node.js 22.22 or later** and npm, run these commands from the repository root.
 
-PriceWatch runs on Windows. The C# implementation integrates directly with Windows Task Scheduler and uses Windows Forms for desktop notifications. This removes the need for the separate PowerShell and batch scripts used by the previous implementation.
+```sh
+npm ci
+npm run dev:demo
+```
 
-### UI: Custom React Components -> shadcn/ui
+Open [PriceWatch](http://127.0.0.1:3000/). Switch between the sample conversations, then open **Products** and select **Below target**. Open a product to see its price history or change its target. Reloading resets demo edits.
 
-Reusable shadcn/ui components make common controls such as buttons, popovers, and pagination more consistent and easier to maintain.
+| Feature | Static demo | Local Windows app |
+| --- | --- | --- |
+| Chat | Browse three read-only conversations | Send messages to a local model and manage saved conversations |
+| Products | Edit in-memory sample data | Save products, sources, targets, and history in SQLite |
+| Scrape runs | Inspect sample results | Review real checks and errors by source |
+| Notifications | Browse sample alerts | Test desktop notifications and review delivery history |
+| Schedule | Preview a weekly task with disabled controls | Install, edit, run, stop, disable, or remove a Windows task |
 
-### Switching from Email to Windows Notifications
+## Run on Windows
 
-PriceWatch runs scheduled scrapes on your Windows PC while you’re signed in. When a tracked price reaches or falls below its target, PriceWatch displays a notification directly on your desktop. This keeps price alerts on the same device that runs the scraper and eliminates email setup.
+On **Windows 11 x64**, install **Node.js 22.22+** and the **.NET 11 SDK x64**. Follow the [Windows setup guide](docs/setup.md) to prepare Firefox for scraping and download a model for chat. You can explore product management before setting up either one.
 
-**********
+```powershell
+npm ci
+npm run dev
+```
 
-PriceWatch is a local price-tracking app. It monitors product prices, shows price history, and displays Windows desktop alerts when a new best price meets your target. The website and scraper share one SQLite database, so the scraper can run even when the website is closed.
+The launcher starts Vite and both APIs. Open [Chat](http://127.0.0.1:3000/) or [Products](http://127.0.0.1:3000/product). The APIs create their databases on first launch. Press `Ctrl+C` to stop the local servers. Installed Windows tasks run independently while the task owner is signed in.
 
-## Tech Stack
+## Technology
 
-| Part | Technology |
+| Area | Implementation |
 | --- | --- |
-| Web app | Vite 8, React 19, React Router 8, TypeScript 7|
-| Local web API | ASP.NET Core (.NET 11), with business rules in `backend/Api/` |
-| Styling | Tailwind CSS 4, with shared utility groups and readable multiline TSX |
-| Database | SQLite via `Microsoft.Data.Sqlite` |
-| Scraper | C# (.NET 11), Microsoft.Playwright (NuGet), Firefox |
-| Scrape orchestration | C# (SQLite, run locking and alert submission) |
-| Notifications | C# Windows Forms `NotifyIcon` |
-| Scheduling | Windows Task Scheduler, C# schedule manager and scrape launcher |
+| Frontend | React 19, React Router 8, Vite 8, TypeScript 7, Tailwind CSS 4, shadcn/ui, Base UI |
+| Local services | C# and ASP.NET Core on .NET 11 |
+| Price tracking | Microsoft.Data.Sqlite, Microsoft Playwright for Firefox, Windows Task Scheduler, Windows Forms notifications |
+| Text chat | LLamaSharp, Qwen3 4B Instruct GGUF, EF Core with SQLite |
+| Tests | Node.js test runner and xUnit |
 
-Vite serves both pages on `127.0.0.1:3000`. It routes `/api` requests to the PriceWatch API on `127.0.0.1:5057` and `/ai` requests to the AI API on `127.0.0.1:5191`. The PriceWatch API manages the Windows scheduled task. The Playwright worker lives in `backend/PlaywrightWorker/` and runs in its own process.
+## Documentation
 
-The home page (`/`) loads the chat from `app/pages/chat.tsx`. Open **Products** in the header to go to the price tracker at `/product`. Run `npm run dev` from the repository root to start Vite, the PriceWatch API, and the AI API together. `Ctrl+C` stops all three. The chat API creates `data/ai-avatar.sqlite3` on startup, while PriceWatch uses `data/pricewatch.sqlite3`.
-
-Set `LLamaSharp__ModelPath` to an absolute path to your GGUF model in the terminal or the root `.env.local`, or place the default model at `tools/llm/qwen3-4b-instruct-2507-q4_K_M.gguf`. The frontend checks `/ai/health` for the configured model name and uses `telemetry.model` on new replies. Archived replies expose the original model name when available. `VITE_API_BASE_URL` can override the default proxy. Run the chat frontend tests with `npm run test:chat`.
-
-The frontend now uses **Tailwind CSS 4**. The old `app/classic-*.css` files were removed. See [STYLE_GUIDE.md](STYLE_GUIDE.md) for the file layout, utility conventions, and examples.
-
-## Getting Started
-
-**Requirements:** Windows, Node.js 22.22 or later, the .NET 11 SDK, and the existing `pricewatch.sqlite3` database.
-
-1. Extract the project into a new folder. Copy your latest SQLite database to `data/pricewatch.sqlite3`. Stop other programs writing to the database before copying it.
-2. Open a terminal in the project folder and install dependencies:
-
-   ```powershell
-   npm install
-   dotnet build backend/Api -c Release
-   dotnet backend/PlaywrightWorker/bin/Release/net11.0/PlaywrightWorker.dll --install-browser
-   .\backend\Api\bin\Release\net11.0\ScheduleManager.exe check-worker
-   ```
-
-   Building the API also builds the Playwright worker. Run the Firefox installation as the Windows user who runs the scraper and repeat it when the Playwright package version changes.
-
-3. Check the database and start the website:
-
-   ```powershell
-   npm run check:db
-   npm run dev
-   ```
-
-4. Open **http://127.0.0.1:3000**. Restart `npm run dev` after editing C# code.
-
-To preview the local app's production build on this PC, run `npm run build` and `npm run start`. Vite writes the browser assets to `dist/`, and `npm run start` starts the preview with both APIs.
-
-After setup, run the browser, database, test, build and scheduler checks from the project folder.
-
-```powershell
-dotnet run --project backend/Api -c Release -- verify
-```
-
-## Portfolio Demo
-
-Run `npm ci` and `npm run dev:demo`, then open **http://127.0.0.1:3000**. The demo uses sample products, price history, scrape runs, and alerts. Visitors can search, sort, add, edit, archive, and restore products. The **Schedule** page displays sample task status and settings in the local app's layout with read-only controls. Demo edits reset on reload. Live scraping, Windows scheduling, desktop notifications, and permanent saving are available in the local app.
-
-Run `npm run build:demo` and `npm run preview:demo` to try the static production build. For Vercel, import the repository with its root as the project directory. [vercel.json](vercel.json) selects the demo build, serves `dist-demo/`, and handles direct links to frontend pages. The Vercel project needs no environment variables, database, or .NET runtime.
-
-## Using PriceWatch
-
-Use the tabs on the price tracker:
-
-- **Chat:** Return to the avatar chat home page.
-- **Products:** View, add, edit, and track products and their prices. In each item, review price history, restore archived sources, and optionally enter manual prices.
-- **Scrape runs:** Check recent scraping results and errors.
-- **Notifications:** Test Windows desktop notifications and view the existing below-target alert history.
-- **Schedule:** Install or update a daily/weekly Windows task and change its time, choose weekdays, run now, stop a running task, enable/disable the schedule, or delete the task. All from the website.
-
-
-### Source restoration and suspicious prices (current behavior)
-
-- A product can have one current source. In **Item Settings**, enter a store to add a source or edit the current source, then select **Save Changes**. Changing the store or product URL archives the previous source, stops automatic scraping for it, and keeps its price history.
-- **Enable Tracking** controls scheduled scans for a product with a current source URL. **Comparison Quantity** is used to calculate both the target unit price and the unit price of future scans.
-- In **Archived Sources**, use **Restore Source** when the product has no current source or **Replace with This Source** to archive the current one and switch back. Restoring a source pauses tracking. Turn on **Enable Tracking** in **Item Settings** and save to resume.
-- A successfully parsed price that changes more than **80%** from that source's latest non-excluded price is marked **Suspicious** in **Recent Price History**, but is **saved immediately**, considered for the current lowest price, and eligible for the usual one-time target-price notification. An invalid/nonpositive price or a scraping failure is still rejected from price history and logged under **Scrape runs**. There is no Reviews approval page.
-- Previously excluded prices remain visible in **Recent Price History** for audit. Active source prices and the lowest-price chart use eligible records.
-- The existing database schema is unchanged, including prior pending/rejected reviews, which remain as historical scrape results. Older pending suspicious observations are **not retroactively approved**; the new rule applies to future scans.
-- Manual price entry remains optional and does not send Windows notifications. There is no need to explain a failed scan or submit a replacement price.
-- Back up `pricewatch.sqlite3` before switching releases. Stop both the local web app and scraper before copying the file.
-
-### Run the Scraper Manually
-
-```powershell
-.\backend\Api\bin\Release\net11.0\ScheduleManager.exe scrape
-```
-
-The C# entry point reads the configured SQLite database, sends jobs to the Playwright worker, and records the results. Pass a database path after `scrape` to run against a copy, or set `PRICEWATCH_SQLITE_PATH`. You can run it while the website is closed.
-
-### Set Up Automatic Scraping (Windows)
-
-For an existing installation, open **Schedule** and select **Save schedule** to update a task that still points to the previous C# or PowerShell launcher. The manager recognizes both older definitions and reuses the saved database path and enabled state.
-
-1. Start the website as your normal Windows user and open **Schedule**.
-2. Choose **Every day** or **Selected weekdays**, choose the local Windows time, then select **Install schedule**.
-3. Later, select **Save schedule** to change it. **Run now**, **Stop current run**, **Enable/Disable schedule** and **Delete scheduled task** are available from this page.
-
-You no longer need to type any Task Scheduler commands. The scraper keeps running independently of the website once scheduled. The Windows user must be **signed in** under the default task setup. The site must run under the same user as the managed task, and the task is limited to `\PriceWatchLocalScraper`.
-
-You can also save a daily schedule from the project folder.
-
-```powershell
-.\backend\Api\bin\Release\net11.0\ScheduleManager.exe save 09:00 daily Monday
-```
-
-To change the database path, set `PRICEWATCH_SQLITE_PATH` before starting the website and save the schedule. To return to the default file, set it to `data/pricewatch.sqlite3` and save. Scheduled C# runs write stdout and stderr logs under `logs/` and return their exit code to Windows.
-
-
+| Guide | What you will find |
+| --- | --- |
+| [Setup and troubleshooting](docs/setup.md) | Install dependencies, choose a model, configure storage, run tests, and deploy the demo |
+| [System architecture](docs/architecture.md) | Service boundaries, routes, data flow, and where to change the code |
+| [Price tracking](docs/pricewatch.md) | Unit prices, sources, suspicious records, alerts, and scheduled checks |
+| [Local AI chat](docs/ai-chat.md) | API contract, conversation history, retries, prompt caching, and regression tests |
+| [Engineering decisions](docs/decisions.md) | Why the stack changed and which trade-offs shaped the current design |
+| [Historical benchmarks](docs/benchmarks.md) | Inference, prompt reuse, and speech experiments with hardware and test conditions |

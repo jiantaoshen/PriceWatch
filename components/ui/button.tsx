@@ -1,7 +1,7 @@
 // This file provides the shadcn/ui Button primitive and owns all reusable button styling, variants, focus states, and sizes.
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import type { ComponentProps } from "react";
 
 const buttonVariants = cva(

@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { requestJson } from "./http";
 import { isDemo } from "./mode";
 
 let revision = 0;
@@ -26,13 +27,7 @@ export async function api<T>(url: string, options?: RequestInit): Promise<T> {
     return result as T;
   }
 
-  const response = await fetch(url, options);
-  if (!response.headers.get("content-type")?.startsWith("application/json")) {
-    throw new Error("PriceWatch local API is unavailable.");
-  }
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
-  return data as T;
+  return requestJson<T>(url, options);
 }
 
 export function useApi<T>(url: string) {

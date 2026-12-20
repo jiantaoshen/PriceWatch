@@ -20,6 +20,7 @@ internal static class LocalApi
         });
         var app = builder.Build();
         var database = ScrapeLauncher.GetDatabasePath(root, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
+        PriceDatabase.EnsureCreated(database);
         var scheduler = new ScheduleManager(root, worker);
         var scheduleWrites = new SemaphoreSlim(1);
 
