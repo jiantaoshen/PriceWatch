@@ -127,7 +127,7 @@ export function ConversationSidebar({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <CardTitle className="truncate text-xl">
-                <h2 id="conversation-archive-title">Conversation archive</h2>
+                <h2 id="conversation-archive-title">{isDemo ? "Examples" : "Conversation archive"}</h2>
               </CardTitle>
             </div>
             <Button

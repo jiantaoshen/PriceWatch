@@ -2,7 +2,7 @@
 
 PriceWatch tracks product prices on Windows and includes a local AI chat. You can compare prices per unit, schedule checks in Firefox, and get a desktop alert when a new best price meets your target. Chat runs a GGUF model on your computer and keeps conversations in a separate SQLite database.
 
-The two features share a React interface. Chat cannot query your tracked products or run the scraper.
+Use [`newitem:`](docs/newitem.md) in Chat to preview a product and confirm it before saving. Chat cannot query your tracked products or run the scraper.
 
 ## Try the demo
 
@@ -13,11 +13,11 @@ npm ci
 npm run dev:demo
 ```
 
-Open [PriceWatch](http://127.0.0.1:3000/). Switch between the sample conversations, then open **Products** and select **Below target**. Open a product to see its price history or change its target. Reloading resets demo edits.
+Open [PriceWatch](http://127.0.0.1:3000/). Follow the **Create a product** example from `newitem:` to confirmation. Select **View product** to inspect the sample lamp or change its target. The other examples show how to supply a missing name and adjust a price. Reloading resets demo edits.
 
 | Feature | Static demo | Local Windows app |
 | --- | --- | --- |
-| Chat | Browse three read-only conversations | Send messages to a local model and manage saved conversations |
+| Chat | Explore three read-only product creation examples | Chat with a local model and create products with `newitem:` |
 | Products | Edit in-memory sample data | Save products, sources, targets, and history in SQLite |
 | Scrape runs | Inspect sample results | Review real checks and errors by source |
 | Notifications | Browse sample alerts | Test desktop notifications and review delivery history |

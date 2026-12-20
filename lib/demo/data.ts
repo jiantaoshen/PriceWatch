@@ -1,6 +1,7 @@
 import type { PriceAlert } from "@/features/notifications/types";
 import type { ItemSource, PriceEntry, ProductSettings } from "@/features/products/types";
 import type { ScrapeResult } from "@/features/runs/types";
+import { catalog, productUrl } from "./catalog";
 
 type DemoPrice = PriceEntry & { source_id: string };
 
@@ -27,12 +28,12 @@ type Sample = {
 };
 
 const samples: Sample[] = [
-  { id: "coffee", name: "House Blend Coffee", store: "Harbor Grocer", target: 120, prices: [119, 129, 139, 125, 145], quantity: 0.5, unit: "kg" },
-  { id: "headphones", name: "Aero Wireless Headphones", store: "Northline Audio", target: 1299, prices: [1499, 1399, 1499, 1599, 1699] },
-  { id: "keyboard", name: "Studio Mechanical Keyboard", store: "Metro Tech", target: 900, prices: [99, 949, 979, 979, 999], suspicious: true },
-  { id: "monitor", name: "27-inch Studio Monitor", store: "Metro Tech", target: 2400, prices: [2499, 2699, null, 2799, 2899] },
-  { id: "lamp", name: "Pivot Desk Lamp", store: "Form & Field", target: 450, prices: [449, 449, 479, 499, 499] },
-  { id: "scale", name: "Digital Kitchen Scale", store: "Form & Field", target: 180, prices: [189, 199, 215], archived: true },
+  { ...catalog.coffee, prices: [119, 129, 139, 125, 145] },
+  { ...catalog.headphones, prices: [1499, 1399, 1499, 1599, 1699] },
+  { ...catalog.keyboard, prices: [99, 949, 979, 979, 999], suspicious: true },
+  { ...catalog.monitor, prices: [2499, 2699, null, 2799, 2899] },
+  { ...catalog.lamp, prices: [449, 449, 479, 499, 499] },
+  { ...catalog.scale, prices: [189, 199, 215], archived: true },
 ];
 
 export const products = new Map<string, DemoProduct>(samples.map((sample) => {
@@ -43,7 +44,7 @@ export const products = new Map<string, DemoProduct>(samples.map((sample) => {
     target_price: target, target_unit_price: target / quantity,
     tracking_enabled: archived ? 0 : 1, archived_at: archived ? sampleTime(10) : null,
   };
-  const source: ItemSource = { id: sourceId, store, url: `https://shop.example/${id}`, archived_at: null };
+  const source: ItemSource = { id: sourceId, store, url: productUrl(sample), archived_at: null };
   const history: DemoPrice[] = prices.flatMap((price, index) => {
     if (price === null) return [];
     const flagged = suspicious && index === 0;

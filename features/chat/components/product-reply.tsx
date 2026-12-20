@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { Link } from "react-router";
+import { isDemo } from "@/lib/mode";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -30,7 +31,7 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong>{draft.name}</strong>
           <Badge variant="outline">
-            {!current ? "Previous preview" : status === "retry" ? "Save unconfirmed" : "Create product?"}
+            {!current && !isDemo ? "Previous preview" : status === "retry" ? "Save unconfirmed" : "Create product?"}
           </Badge>
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
@@ -41,9 +42,9 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
             </Fragment>
           ))}
         </dl>
-        {current && (
+        {(current || isDemo) && (
           <p className="border-t pt-2 text-muted-foreground">
-            {status === "retry" ? content : "Reply yes, ok or 可以 to create this product. Reply cancel to discard it."}
+            {isDemo || status === "retry" ? content : "Reply yes, ok or 可以 to create this product. Reply cancel to discard it."}
           </p>
         )}
       </Card>

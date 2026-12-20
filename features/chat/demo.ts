@@ -1,32 +1,60 @@
-import type { ConversationSnapshot } from "./types";
+import { catalog, productUrl } from "@/lib/demo/catalog";
+import type { ChatMessage, ConversationSnapshot, ProductAction } from "./types";
 
 export const sampleModel = "Qwen3 4B (demo)";
 
-function conversation(id: string, title: string, date: string, turns: [string, string][]): ConversationSnapshot {
+type Draft = NonNullable<ProductAction["draft"]>;
+type Listing = (typeof catalog)[keyof typeof catalog];
+
+function draft(listing: Listing, target = listing.target): Draft {
+  const quantity = "quantity" in listing ? listing.quantity : 1;
   return {
-    id, title, createdAtUtc: date, updatedAtUtc: date,
-    messages: turns.flatMap(([question, answer]) => [
-      { role: "user", content: question },
-      { role: "assistant", content: answer, modelName: sampleModel },
-    ]),
+    id: listing.id, name: listing.name, store: listing.store, url: productUrl(listing),
+    targetPrice: target, currency: "SEK", quantity,
+    unit: "unit" in listing ? listing.unit : "item",
+    unitPrice: target / quantity,
+  };
+}
+
+function user(content: string): ChatMessage {
+  return { role: "user", content };
+}
+
+function reply(status: ProductAction["status"], draft: Draft, content: string): ChatMessage {
+  return { role: "assistant", content, productAction: { status, draft } };
+}
+
+function example(title: string, date: string, product: Draft, steps: ChatMessage[]): ConversationSnapshot {
+  return {
+    id: `newitem-${product.id}`, title, createdAtUtc: date, updatedAtUtc: date,
+    messages: [
+      ...steps,
+      reply("preview", product, "Review the details and reply ok to create the product."),
+      user("ok"),
+      reply("created", product, `Created ${product.name}. Tracking is on.`),
+    ],
   };
 }
 
 export function createSampleConversations() {
+  const lamp = draft(catalog.lamp);
+  const coffee = draft(catalog.coffee);
+  const keyboard = draft(catalog.keyboard);
+  const original = draft(catalog.keyboard, 1000);
+
   return [
-    conversation("unit-prices", "Comparing coffee prices", "2026-12-18T14:00:00Z", [
-      ["A 500 g bag of coffee costs 119 SEK. What does that cost per kilo?",
-        "238 SEK per kilo. The bag weighs half a kilo, so double the price."],
-      ["Is a 750 g bag for 165 SEK a better deal?",
-        "Yes. It costs 220 SEK per kilo, so you save 18 SEK per kilo with the larger bag."],
+    example("Create a product", "2026-12-18T14:00:00Z", lamp, [
+      user(`newitem: ${lamp.url} ${lamp.name} target price is ${lamp.targetPrice} kr`),
     ]),
-    conversation("discount", "Calculating a discount", "2026-12-16T09:30:00Z", [
-      ["A lamp went from 499 SEK to 449 SEK. How much is the discount?",
-        "You save 50 SEK. Divide 50 by the original price of 499 to get a discount of about 10%."],
+    example("Fill in a missing name", "2026-12-16T09:30:00Z", coffee, [
+      user(`newitem: ${coffee.url} target price ${coffee.targetPrice} kr qty ${coffee.quantity} ${coffee.unit}`),
+      reply("incomplete", { ...coffee, name: null }, "What is the product name?"),
+      user(catalog.coffee.name),
     ]),
-    conversation("swedish", "Shopping in Swedish", "2026-12-13T10:15:00Z", [
-      ["How do I ask if a product is in stock in Swedish?",
-        "You can say “Finns den här i lager?” It means “Is this one in stock?”"],
+    example("Adjust the target price", "2026-12-13T10:15:00Z", keyboard, [
+      user(`newitem: ${original.url} ${original.name} target price ${original.targetPrice} kr`),
+      reply("preview", original, "Review the details. You can adjust the target before confirming."),
+      user("Lower the target price by 10% and keep everything else the same."),
     ]),
   ];
 }

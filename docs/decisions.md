@@ -26,7 +26,7 @@ Chat now uses the same cool white background, light blue borders, and blue-gray 
 
 ### Static portfolio demo
 
-The public demo must work on a visitor's computer without Windows services, a private database, or a downloaded model. Product changes stay in memory and disappear on reload. Chat uses sample conversations instead of requesting the visitor's localhost.
+The public demo must work on a visitor's computer without Windows services, a private database, or a downloaded model. Product changes stay in memory and disappear on reload. Chat demonstrates product creation with read-only examples and makes no requests to local services.
 
 Schedule briefly simulated task execution and updated scrape history. The current demo keeps the local layout and disables all task controls. The sample status and history can be inspected without suggesting that a scrape actually ran.
 

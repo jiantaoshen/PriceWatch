@@ -1,5 +1,6 @@
 // This panel shows the active conversation and scrolls to follow new messages.
 import { useEffect, useRef } from "react";
+import { isDemo } from "@/lib/mode";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ProductReply } from "@/features/chat/components/product-reply";
@@ -20,7 +21,7 @@ export function ConversationLog({ messages, modelName, isThinking, error }: Conv
   useEffect(() => {
     const viewport = viewportRef.current;
     if (viewport) {
-      viewport.scrollTop = viewport.scrollHeight;
+      viewport.scrollTop = isDemo ? 0 : viewport.scrollHeight;
     }
   }, [messages, isThinking, error]);
 
@@ -32,7 +33,7 @@ export function ConversationLog({ messages, modelName, isThinking, error }: Conv
     >
       <CardHeader className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b p-0 pb-4">
         <CardTitle className="text-xl">
-          <h2 id="conversation-log-title">Conversation log</h2>
+          <h2 id="conversation-log-title">{isDemo ? "How to create a product" : "Conversation log"}</h2>
         </CardTitle>
         <p role="status" className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
           {modelName ?? noModelLabel}

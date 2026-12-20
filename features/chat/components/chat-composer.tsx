@@ -38,7 +38,7 @@ export function ChatComposer({
       <CardContent className="p-3">
         {isDemo && (
           <p className="mb-2 px-2 text-sm text-muted-foreground">
-            Sample conversations are read-only. Chat with a local AI model in the Windows app.
+            Read-only demo. In the local app, start with <code>newitem:</code> to create a product.
           </p>
         )}
         <form
@@ -54,7 +54,7 @@ export function ChatComposer({
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isDemo}
-            placeholder="Type a message..."
+            placeholder={isDemo ? "Choose an example to see how it works" : "Type a message..."}
             rows={2}
             maxLength={2000}
             className="min-h-16 resize-none rounded-2xl px-4 py-3 text-[0.95rem] leading-6"

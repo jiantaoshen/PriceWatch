@@ -10,7 +10,7 @@ Type a message and press **Enter** to send. **Shift+Enter** inserts a line break
 
 The log header initially uses `modelName` from the health endpoint. A new reply uses `telemetry.model`. Archived messages display the model recorded with each reply, so switching models does not relabel old messages. The fallback label is `no ai model connected`.
 
-In the static demo, [three sample conversations](../features/chat/demo.ts) replace local requests. You can switch conversations. The composer, new conversation button, and delete buttons are disabled.
+The static demo includes [three read-only examples](../features/chat/demo.ts) of [creating a product](newitem.md). Choose an example to review the draft, see a missing name supplied or a target price adjusted, and follow **View product** to its sample listing. No model or backend is contacted.
 
 ## HTTP contract
 

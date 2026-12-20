@@ -1,16 +1,18 @@
 # Create a product from chat
 
-Start the local app with `npm run dev` and open **Chat**. The hosted demo is read-only.
+In the read-only demo, choose an example to see a product preview, confirmation and a **View product** link. Try **Fill in a missing name** or **Adjust the target price** to see how to revise a draft.
+
+To create your own product, start the local app with `npm run dev` and open **Chat**. All store URLs in this guide and the demo use the reserved `.example` domain. Replace them with real product links for local tracking.
 
 ## Create a draft
 
-Start a message with `newitem:` and include one HTTP or HTTPS link, a name and a positive target price. Replace the example link with a real product URL.
+Start a message with `newitem:` and include one HTTP or HTTPS link, a name and a positive target price.
 
 ```text
-newitem: https://www.example.se/products/123 Notebook target price is 100
+newitem: https://paperbay.example/products/notebook Notebook target price is 100
 ```
 
-The preview shows **Notebook**, store **example**, the full URL, a target of **100 kr**, quantity **1 item** and tracking **on**. The store comes from the domain. Currency defaults to SEK. Nothing has been saved to Products yet.
+The preview shows **Notebook**, store **paperbay**, the full URL, a target of **100 kr**, quantity **1 item** and tracking **on**. The store comes from the domain. Currency defaults to SEK. Nothing has been saved to Products yet.
 
 Answer any missing-field question in the same conversation. For example, reply `Notebook` when asked for a name. A new `newitem:` replaces the pending draft. With no draft, other messages go to normal chat.
 
@@ -33,7 +35,7 @@ You can also combine changes in natural language. Starting from the **100 kr, 1 
 1. `这个价格有点贵，降低20%，数量增加两个，其他不变。` gives **80 kr for 3 items**, or **26.666667 kr per item**.
 2. `Increase the price by 12.5% and reduce the quantity by one.` gives **90 kr for 2 items**, or **45 kr per item**.
 
-To change the store and price together, try `把网页换成https://www.apotea.se/drop-it-endospipetter-20-x-5-ml，同时target price换成40kr`. The store becomes **apotea** and the target becomes **40 kr**. The name and quantity stay the same.
+To change the store and price together, try `把网页换成https://inklane.example/products/notebook-40，同时target price换成40kr`. The store becomes **inklane** and the target becomes **40 kr**. The name and quantity stay the same.
 
 ## Confirm or cancel
 

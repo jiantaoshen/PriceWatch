@@ -89,6 +89,6 @@ The worker creates a browser context per source, blocks service workers, WebSock
 
 ## Static demo
 
-Demo mode disables the Vite API proxies. [PriceWatch fixtures](../lib/demo) support in-memory product changes and read-only scheduling. [Chat fixtures](../features/chat/demo.ts) supply the initial conversation and archive. The demo has no connection to a visitor's local services. Refreshing the page recreates the sample state.
+Demo mode disables the Vite API proxies. [PriceWatch fixtures](../lib/demo) support in-memory product changes and read-only scheduling. [Product creation examples](../features/chat/demo.ts) share a [fictional catalog](../lib/demo/catalog.ts) with Products so each confirmation links to its sample listing. The demo has no connection to a visitor's local services. Refreshing the page recreates the sample state.
 
 When adding a route, update the router, navigation, and [Vercel rewrites](../vercel.json). Check [.vercelignore](../.vercelignore) if adding a new top-level source directory. Update the ownership table and [verification guide](setup.md#verify) when a module or test moves.

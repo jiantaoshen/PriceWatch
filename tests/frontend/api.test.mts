@@ -18,14 +18,36 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
 }
 
 test("demo chat and schedule are read-only and make no HTTP requests", async (t) => {
-  const { chat, schedule } = await loadApis(t, "demo");
+  const { chat, schedule, api } = await loadApis(t, "demo");
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
 
   const archive = await chat.listConversations();
-  assert.ok(archive.length > 1);
+  assert.equal(archive.length, 3);
   assert.equal(chat.initialConversation?.id, archive[0].id);
   assert.ok(await chat.getChatModelName(new AbortController().signal));
+  for (const example of archive) {
+    const { messages } = await chat.getConversation(example.id);
+    assert.match(messages[0].content, /^newitem: https:\/\/[a-z]+\.example\//);
+    assert.equal(messages.at(-3)?.productAction?.status, "preview");
+    assert.equal(messages.at(-2)?.content, "ok");
+    const result = messages.at(-1)?.productAction;
+    assert.equal(result?.status, "created");
+    assert.ok(result.draft);
+    const { id, name, url, store, targetPrice, quantity, unitPrice } = result.draft;
+    const product = await api<import("../../features/products/types.ts").ItemDetails>(`/api/items/${id}`);
+    assert.equal(product.item.name, name);
+    assert.equal(product.sources[0].url, url);
+    assert.equal(product.sources[0].store, store);
+    assert.equal(Number(product.item.target_price), targetPrice);
+    assert.equal(Number(product.item.comparison_quantity), quantity);
+    assert.equal(Number(product.item.target_unit_price), unitPrice);
+  }
+
   const other = await chat.getConversation(archive[1].id);
+  assert.equal(other.messages[1].productAction?.status, "incomplete");
+  const adjustment = await chat.getConversation(archive[2].id);
+  assert.equal(adjustment.messages[1].productAction?.draft?.targetPrice, 1000);
+  assert.equal(adjustment.messages[3].productAction?.draft?.targetPrice, 900);
   assert.equal(other.messages.length, archive[1].messageCount);
   await assert.rejects(chat.deleteConversation(other.id), /read-only/);
   await assert.rejects(chat.sendChatRequest({ conversationId: other.id, turnId: "test", message: "Hello" }), /read-only/);
