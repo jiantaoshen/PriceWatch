@@ -28,11 +28,14 @@
   },
   "include": [
     "**/*.ts",
+    "features/**/tests/**/*.mts",
+    "tests/frontend/*.mts",
     "**/*.tsx"
   ],
   "exclude": [
     "node_modules",
     "dist",
+    "dist-demo",
     ".next"
   ]
 }

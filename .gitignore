@@ -2,11 +2,14 @@
 node_modules/
 .next/
 /dist/
+/dist-demo/
+/.vercel/
 *.tsbuildinfo
 .env*
 !.env.example
 data/*
 !data/.gitkeep
+/tools/llm/**/*.gguf
 __pycache__/
 .pytest_cache/
 *.pyc
@@ -18,5 +21,8 @@ __pycache__/
 /scraper/PlaywrightWorker.Tests/TestResults/
 /scheduler/bin/
 /scheduler/obj/
+/backend/**/bin/
+/backend/**/obj/
+/backend/**/TestResults/
 /tests/bin/
 /tests/obj/

@@ -7,10 +7,16 @@
     "node": ">=22.22.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/serve.mjs",
+    "dev:ai": "dotnet run --project backend/AiAvatar.Backend",
     "build": "vite build",
-    "start": "vite preview",
+    "start": "node scripts/serve.mjs preview",
+    "dev:demo": "vite --mode demo",
+    "build:demo": "vite build --mode demo",
+    "preview:demo": "vite preview --mode demo",
     "typecheck": "tsc --noEmit",
+    "test:frontend": "node --test \"features/**/tests/*.test.mts\" \"tests/frontend/*.test.mts\"",
+    "test:chat": "node --test \"features/chat/tests/**/*.test.mts\"",
     "check:db": "node scripts/check-db.mjs",
     "smoke:db": "node scripts/smoke-db.mjs"
   },

@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router";
-import type { PageInfo } from "../lib/contracts";
+import type { PageInfo } from "@/lib/contracts";
 import {
   Pagination,
   PaginationContent,
@@ -7,7 +7,7 @@ import {
   PaginationLink,
   PaginationNext,
   PaginationPrevious,
-} from "./ui/pagination";
+} from "@/components/ui/pagination";
 
 type Props = { pagination: PageInfo; label: string; param?: string };
 

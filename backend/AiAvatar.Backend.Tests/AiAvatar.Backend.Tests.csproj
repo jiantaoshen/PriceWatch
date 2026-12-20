@@ -1,0 +1,23 @@
+<!-- This project exercises deterministic backend policy, parsing, and real SQLite transaction/idempotency behavior. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- xUnit v3 4.x uses Microsoft.Testing.Platform v2. The repo-level
+         global.json selects the .NET 11 native MTP dotnet test runner. -->
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\AiAvatar.Backend\AiAvatar.Backend.csproj" />
+  </ItemGroup>
+</Project>

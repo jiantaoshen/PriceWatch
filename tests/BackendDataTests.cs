@@ -1,0 +1,106 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Primitives;
+
+namespace PriceWatch.Scheduler.Tests;
+
+public class BackendDataTests
+{
+    [Fact]
+    public void ChatRetryCreatesOneTrackedItemAndSourceAndCannotOverwriteAnItem()
+    {
+        using var fixture = new TestDatabase();
+        var mutations = new PriceMutations(fixture.Db);
+        var id = Guid.NewGuid().ToString();
+        var fields = new Dictionary<string, StringValues>
+        {
+            ["draft_id"] = id, ["name"] = "Notebook", ["currency"] = "SEK", ["unit"] = "item",
+            ["target_price"] = "20", ["comparison_quantity"] = "2", ["tracking_enabled"] = "on",
+            ["store"] = "example", ["url"] = "https://example.se/product?variant=1",
+        };
+        Assert.Equal(id, mutations.CreateFromChat(new FormCollection(fields)));
+        fields["name"] = "Changed";
+        Assert.Equal(id, mutations.CreateFromChat(new FormCollection(fields)));
+        var details = new PriceQueries(fixture.Db).Item(id)!;
+        Assert.Equal("Notebook", details.Item["name"]);
+        Assert.Equal("10.000000", details.Item["target_unit_price"]);
+        Assert.Equal(1L, details.Item["tracking_enabled"]);
+        var source = Assert.Single(details.Sources);
+        Assert.Equal("example", source["store"]);
+        Assert.Equal("https://example.se/product?variant=1", source["url"]);
+        fields["id"] = "item1";
+        Assert.Throws<ArgumentException>(() => mutations.CreateFromChat(new FormCollection(fields)));
+    }
+
+    [Fact]
+    public void ProductAndSourceWritesKeepHistoryAndRollBackAStaleEdit()
+    {
+        using var fixture = new TestDatabase();
+        var db = fixture.Db;
+        var mutations = new PriceMutations(db);
+        var queries = new PriceQueries(db);
+
+        var redirect = Apply("save-item", ("name", "Åpples"), ("currency", "sek"), ("comparison_quantity", "2"),
+            ("target_price", "30"), ("tracking_enabled", "on"), ("store", "First Shop"), ("url", "https://example.com/product"));
+        Assert.StartsWith("/items/", redirect);
+        var item = redirect!["/items/".Length..];
+        var source = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
+        Assert.Equal(redirect, Apply("add-price", ("item_id", item), ("source_id", source), ("price", "24"), ("quantity", "2")));
+        var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
+        Assert.True(product.BelowTarget);
+        Assert.Equal("12.000000", product.Item["current_unit_price"]);
+        Assert.Equal("Manual", Assert.Single(queries.ItemHistory(item, null)!.Items)["origin"]);
+
+        Assert.Throws<ArgumentException>(() => Apply("save-item", ("id", item), ("name", "Stale edit"),
+            ("currency", "SEK"), ("current_source_id", "999"), ("store", "Other Shop")));
+        Assert.Equal("Åpples", queries.Item(item)!.Item["name"]);
+
+        Apply("replace-source", ("item_id", item), ("current_source_id", source), ("store", "Second Shop"),
+            ("url", "https://example.org/product"));
+        var newSource = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
+        Assert.Equal(source, queries.Item(item)!.ArchivedSources.Single()["id"]!.ToString());
+        Assert.Null(queries.Item(item)!.Item["current_unit_price"]);
+
+        Apply("restore-source", ("item_id", item), ("source_id", source), ("current_source_id", newSource));
+        var restored = queries.Item(item)!;
+        Assert.Equal("12.000000", restored.Item["current_unit_price"]);
+        Assert.Equal(0L, restored.Item["tracking_enabled"]);
+        Assert.Equal(0L, Assert.Single(restored.Sources)["scraping_enabled"]);
+        Assert.Single(queries.ItemHistory(item, null)!.Items);
+
+        string? Apply(string operation, params (string Key, string Value)[] input) =>
+            mutations.Apply(operation, new FormCollection(input.ToDictionary(field => field.Key, field => new StringValues(field.Value))));
+    }
+
+    [Fact]
+    public void ExclusionRetainsAuditHistoryAndRunContract()
+    {
+        using var fixture = new TestDatabase();
+        fixture.SetBaseline();
+        Assert.Equal("Suspicious", fixture.Save(10));
+        var queries = new PriceQueries(fixture.Db);
+        var history = queries.ItemHistory("item1", null)!;
+        var price = history.Items[0]["id"]!.ToString()!;
+        var form = new FormCollection(new()
+        {
+            ["item_id"] = "item1",
+            ["price_id"] = price,
+            ["page"] = "2",
+        });
+
+        Assert.Equal("/items/item1?page=2", new PriceMutations(fixture.Db).Apply("exclude-price", form));
+        Assert.Equal("100.000000", queries.Item("item1")!.Item["current_unit_price"]);
+        Assert.Equal(2, queries.ItemHistory("item1", null)!.Items.Count);
+        Assert.Equal(1L, queries.ItemHistory("item1", null)!.Items[0]["excluded"]);
+        Assert.Null(queries.Item("item1")!.Item["previous_unit_price"]);
+        Assert.Empty(queries.Alerts(null).Items);
+
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        using var unselected = JsonDocument.Parse(JsonSerializer.Serialize(queries.Runs(null, null, null), options));
+        Assert.False(unselected.RootElement.TryGetProperty("results", out _));
+        using var selected = JsonDocument.Parse(JsonSerializer.Serialize(queries.Runs("run1", null, null), options));
+        Assert.Equal("run1", selected.RootElement.GetProperty("selectedId").GetString());
+        Assert.Equal("Suspicious", selected.RootElement.GetProperty("results").GetProperty("items")[0]
+            .GetProperty("result_status").GetString());
+    }
+}

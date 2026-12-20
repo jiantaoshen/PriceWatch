@@ -1,0 +1,34 @@
+namespace PriceWatch.Scheduler;
+
+internal static class PriceDatabase
+{
+    // Only the web API bootstraps a missing database. Scheduled jobs still fail on a missing file.
+    public static void EnsureCreated(string path)
+    {
+        if (File.Exists(path)) return;
+
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(directory);
+
+        // Publish the fully initialized file without overwriting an existing or concurrently created DB.
+        var temporary = Path.Combine(directory, $".pricewatch-{Guid.NewGuid():N}.sqlite3");
+        using (File.Open(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+        try
+        {
+            using var schema = typeof(PriceDatabase).Assembly.GetManifestResourceStream("PriceWatch.SqliteSchema.sql")
+                ?? throw new InvalidOperationException("The PriceWatch database schema is missing.");
+            using var reader = new StreamReader(schema);
+            using (var db = new SqliteStore(temporary))
+            {
+                db.InTransaction(() => db.Execute(reader.ReadToEnd()));
+            }
+
+            try { File.Move(temporary, path, overwrite: false); }
+            catch (IOException) when (File.Exists(path)) { /* Another instance initialized it. */ }
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+}

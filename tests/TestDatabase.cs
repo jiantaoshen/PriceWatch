@@ -12,9 +12,8 @@ internal sealed class TestDatabase : IDisposable
 
     public TestDatabase()
     {
-        File.Create(Path).Dispose();
+        PriceDatabase.EnsureCreated(Path);
         Db = new(Path);
-        Db.Execute(File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "SqliteSchema.sql")));
         Db.Execute("""
             INSERT INTO tracked_items(id,item_type,name,currency,comparison_quantity,tracking_enabled,created_at,updated_at)
             VALUES ('item1','Product','Test','SEK','1',1,'now','now');

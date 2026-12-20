@@ -1,15 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="4.0.2" />
-    <ProjectReference Include="../scheduler/ScheduleManager.csproj" />
+    <ProjectReference Include="../backend/Api/ScheduleManager.csproj" />
     <Using Include="Xunit" />
-    <None Update="SqliteSchema.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
