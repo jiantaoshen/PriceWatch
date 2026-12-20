@@ -161,3 +161,21 @@ test("a second text execution cannot preempt an active LLM turn", async () => {
   assert.equal(started, 1);
   assert.equal(sendCount, 1);
 });
+
+test("confirmation retries belong to the visible product preview", async () => {
+  const sent: string[] = [];
+  let turn = 0;
+  const controller = new ChatTurnTransportController(
+    async (request) => {
+      sent.push(request.turnId + "/" + request.visibleProductId);
+      throw new Error("offline");
+    },
+    () => String(++turn),
+  );
+  for (const visibleProductId of ["old", "old", "new"]) {
+    await assert.rejects(controller.execute({
+      sessionId: 1, conversationId: "chat", message: "ok", visibleProductId, onStart() {},
+    }));
+  }
+  assert.deepEqual(sent, ["1/old", "1/old", "2/new"]);
+});

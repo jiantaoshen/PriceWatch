@@ -74,7 +74,8 @@ public sealed class ConversationArchiveReader(AvatarDbContext db)
             .Select(item => new ChatMessage(
                 item.Role,
                 item.Content,
-                item.LlmTelemetry == null ? null : item.LlmTelemetry.Model))
+                item.LlmTelemetry == null ? null : item.LlmTelemetry.Model,
+                ProductAction.Read(item.ProductActionJson)))
             .ToListAsync(cancellationToken);
 
         return new ConversationSnapshot(

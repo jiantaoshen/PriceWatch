@@ -7,6 +7,7 @@ using AiAvatar.Backend.Services;
 using AiAvatar.Backend.Services.Concurrency;
 using AiAvatar.Backend.Services.LocalModel;
 using AiAvatar.Backend.Services.Persistence;
+using AiAvatar.Backend.Services.Products;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -65,6 +66,12 @@ builder.Services.AddScoped<ConversationArchiveReader>();
 builder.Services.AddSingleton<ConversationContextPolicy>();
 builder.Services.AddSingleton<IChatDecisionGenerator, LLamaSharpChatDecisionGenerator>();
 builder.Services.AddScoped<ChatTurnService>();
+builder.Services.AddScoped<ProductCreationService>();
+builder.Services.AddHttpClient<PriceWatchClient>(client =>
+{
+    client.BaseAddress = new Uri("http://127.0.0.1:5057/");
+    client.Timeout = TimeSpan.FromSeconds(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
 builder.Services.AddSingleton<ConversationTurnGate>();
 
 builder.Services.AddProblemDetails(options =>

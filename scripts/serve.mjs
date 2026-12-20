@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { resolve } from "node:path";
@@ -11,6 +12,7 @@ const priceWatchProject = "backend/Api";
 const aiProject = "backend/AiAvatar.Backend";
 const aiOrigin = "http://127.0.0.1:5191";
 const env = { ...loadEnv(preview ? "production" : "development", root, ["PRICEWATCH_", "LLamaSharp__"]), ...process.env };
+const backendEnv = { ...env, PRICEWATCH_CHAT_KEY: randomBytes(32).toString("hex") };
 const children = new Set();
 let stopping = false;
 
@@ -21,8 +23,8 @@ function stop(code) {
   for (const child of children) child.kill();
 }
 
-function start(executable, args, cwd = root) {
-  const child = spawn(executable, args, { cwd, env, stdio: "inherit", windowsHide: true });
+function start(executable, args, cwd = root, childEnv = env) {
+  const child = spawn(executable, args, { cwd, env: childEnv, stdio: "inherit", windowsHide: true });
   children.add(child);
   child.once("exit", () => children.delete(child));
   child.once("error", (error) => {
@@ -34,7 +36,7 @@ function start(executable, args, cwd = root) {
 }
 
 function startBackend(name, executable, args, cwd) {
-  const child = start(executable, args, cwd);
+  const child = start(executable, args, cwd, backendEnv);
   child.once("exit", (code, signal) => {
     if (stopping) return;
     console.error(`${name} exited (${signal ?? code}).`);

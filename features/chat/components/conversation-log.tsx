@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ProductReply } from "@/features/chat/components/product-reply";
 import type { ChatMessage } from "@/features/chat/types";
 
 interface ConversationLogProps {
@@ -61,11 +62,19 @@ export function ConversationLog({ messages, modelName, isThinking, error }: Conv
                   variant="outline"
                   className="mb-1.5 h-auto min-h-5 max-w-full whitespace-normal px-2 text-xs text-muted-foreground [overflow-wrap:anywhere]"
                 >
-                  {isUser ? "You" : (message.modelName?.trim() || noModelLabel)}
+                  {isUser ? "You" : message.productAction ? "Assistant" : (message.modelName?.trim() || noModelLabel)}
                 </Badge>
-                <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">
-                  {message.content}
-                </p>
+                {message.productAction ? (
+                  <ProductReply
+                    action={message.productAction}
+                    content={message.content}
+                    current={index === messages.length - 1}
+                  />
+                ) : (
+                  <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">
+                    {message.content}
+                  </p>
+                )}
               </article>
             );
           })}

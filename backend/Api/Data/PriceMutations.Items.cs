@@ -2,10 +2,23 @@ namespace PriceWatch.Scheduler;
 
 internal sealed partial class PriceMutations
 {
-    private string SaveItem(IFormCollection form)
+    // A retry after a lost response must neither insert another source nor update an existing item.
+    public string CreateFromChat(IFormCollection form) => db.InTransaction(() =>
+    {
+        if (!Guid.TryParse(Value(form, "draft_id"), out var draftId) || draftId == Guid.Empty
+            || form.ContainsKey("id") || Text(form, "url") is null || Text(form, "store") is null
+            || Price(Value(form, "target_price")) is not > 0)
+            throw new ArgumentException("Invalid product draft.");
+        var id = draftId.ToString();
+        return db.Scalar("SELECT id FROM tracked_items WHERE id=$id", ("$id", id)) is null
+            ? SaveItem(form, id)
+            : id;
+    });
+
+    private string SaveItem(IFormCollection form, string? newId = null)
     {
         var existingId = Value(form, "id");
-        var id = string.IsNullOrEmpty(existingId) ? Guid.NewGuid().ToString() : existingId;
+        var id = string.IsNullOrEmpty(existingId) ? newId ?? Guid.NewGuid().ToString() : existingId;
         var name = Required(form, "name");
         var currency = Required(form, "currency", 3).ToUpperInvariant();
         if (currency.Length != 3 || currency.Any(letter => letter is < 'A' or > 'Z'))

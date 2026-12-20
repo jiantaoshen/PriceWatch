@@ -4,12 +4,14 @@ export interface ChatTransportRequest {
   conversationId: string | null;
   turnId: string;
   message: string;
+  visibleProductId?: string;
 }
 
 export interface ExecuteTurnOptions {
   sessionId: number;
   conversationId: string | null;
   message: string;
+  visibleProductId?: string;
   onStart: () => void;
 }
 
@@ -29,6 +31,7 @@ interface RetryableTurn {
   conversationId: string | null;
   turnId: string;
   message: string;
+  visibleProductId?: string;
 }
 
 type SendRequest<TResponse> = (
@@ -62,6 +65,7 @@ export class ChatTurnTransportController<TResponse> {
     sessionId,
     conversationId,
     message,
+    visibleProductId,
     onStart,
   }: ExecuteTurnOptions): Promise<CompletedTurn<TResponse> | null> {
     // Text generation is truly single-flight. An active LLM turn owns the
@@ -75,7 +79,8 @@ export class ChatTurnTransportController<TResponse> {
     const isRetry =
       retryable?.sessionId === sessionId &&
       retryable.conversationId === conversationId &&
-      retryable.message === message;
+      retryable.message === message &&
+      retryable.visibleProductId === visibleProductId;
     const turnId = isRetry && retryable ? retryable.turnId : this.createTurnId();
 
     const controller = new AbortController();
@@ -84,7 +89,7 @@ export class ChatTurnTransportController<TResponse> {
 
     try {
       const response = await this.sendRequest(
-        { conversationId, turnId, message },
+        { conversationId, turnId, message, ...(visibleProductId !== undefined && { visibleProductId }) },
         controller.signal,
       );
 
@@ -106,6 +111,7 @@ export class ChatTurnTransportController<TResponse> {
         conversationId,
         turnId,
         message,
+        visibleProductId,
       };
       throw caught;
     }

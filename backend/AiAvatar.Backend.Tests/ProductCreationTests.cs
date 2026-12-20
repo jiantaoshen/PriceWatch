@@ -1,0 +1,185 @@
+using System.Net;
+using System.Net.Http.Json;
+using AiAvatar.Backend.Models;
+using AiAvatar.Backend.Services;
+using AiAvatar.Backend.Services.Concurrency;
+using AiAvatar.Backend.Services.Persistence;
+using AiAvatar.Backend.Services.Products;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Configuration;
+
+namespace AiAvatar.Backend.Tests;
+
+public sealed class ProductCreationTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Theory]
+    [InlineData("https://www.webhallen.se/p?id=12&x=3\u00a0Notebook target price is 20", "webhallen", "Notebook", "SEK", "20", "1")]
+    [InlineData("https://shop.example.co.uk Book 20,50 kr qty 2", "example", "Book", "SEK", "20.50", "2")]
+    [InlineData("https://shop.test.com 平板电脑 目标价格为30.5 USD 数量 3", "test", "平板电脑", "USD", "30.5", "3")]
+    [InlineData("http://example.se RTX 5070 Ti target: 599 EUR", "example", "RTX 5070 Ti", "EUR", "599", "1")]
+    [InlineData("https://example.se Please track my Lenovo ThinkPad X1 target price 150 USD", "example", "Lenovo ThinkPad X1", "USD", "150", "1")]
+    [InlineData("https://example.se Coffee target price 12.50 EUR 2 pcs", "example", "Coffee", "EUR", "12.50", "2")]
+    [InlineData("https://example.se Paper notebook 20", "example", "Paper notebook", "SEK", "20", "1")]
+    public async Task ParsesStructuredInputWithoutModel(string text, string store, string name,
+        string currency, string price, string quantity)
+    {
+        var draft = await ProductParser.ParseAsync(text, null, null, Token);
+        Assert.NotNull(draft);
+        Assert.Equal(name, draft.Name);
+        Assert.Equal(store, draft.Store);
+        Assert.Equal(currency, draft.Currency);
+        Assert.Equal(price, draft.TargetPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(quantity, draft.Quantity?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1")]
+    [InlineData("http://localhost")]
+    [InlineData("https://user:pass@example.se")]
+    [InlineData("http://example.se:8080/a")]
+    public async Task RejectsUnsafeLinks(string url)
+    {
+        var draft = await ProductParser.ParseAsync($"{url} Notebook price 20", null, null, Token);
+        Assert.Null(draft?.Url);
+    }
+
+    [Fact]
+    public async Task UnrelatedMessagesAndEmptyCommandsCannotWrite()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        var handler = new ProductHandler();
+        using var http = Client(handler);
+        var products = Service(fixture, http);
+        foreach (var message in new[] { "ok", "what is newitem:?", "https://example.se notebook 20" })
+            Assert.Null(await products.TryHandleAsync(new(null, Guid.NewGuid(), message), Token));
+        foreach (var message in new[] { "newitem:", "NewItem: ajksdhka", "newitem：???!" })
+            Assert.Equal("invalid", (await products.TryHandleAsync(new(null, Guid.NewGuid(), message), Token))?.ProductAction?.Status);
+        Assert.Empty(handler.Ids);
+    }
+
+    [Fact]
+    public async Task DraftSurvivesReloadAndNeedsExplicitConfirmationAfterEdits()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        var handler = new ProductHandler();
+        using var http = Client(handler);
+        var products = Service(fixture, http);
+        var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!, new ConversationTurnGate(), products);
+        var start = await turns.ExecuteAsync(new(null, Guid.NewGuid(),
+            "  NEWITEM： https://example.se/a target price is 20"), Token);
+        var id = start.ConversationId;
+        Task<AvatarChatResponse> Send(string message) => turns.ExecuteAsync(new(id, Guid.NewGuid(), message), Token);
+
+        Assert.Contains("名字", start.Decision.Speech);
+        Assert.Equal("incomplete", (await Send("yes")).ProductAction?.Status);
+        var preview = await Send("Notebook");
+        Assert.Null(preview.Telemetry);
+        Assert.Contains("Target price: 20 kr", preview.Decision.Speech);
+        Assert.Null(await products.TryHandleAsync(new(Guid.NewGuid(), Guid.NewGuid(), "ok"), Token));
+        fixture.Db.ChangeTracker.Clear();
+        var archive = await new ConversationArchiveReader(fixture.Db).GetAsync(id, Token);
+        Assert.Equal(preview.ProductAction, archive.Messages.Last().ProductAction);
+        Assert.Equal(25m, (await Send("yes, but change price to 25")).ProductAction?.Draft?.TargetPrice);
+        Assert.Equal(30m, (await Send("可以把价格改为30吗")).ProductAction?.Draft?.TargetPrice);
+        var updated = (await Send("ok?")).ProductAction;
+        Assert.Equal("preview", updated?.Status);
+        var stale = await turns.ExecuteAsync(new(id, Guid.NewGuid(), "ok", preview.ProductAction!.Draft!.Id.ToString()), Token);
+        Assert.Equal("preview", stale.ProductAction?.Status);
+        Assert.NotNull(stale.ProductAction?.Notice);
+        Assert.Empty(handler.Ids);
+
+        handler.Fail = true;
+        Assert.Equal("retry", (await Send("可")).ProductAction?.Status);
+        handler.Fail = false;
+        var confirmation = new ChatRequest(id, Guid.NewGuid(), " OK! ", updated!.Draft!.Id.ToString());
+        var result = await turns.ExecuteAsync(confirmation, Token);
+        Assert.Equal("created", result.ProductAction?.Status);
+        Assert.Equal(result, await turns.ExecuteAsync(confirmation, Token));
+        Assert.Equal(2, handler.Ids.Count);
+        Assert.Equal(30m, handler.Price);
+        Assert.All(handler.Ids, guid => Assert.Equal(updated!.Draft!.Id, guid));
+        Assert.Null(await products.TryHandleAsync(new(id, Guid.NewGuid(), "ok"), Token));
+    }
+
+    [Fact]
+    public async Task ReplacementAndCancellationDiscardThePreviousDraft()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        var handler = new ProductHandler();
+        using var http = Client(handler);
+        var products = Service(fixture, http);
+        var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!, new ConversationTurnGate(), products);
+        var start = await turns.ExecuteAsync(new(null, Guid.NewGuid(), "newitem: Notebook price 20"), Token);
+        var id = start.ConversationId;
+        Task<AvatarChatResponse> Send(string message) => turns.ExecuteAsync(new(id, Guid.NewGuid(), message), Token);
+        Assert.Equal("preview", (await Send("https://example.se")).ProductAction?.Status);
+        var replacement = await Send("newitem: https://example.se/item RTX 5070");
+        Assert.NotEqual(start.ProductAction?.Draft?.Id, replacement.ProductAction?.Draft?.Id);
+        Assert.Null(replacement.ProductAction?.Draft?.TargetPrice);
+        Assert.Equal("preview", (await Send("599")).ProductAction?.Status);
+        Assert.Equal("cancelled", (await Send("取消")).ProductAction?.Status);
+        Assert.Null(await products.TryHandleAsync(new(id, Guid.NewGuid(), "yes"), Token));
+        Assert.Empty(handler.Ids);
+    }
+
+    [Fact]
+    public async Task ReplayingAnAdjustmentDoesNotApplyItTwiceAndConfirmationSavesTheFinalValues()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        var handler = new ProductHandler();
+        using var http = Client(handler);
+        var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
+            new ConversationTurnGate(), Service(fixture, http));
+        var start = await turns.ExecuteAsync(new(null, Guid.NewGuid(), "newitem: https://example.se Notebook price 100"), Token);
+        var id = start.ConversationId;
+        var discount = new ChatRequest(id, Guid.NewGuid(), "price -20%");
+        var discounted = await turns.ExecuteAsync(discount, Token);
+        Assert.Equal(discounted, await turns.ExecuteAsync(discount, Token));
+        var increment = new ChatRequest(id, Guid.NewGuid(), "qty +2");
+        var updated = await turns.ExecuteAsync(increment, Token);
+        Assert.Equal(updated, await turns.ExecuteAsync(increment, Token));
+        Assert.Equal(80m, updated.ProductAction?.Draft?.TargetPrice);
+        Assert.Equal(3m, updated.ProductAction?.Draft?.Quantity);
+        Assert.Equal(26.666667m, updated.ProductAction?.Draft?.UnitPrice);
+        Assert.NotEqual(discounted.ProductAction?.Draft?.Id, updated.ProductAction?.Draft?.Id);
+        Assert.Empty(handler.Ids);
+
+        var confirmation = new ChatRequest(id, Guid.NewGuid(), "ok", updated.ProductAction!.Draft!.Id.ToString());
+        var saved = await turns.ExecuteAsync(confirmation, Token);
+        Assert.Equal("created", saved.ProductAction?.Status);
+        Assert.Equal(saved, await turns.ExecuteAsync(confirmation, Token));
+        Assert.Single(handler.Ids);
+        Assert.Equal(80m, handler.Price);
+        Assert.Equal(3m, handler.Quantity);
+    }
+
+    private static HttpClient Client(ProductHandler handler) => new(handler) { BaseAddress = new("http://localhost/") };
+
+    private static ProductCreationService Service(PersistenceTestFixture fixture, HttpClient http)
+    {
+        var config = new ConfigurationManager { ["PRICEWATCH_CHAT_KEY"] = "test-key" };
+        return new ProductCreationService(fixture.Db, new PriceWatchClient(http, config));
+    }
+
+    private sealed class ProductHandler : HttpMessageHandler
+    {
+        public List<Guid> Ids { get; } = [];
+        public bool Fail { get; set; }
+        public decimal Price { get; private set; }
+        public decimal Quantity { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal("test-key", request.Headers.GetValues("X-PriceWatch-Chat").Single());
+            var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(token));
+            var id = Guid.Parse(form["draft_id"].ToString());
+            Ids.Add(id);
+            Price = decimal.Parse(form["target_price"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
+            Quantity = decimal.Parse(form["comparison_quantity"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal("on", form["tracking_enabled"].ToString());
+            if (Fail) throw new HttpRequestException();
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id }) };
+        }
+    }
+}

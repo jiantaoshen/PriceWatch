@@ -4,4 +4,5 @@ namespace AiAvatar.Backend.Models;
 public sealed record ChatMessage(
     string Role,
     string Content,
-    string? ModelName = null);
+    string? ModelName = null,
+    ProductAction? ProductAction = null);

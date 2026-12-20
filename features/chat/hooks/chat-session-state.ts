@@ -42,7 +42,7 @@ export function chatSessionReducer(
   switch (action.type) {
     case "modelStatusLoaded":
       // A completed reply reports the model that actually handled the turn.
-      return state.archiveRevision === 0
+      return state.archiveRevision === 0 || !state.messages.some((message) => message.modelName)
         ? { ...state, modelName: action.modelName?.trim() || null }
         : state;
 
@@ -64,12 +64,13 @@ export function chatSessionReducer(
         role: "assistant",
         content: action.response.decision.speech,
         modelName: modelName ?? undefined,
+        ...(action.response.productAction && { productAction: action.response.productAction }),
       };
       return {
         ...state,
         conversationId: action.response.conversationId,
         messages: [...state.messages, reply],
-        modelName,
+        modelName: reply.productAction ? state.modelName : modelName,
         chatState: "idle",
         archiveRevision: state.archiveRevision + 1,
       };

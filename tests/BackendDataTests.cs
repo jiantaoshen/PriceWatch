@@ -7,6 +7,32 @@ namespace PriceWatch.Scheduler.Tests;
 public class BackendDataTests
 {
     [Fact]
+    public void ChatRetryCreatesOneTrackedItemAndSourceAndCannotOverwriteAnItem()
+    {
+        using var fixture = new TestDatabase();
+        var mutations = new PriceMutations(fixture.Db);
+        var id = Guid.NewGuid().ToString();
+        var fields = new Dictionary<string, StringValues>
+        {
+            ["draft_id"] = id, ["name"] = "Notebook", ["currency"] = "SEK", ["unit"] = "item",
+            ["target_price"] = "20", ["comparison_quantity"] = "2", ["tracking_enabled"] = "on",
+            ["store"] = "example", ["url"] = "https://example.se/product?variant=1",
+        };
+        Assert.Equal(id, mutations.CreateFromChat(new FormCollection(fields)));
+        fields["name"] = "Changed";
+        Assert.Equal(id, mutations.CreateFromChat(new FormCollection(fields)));
+        var details = new PriceQueries(fixture.Db).Item(id)!;
+        Assert.Equal("Notebook", details.Item["name"]);
+        Assert.Equal("10.000000", details.Item["target_unit_price"]);
+        Assert.Equal(1L, details.Item["tracking_enabled"]);
+        var source = Assert.Single(details.Sources);
+        Assert.Equal("example", source["store"]);
+        Assert.Equal("https://example.se/product?variant=1", source["url"]);
+        fields["id"] = "item1";
+        Assert.Throws<ArgumentException>(() => mutations.CreateFromChat(new FormCollection(fields)));
+    }
+
+    [Fact]
     public void ProductAndSourceWritesKeepHistoryAndRollBackAStaleEdit()
     {
         using var fixture = new TestDatabase();

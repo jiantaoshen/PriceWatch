@@ -10,7 +10,8 @@ public sealed class ChatTurnService(
     IChatDecisionGenerator decisionGenerator,
     IChatTurnRepository chatTurns,
     IConversationHistoryReader historyReader,
-    ConversationTurnGate turnGate)
+    ConversationTurnGate turnGate,
+    Products.ProductCreationService? products = null)
 {
     public async Task<AvatarChatResponse> ExecuteAsync(
         ChatRequest request,
@@ -34,22 +35,21 @@ public sealed class ChatTurnService(
             return existing;
         }
 
-        var context = await historyReader.BuildModelContextAsync(
-            request.ConversationId,
-            request.Message,
-            cancellationToken);
-
-        var modelResult = await decisionGenerator.CreateDecisionAsync(
-            request.ConversationId,
-            context,
-            cancellationToken);
+        var modelResult = products is null ? null : await products.TryHandleAsync(request, cancellationToken);
+        if (modelResult is null)
+        {
+            var context = await historyReader.BuildModelContextAsync(
+                request.ConversationId, request.Message, cancellationToken);
+            modelResult = await decisionGenerator.CreateDecisionAsync(
+                request.ConversationId, context, cancellationToken);
+        }
 
         var committed = await chatTurns.CommitTurnAsync(
             request.ConversationId,
             request.TurnId,
             request.Message,
             modelResult,
-            cancellationToken);
+            modelResult.ProductAction?.Status is "created" or "retry" ? CancellationToken.None : cancellationToken);
 
         if (modelResult.PromptCacheTicket is Guid ticket)
         {

@@ -15,6 +15,8 @@ public sealed class MessageEntity
 
     public string Content { get; set; } = "";
 
+    public string? ProductActionJson { get; set; }
+
     public string? Language { get; set; }
 
     public string? Emotion { get; set; }

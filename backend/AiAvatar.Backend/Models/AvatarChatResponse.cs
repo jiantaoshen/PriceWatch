@@ -4,4 +4,5 @@ public sealed record AvatarChatResponse(
     Guid ConversationId,
     Guid AssistantMessageId,
     AvatarDecision Decision,
-    ModelTelemetry Telemetry);
+    ModelTelemetry? Telemetry,
+    ProductAction? ProductAction = null);

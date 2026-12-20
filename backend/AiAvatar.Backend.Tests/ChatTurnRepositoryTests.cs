@@ -62,7 +62,7 @@ public sealed class ChatTurnRepositoryTests
         Assert.Equal(first.AssistantMessageId, retry.AssistantMessageId);
         Assert.Equal("first answer", retry.Decision.Speech);
         Assert.Equal("zh", retry.Decision.Language);
-        Assert.Equal("test-model", retry.Telemetry.Model);
+        Assert.Equal("test-model", retry.Telemetry?.Model);
 
         var archive = new ConversationArchiveReader(fixture.Db);
         var snapshot = await archive.GetAsync(first.ConversationId, cancellationToken);

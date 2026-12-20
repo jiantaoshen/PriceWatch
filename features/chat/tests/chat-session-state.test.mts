@@ -93,3 +93,24 @@ test("a failed request preserves a newer draft", () => {
   assert.equal(failed.error, "timeout");
   assert.deepEqual(failed.messages, []);
 });
+
+test("product previews survive a reload and preserve the connected model", () => {
+  const ready = chatSessionReducer(createInitialChatSessionState(), { type: "modelStatusLoaded", modelName: "Qwen" });
+  const productAction = {
+    status: "preview" as const,
+    draft: {
+      id: "draft", name: "Notebook", url: "https://example.se", store: "example",
+      targetPrice: 20, currency: "SEK", quantity: 1, unit: "item", unitPrice: 20,
+    },
+  };
+  const replied = chatSessionReducer(ready, {
+    type: "sendSucceeded",
+    response: { conversationId: "chat", decision: { speech: "Create" }, productAction, telemetry: null },
+  });
+  assert.equal(replied.modelName, "Qwen");
+  assert.deepEqual(replied.messages.at(-1)?.productAction, productAction);
+  const loaded = chatSessionReducer(ready, {
+    type: "conversationLoaded", conversationId: "chat", messages: replied.messages,
+  });
+  assert.deepEqual(loaded.messages.at(-1)?.productAction, productAction);
+});

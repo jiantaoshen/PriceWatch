@@ -37,7 +37,7 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 item => item.TurnId == turnId && item.Role == "assistant",
                 cancellationToken);
 
-        if (assistant?.LlmTelemetry is null)
+        if (assistant is null || (assistant.LlmTelemetry is null && assistant.ProductActionJson is null))
         {
             throw new InvalidOperationException(
                 $"Chat turn '{turnId}' is incomplete in the local database.");
@@ -92,6 +92,8 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 TurnId = turnId,
                 Role = "assistant",
                 Content = decision.Speech,
+                ProductActionJson = modelResult.ProductAction is null
+                    ? null : System.Text.Json.JsonSerializer.Serialize(modelResult.ProductAction),
                 Language = decision.Language,
                 Emotion = decision.Emotion,
                 EmotionIntensity = decision.EmotionIntensity,
@@ -100,21 +102,22 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 CreatedAtUtc = now.AddTicks(1),
             };
 
-            var telemetry = new LlmTelemetryEntity
-            {
-                MessageId = assistant.Id,
-                Message = assistant,
-                Model = modelResult.Telemetry.Model,
-                TotalDurationMs = modelResult.Telemetry.TotalDurationMs,
-                LoadDurationMs = modelResult.Telemetry.LoadDurationMs,
-                PromptTokens = modelResult.Telemetry.PromptTokens,
-                OutputTokens = modelResult.Telemetry.OutputTokens,
-                CreatedAtUtc = now.AddTicks(1),
-            };
-
             conversation.UpdatedAtUtc = assistant.CreatedAtUtc;
             db.Messages.AddRange(user, assistant);
-            db.LlmTelemetry.Add(telemetry);
+            if (modelResult.Telemetry is { } telemetry)
+            {
+                db.LlmTelemetry.Add(new LlmTelemetryEntity
+                {
+                    MessageId = assistant.Id,
+                    Message = assistant,
+                    Model = telemetry.Model,
+                    TotalDurationMs = telemetry.TotalDurationMs,
+                    LoadDurationMs = telemetry.LoadDurationMs,
+                    PromptTokens = telemetry.PromptTokens,
+                    OutputTokens = telemetry.OutputTokens,
+                    CreatedAtUtc = assistant.CreatedAtUtc,
+                });
+            }
 
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -123,7 +126,8 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 conversation.Id,
                 assistant.Id,
                 decision,
-                modelResult.Telemetry);
+                modelResult.Telemetry,
+                modelResult.ProductAction);
         }
         catch (DbUpdateException)
         {
@@ -202,9 +206,7 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
 
     private static AvatarChatResponse BuildResponse(MessageEntity assistant)
     {
-        var telemetry = assistant.LlmTelemetry
-            ?? throw new InvalidOperationException(
-                $"Assistant message '{assistant.Id}' has no LLM telemetry.");
+        var telemetry = assistant.LlmTelemetry;
 
         return new AvatarChatResponse(
             assistant.ConversationId,
@@ -216,11 +218,12 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 assistant.EmotionIntensity ?? 0,
                 assistant.Gesture ?? "none",
                 assistant.GestureIntensity ?? 0),
-            new ModelTelemetry(
+            telemetry is null ? null : new ModelTelemetry(
                 telemetry.Model,
                 telemetry.TotalDurationMs,
                 telemetry.LoadDurationMs,
                 telemetry.PromptTokens,
-                telemetry.OutputTokens));
+                telemetry.OutputTokens),
+            ProductAction.Read(assistant.ProductActionJson));
     }
 }

@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -21,6 +23,8 @@ internal static class LocalApi
         var app = builder.Build();
         var database = ScrapeLauncher.GetDatabasePath(root, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
         PriceDatabase.EnsureCreated(database);
+        const string chatRoute = "/internal/chat/products";
+        var chatKey = Environment.GetEnvironmentVariable("PRICEWATCH_CHAT_KEY");
         var scheduler = new ScheduleManager(root, worker);
         var scheduleWrites = new SemaphoreSlim(1);
 
@@ -44,7 +48,17 @@ internal static class LocalApi
                 await Error("Method not allowed.", 405).ExecuteAsync(context);
                 return;
             }
-            if (post)
+            if (post && request.Path == chatRoute)
+            {
+                if (string.IsNullOrEmpty(chatKey) || request.Headers.ContainsKey("Origin")
+                    || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(chatKey),
+                        Encoding.UTF8.GetBytes(request.Headers["X-PriceWatch-Chat"].ToString())))
+                {
+                    await Error("Chat access denied.", 403).ExecuteAsync(context);
+                    return;
+                }
+            }
+            else if (post)
             {
                 var origin = $"http://{request.Host.Value}";
                 var fetchSite = request.Headers["Sec-Fetch-Site"].ToString();
@@ -89,6 +103,16 @@ internal static class LocalApi
         app.MapGet("/api/runs", (HttpRequest request) =>
             Read(query => query.Runs(Parameter(request, "id"), Parameter(request, "page"), Parameter(request, "resultsPage"))));
         app.MapGet("/api/notifications", (HttpRequest request) => Read(query => query.Alerts(Parameter(request, "page"))));
+        app.MapPost(chatRoute, async (HttpRequest request) =>
+        {
+            // Require the exact path checked above, including when routing accepts a trailing slash.
+            if (request.Path != chatRoute) return Error("Chat access denied.", 403);
+            if (MediaType(request) != "application/x-www-form-urlencoded") return Error("Expected form data.", 415);
+            var form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
+            using var db = OpenDatabase();
+            try { return Results.Json(new { id = new PriceMutations(db).CreateFromChat(form) }); }
+            catch (ArgumentException error) { return Error(error.Message, 400); }
+        });
         app.MapPost("/api/mutations/{operation}", async (HttpRequest request, string operation) =>
         {
             if (MediaType(request) != "application/x-www-form-urlencoded")

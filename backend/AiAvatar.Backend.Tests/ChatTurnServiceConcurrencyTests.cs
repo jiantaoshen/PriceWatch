@@ -80,8 +80,8 @@ public sealed class ChatTurnServiceConcurrencyTests
         var firstResponse = await firstTask;
         var secondResponse = await secondTask;
 
-        Assert.Equal("test-model", firstResponse.Telemetry.Model);
-        Assert.Equal("test-model", secondResponse.Telemetry.Model);
+        Assert.Equal("test-model", firstResponse.Telemetry?.Model);
+        Assert.Equal("test-model", secondResponse.Telemetry?.Model);
 
         await generator.SecondCallStarted.Task.WaitAsync(cancellationToken);
 

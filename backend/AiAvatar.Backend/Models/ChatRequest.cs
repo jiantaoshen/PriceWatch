@@ -4,4 +4,5 @@ namespace AiAvatar.Backend.Models;
 public sealed record ChatRequest(
     Guid? ConversationId,
     Guid TurnId,
-    string Message);
+    string Message,
+    string? VisibleProductId = null);

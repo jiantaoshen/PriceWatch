@@ -52,5 +52,6 @@ The launcher starts Vite and both APIs. Open [Chat](http://127.0.0.1:3000/) or [
 | [System architecture](docs/architecture.md) | Service boundaries, routes, data flow, and where to change the code |
 | [Price tracking](docs/pricewatch.md) | Unit prices, sources, suspicious records, alerts, and scheduled checks |
 | [Local AI chat](docs/ai-chat.md) | API contract, conversation history, retries, prompt caching, and regression tests |
+| [Create a product from chat](docs/newitem.md) | Use `newitem:`, review a draft, confirm a save, or retry safely |
 | [Engineering decisions](docs/decisions.md) | Why the stack changed and which trade-offs shaped the current design |
 | [Historical benchmarks](docs/benchmarks.md) | Inference, prompt reuse, and speech experiments with hardware and test conditions |

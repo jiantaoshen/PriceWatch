@@ -49,6 +49,7 @@ export function useChatSession() {
         sessionId,
         conversationId: state.conversationId,
         message: text,
+        visibleProductId: state.messages.at(-1)?.productAction?.draft?.id ?? "",
         onStart: () => dispatch({
           type: "sendStarted",
           userMessage: { role: "user", content: text },
