@@ -29,6 +29,7 @@ public sealed class AvatarDbContext(DbContextOptions<AvatarDbContext> options)
 
         modelBuilder.Entity<MessageEntity>(entity =>
         {
+            // Legacy nullable avatar columns stay in SQLite, unmapped, to preserve existing data.
             entity.ToTable("Messages");
             entity.HasKey(item => item.Id);
 
@@ -38,15 +39,6 @@ public sealed class AvatarDbContext(DbContextOptions<AvatarDbContext> options)
 
             entity.Property(item => item.Content)
                 .IsRequired();
-
-            entity.Property(item => item.Language)
-                .HasMaxLength(16);
-
-            entity.Property(item => item.Emotion)
-                .HasMaxLength(32);
-
-            entity.Property(item => item.Gesture)
-                .HasMaxLength(32);
 
             entity.HasIndex(item => new
             {

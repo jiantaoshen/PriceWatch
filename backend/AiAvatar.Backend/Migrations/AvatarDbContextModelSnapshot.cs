@@ -99,24 +99,6 @@ partial class AvatarDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreatedAtUtc")
                     .HasColumnType("TEXT");
 
-                b.Property<string>("Emotion")
-                    .HasMaxLength(32)
-                    .HasColumnType("TEXT");
-
-                b.Property<double?>("EmotionIntensity")
-                    .HasColumnType("REAL");
-
-                b.Property<string>("Gesture")
-                    .HasMaxLength(32)
-                    .HasColumnType("TEXT");
-
-                b.Property<double?>("GestureIntensity")
-                    .HasColumnType("REAL");
-
-                b.Property<string>("Language")
-                    .HasMaxLength(16)
-                    .HasColumnType("TEXT");
-
                 b.Property<string>("ProductActionJson")
                     .HasColumnType("TEXT");
 

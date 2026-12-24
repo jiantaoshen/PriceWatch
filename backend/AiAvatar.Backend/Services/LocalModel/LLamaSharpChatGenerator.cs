@@ -13,22 +13,13 @@ using Microsoft.Extensions.Options;
 
 namespace AiAvatar.Backend.Services.LocalModel;
 
-public sealed class LLamaSharpChatDecisionGenerator(
+public sealed class LLamaSharpChatGenerator(
     IOptions<LLamaSharpOptions> llamaOptions,
     IOptions<ChatModelOptions> chatOptions,
-    IOptions<CharacterOptions> characterOptions,
     IHostEnvironment environment,
-    ILogger<LLamaSharpChatDecisionGenerator> logger) : IChatDecisionGenerator, IProductIntentExtractor, IDisposable
+    ILogger<LLamaSharpChatGenerator> logger) : IChatGenerator, IProductIntentExtractor, IDisposable
 {
-    private static readonly Grammar DecisionGrammar = new("""
-        root ::= "{" ws "\"speech\"" ws ":" ws string ws "," ws "\"language\"" ws ":" ws string ws "," ws "\"emotion\"" ws ":" ws emotion ws "," ws "\"emotionIntensity\"" ws ":" ws intensity ws "," ws "\"gesture\"" ws ":" ws gesture ws "," ws "\"gestureIntensity\"" ws ":" ws intensity ws "}"
-        string ::= "\"" char* "\""
-        char ::= [^"\\\x00-\x1f] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})
-        emotion ::= "\"" ("neutral" | "happy" | "sad" | "angry" | "surprised" | "confused") "\""
-        gesture ::= "\"" ("none" | "nod" | "shake" | "jump") "\""
-        intensity ::= "0" ("." [0-9]{1,6})? | "1" ("." "0"{1,6})?
-        ws ::= [ \t\n\r]{0,2}
-        """, "root");
+    private enum GenerationMode { Chat, Product }
 
     private readonly string _modelPath = Path.GetFullPath(llamaOptions.Value.ModelPath, environment.ContentRootPath);
     private readonly SemaphoreSlim _inferenceGate = new(1, 1);
@@ -77,7 +68,7 @@ public sealed class LLamaSharpChatDecisionGenerator(
         try
         {
             var message = new ChatMessage("user", $"Current draft: {current}\nLatest user text: {text}");
-            var result = await GenerateAsync(null, [message], ProductPrompt, ProductGrammar, token);
+            var result = await GenerateAsync(null, [message], GenerationMode.Product, token);
             return JsonSerializer.Deserialize<ProductIntent>(result.Text, JsonSerializerOptions.Web);
         }
         catch (Exception error) when (error is JsonException or LocalDependencyTimeoutException or LocalDependencyUnavailableException)
@@ -87,20 +78,20 @@ public sealed class LLamaSharpChatDecisionGenerator(
         }
     }
 
-    public async Task<ModelDecisionResult> CreateDecisionAsync(
+    public async Task<ChatReply> GenerateReplyAsync(
         Guid? conversationId, IReadOnlyList<ChatMessage> messages, CancellationToken cancellationToken)
     {
-        var result = await GenerateAsync(conversationId, messages, AvatarSystemPrompt.Build(characterOptions.Value),
-            DecisionGrammar, cancellationToken);
-        return AvatarDecisionOutput.Parse(result.Text, result.Telemetry) with { PromptCacheTicket = result.Ticket };
+        var result = await GenerateAsync(conversationId, messages, GenerationMode.Chat, cancellationToken);
+        return ChatReply.FromModel(result.Text, result.Telemetry, result.Ticket);
     }
 
     private sealed record Generation(string Text, ModelTelemetry Telemetry, Guid? Ticket);
 
     private async Task<Generation> GenerateAsync(
-        Guid? conversationId, IReadOnlyList<ChatMessage> messages, string systemPrompt,
-        Grammar grammar, CancellationToken cancellationToken)
+        Guid? conversationId, IReadOnlyList<ChatMessage> messages,
+        GenerationMode mode, CancellationToken cancellationToken)
     {
+        var isChat = mode == GenerationMode.Chat;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(120));
         var clock = Stopwatch.StartNew();
@@ -129,7 +120,7 @@ public sealed class LLamaSharpChatDecisionGenerator(
                 }
 
                 var template = new LLamaTemplate(_weights) { AddAssistant = true };
-                template.Add("system", systemPrompt);
+                template.Add("system", isChat ? chatOptions.Value.SystemPrompt : ProductPrompt);
                 foreach (var message in messages)
                 {
                     template.Add(message.Role, message.Content.Replace("<|", "<\u200B|", StringComparison.Ordinal));
@@ -166,15 +157,15 @@ public sealed class LLamaSharpChatDecisionGenerator(
 
                 using var sampler = new DefaultSamplingPipeline
                 {
-                    Temperature = grammar == ProductGrammar ? 0f : (float)chatOptions.Value.Temperature,
+                    Temperature = isChat ? (float)chatOptions.Value.Temperature : 0f,
                     TopP = 0.9f,
                     RepeatPenalty = 1.05f,
-                    Grammar = grammar,
+                    Grammar = isChat ? null : ProductGrammar,
                 };
                 var output = new StringBuilder();
                 var decoder = new StreamingTokenDecoder(context);
                 var generatedTokens = 0;
-                var complete = false;
+                var reachedEnd = false;
                 double? firstTokenMs = null;
                 double? lastTokenMs = null;
                 var maxOutputTokens = chatOptions.Value.MaxOutputTokens;
@@ -184,6 +175,7 @@ public sealed class LLamaSharpChatDecisionGenerator(
                     var token = sampler.Sample(context.NativeHandle, logitsIndex);
                     if (token.IsEndOfGeneration(_weights.NativeHandle))
                     {
+                        reachedEnd = true;
                         break;
                     }
 
@@ -195,9 +187,8 @@ public sealed class LLamaSharpChatDecisionGenerator(
                         lastTokenMs = clock.Elapsed.TotalMilliseconds;
                         firstTokenMs ??= lastTokenMs;
                         output.Append(piece);
-                        if (piece.Contains('}') && IsCompleteObject(output))
+                        if (!isChat && piece.Contains('}') && IsCompleteObject(output))
                         {
-                            complete = true;
                             break;
                         }
                     }
@@ -220,10 +211,12 @@ public sealed class LLamaSharpChatDecisionGenerator(
                     firstTokenMs, tokensPerSecond);
                 var telemetry = new ModelTelemetry(modelName, clock.Elapsed.TotalMilliseconds, loadMs,
                     promptTokens.Length, generatedTokens);
-                // Product extraction uses an isolated prompt and must not seed the dialogue cache.
-                Guid? ticket = grammar == DecisionGrammar && complete && TryRetainPrefix(context, sequence, promptTokens.Length)
+                // Cache only completed chat prompts. A product extraction or token cutoff cannot seed the next turn.
+                var text = output.ToString();
+                Guid? ticket = isChat && reachedEnd && !string.IsNullOrWhiteSpace(text)
+                    && TryRetainPrefix(context, sequence, promptTokens.Length)
                     ? _promptCache.Stage(promptTokens) : null;
-                return new Generation(output.ToString(), telemetry, ticket);
+                return new Generation(text, telemetry, ticket);
             }
             catch
             {
@@ -301,7 +294,7 @@ public sealed class LLamaSharpChatDecisionGenerator(
         }
         catch (JsonException)
         {
-            // A closing brace inside a speech string does not complete the object.
+            // A brace inside a product name or a nested price change may precede the end of the object.
             return false;
         }
     }

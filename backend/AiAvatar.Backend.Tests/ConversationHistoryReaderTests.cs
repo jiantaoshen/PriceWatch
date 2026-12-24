@@ -113,7 +113,13 @@ public sealed class ConversationHistoryReaderTests
 
         // These deliberately large turns prove the reader does not blindly include five.
         Assert.True(context.Count < 11);
-        Assert.StartsWith("turn-20:", context[0].Content);
+        Assert.StartsWith("turn-20:", context[^3].Content);
+        Assert.StartsWith("turn-20:", context[^2].Content);
+        var historyBudget = policy.GetHistoryBudgetTokens("current user");
+        var turnCost = policy.EstimateCompleteTurnTokens(context[^3].Content, context[^2].Content);
+        var expectedTurns = historyBudget / turnCost;
+        Assert.Equal(expectedTurns * 2 + 1, context.Count);
+        Assert.StartsWith($"turn-{21 - expectedTurns}:", context[0].Content);
     }
 
     [Fact]
@@ -189,6 +195,5 @@ public sealed class ConversationHistoryReaderTests
                 ContextLength = 4096,
                 MaxOutputTokens = 280,
                 ContextSafetyReserveTokens = 128,
-            }),
-            Microsoft.Extensions.Options.Options.Create(new CharacterOptions()));
+            }));
 }

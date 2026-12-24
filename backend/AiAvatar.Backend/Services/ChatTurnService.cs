@@ -7,7 +7,7 @@ using AiAvatar.Backend.Services.Persistence;
 namespace AiAvatar.Backend.Services;
 
 public sealed class ChatTurnService(
-    IChatDecisionGenerator decisionGenerator,
+    IChatGenerator generator,
     IChatTurnRepository chatTurns,
     IConversationHistoryReader historyReader,
     ConversationTurnGate turnGate,
@@ -40,8 +40,8 @@ public sealed class ChatTurnService(
             };
         }
 
-        var modelResult = products is null ? null : await products.TryHandleAsync(request, cancellationToken);
-        if (modelResult is null)
+        var reply = products is null ? null : await products.TryHandleAsync(request, cancellationToken);
+        if (reply is null)
         {
             var context = await historyReader.BuildModelContextAsync(
                 request.ConversationId, request.Message, cancellationToken);
@@ -51,7 +51,7 @@ public sealed class ChatTurnService(
                 return new ConversationNotFound(request.ConversationId!.Value);
             }
 
-            modelResult = await decisionGenerator.CreateDecisionAsync(
+            reply = await generator.GenerateReplyAsync(
                 request.ConversationId, context, cancellationToken);
         }
 
@@ -59,12 +59,12 @@ public sealed class ChatTurnService(
             request.ConversationId,
             request.TurnId,
             request.Message,
-            modelResult,
-            modelResult.ProductAction?.Status is "created" or "retry" ? CancellationToken.None : cancellationToken);
+            reply,
+            reply.ProductAction?.Status is "created" or "retry" ? CancellationToken.None : cancellationToken);
 
-        if (result is TurnCommitted ok && modelResult.PromptCacheTicket is Guid ticket)
+        if (result is TurnCommitted ok && reply.PromptCacheTicket is Guid ticket)
         {
-            decisionGenerator.ConfirmConversation(ticket, ok.Response.ConversationId);
+            generator.ConfirmConversation(ticket, ok.Response.ConversationId);
         }
 
         return result;

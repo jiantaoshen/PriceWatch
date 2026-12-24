@@ -70,13 +70,13 @@ public sealed class ProductCreationTests
         var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(),
             "  NEWITEM： https://example.se/a target price is 20"));
         var id = start.ConversationId;
-        Task<AvatarChatResponse> Send(string message) => ExecuteOkAsync(turns, new(id, Guid.NewGuid(), message));
+        Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(id, Guid.NewGuid(), message));
 
-        Assert.Contains("名字", start.Decision.Speech);
+        Assert.Contains("名字", start.Content);
         Assert.Equal("incomplete", (await Send("yes")).ProductAction?.Status);
         var preview = await Send("Notebook");
         Assert.Null(preview.Telemetry);
-        Assert.Contains("Target price: 20 kr", preview.Decision.Speech);
+        Assert.Contains("Target price: 20 kr", preview.Content);
         Assert.Null(await products.TryHandleAsync(new(Guid.NewGuid(), Guid.NewGuid(), "ok"), Token));
         fixture.Db.ChangeTracker.Clear();
         var archive = await new ConversationArchiveReader(fixture.Db).GetAsync(id, Token);
@@ -114,7 +114,7 @@ public sealed class ProductCreationTests
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!, new ConversationTurnGate(), products);
         var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "newitem: Notebook price 20"));
         var id = start.ConversationId;
-        Task<AvatarChatResponse> Send(string message) => ExecuteOkAsync(turns, new(id, Guid.NewGuid(), message));
+        Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(id, Guid.NewGuid(), message));
         Assert.Equal("preview", (await Send("https://example.se")).ProductAction?.Status);
         var replacement = await Send("newitem: https://example.se/item RTX 5070");
         Assert.NotEqual(start.ProductAction?.Draft?.Id, replacement.ProductAction?.Draft?.Id);
@@ -156,12 +156,12 @@ public sealed class ProductCreationTests
         Assert.Equal(3m, handler.Quantity);
     }
 
-    private static async Task<AvatarChatResponse> ExecuteOkAsync(
+    private static async Task<ChatResponse> ExecuteOkAsync(
         ChatTurnService turns,
         ChatRequest request)
     {
         var result = await turns.ExecuteAsync(request, Token);
-        return Assert.IsType<TurnCommitted>(result).Response;
+        return Assert.IsType<TurnCommitted>(result.Value).Response;
     }
 
     private static HttpClient Client(ProductHandler handler) => new(handler) { BaseAddress = new("http://localhost/") };

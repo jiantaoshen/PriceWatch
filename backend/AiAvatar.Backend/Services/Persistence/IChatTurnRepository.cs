@@ -15,6 +15,6 @@ public interface IChatTurnRepository
         Guid? conversationId,
         Guid turnId,
         string userMessage,
-        ModelDecisionResult modelResult,
+        ChatReply reply,
         CancellationToken cancellationToken);
 }

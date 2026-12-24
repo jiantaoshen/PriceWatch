@@ -68,9 +68,7 @@ The generator now keeps one native context and reuses matching tokens only after
 
 ### Model output and application control
 
-> LLM for semantic decisions. Deterministic code for control.
-
-The model produces reply text, language, emotion, and gesture intent. The application owns validation, motion policy, history selection, retries, and persistence. Stable turn IDs and atomic commits let a client retry after a lost response. The frontend keeps a newer draft if the previous request fails.
+Ordinary chat generates plain text. Removing the avatar controls shortens the system prompt and frees more of the context window for conversation history. Product creation still uses a separate JSON grammar to extract requested edits. The application validates those edits and requires confirmation before saving. Stable turn IDs and atomic commits let a client retry after a lost response. The frontend keeps a newer draft if the previous request fails.
 
 ### Speech synthesis
 

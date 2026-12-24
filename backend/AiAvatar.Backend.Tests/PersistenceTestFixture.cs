@@ -46,12 +46,8 @@ internal sealed class PersistenceTestFixture : IAsyncDisposable
             CreatedAtUtc = createdAtUtc,
         };
 
-    public static ModelDecisionResult Result(
-        string speech,
-        string language = "en") =>
-        new(
-            new AvatarDecision(speech, language, "happy", 0.6, "nod", 0.2),
-            new ModelTelemetry("test-model", 10, 1, 20, 5));
+    public static ChatReply Result(string content) =>
+        new(content, new ModelTelemetry("test-model", 10, 1, 20, 5));
 
     public async ValueTask DisposeAsync()
     {

@@ -57,10 +57,11 @@ test("text replies carry the model name when the backend provides one", () => {
     type: "sendSucceeded",
     response: {
       conversationId: "conversation-1",
-      decision: { speech: "Hello from the model" },
+      content: "Hello from the model",
       telemetry: { model: " Qwen3:4b " },
     },
   });
+  assert.equal(replied.conversationId, "conversation-1");
   assert.equal(replied.modelName, "Qwen3:4b");
   assert.equal(chatSessionReducer(replied, { type: "modelStatusLoaded", modelName: null }), replied);
   assert.deepEqual(replied.messages.at(-1), {
@@ -74,10 +75,11 @@ test("text replies carry the model name when the backend provides one", () => {
     type: "sendSucceeded",
     response: {
       conversationId: "conversation-1",
-      decision: { speech: "Hello without model metadata" },
+      content: "Hello without model metadata",
     },
   });
   assert.equal(unnamed.modelName, null);
+  assert.equal(unnamed.messages.at(-1)?.content, "Hello without model metadata");
   assert.equal(unnamed.messages.at(-1)?.modelName, undefined);
   assert.equal(unnamed.messages[0]?.modelName, "Qwen3:4b");
 });
@@ -105,12 +107,15 @@ test("product previews survive a reload and preserve the connected model", () =>
   };
   const replied = chatSessionReducer(ready, {
     type: "sendSucceeded",
-    response: { conversationId: "chat", decision: { speech: "Create" }, productAction, telemetry: null },
+    response: { conversationId: "chat", content: "Create", productAction, telemetry: null },
   });
+  assert.equal(replied.conversationId, "chat");
   assert.equal(replied.modelName, "Qwen");
+  assert.equal(replied.messages.at(-1)?.content, "Create");
   assert.deepEqual(replied.messages.at(-1)?.productAction, productAction);
   const loaded = chatSessionReducer(ready, {
     type: "conversationLoaded", conversationId: "chat", messages: replied.messages,
   });
+  assert.equal(loaded.messages.at(-1)?.content, "Create");
   assert.deepEqual(loaded.messages.at(-1)?.productAction, productAction);
 });

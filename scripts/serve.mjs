@@ -11,7 +11,10 @@ const root = process.cwd();
 const priceWatchProject = "backend/Api";
 const aiProject = "backend/AiAvatar.Backend";
 const aiOrigin = "http://127.0.0.1:5191";
-const env = { ...loadEnv(preview ? "production" : "development", root, ["PRICEWATCH_", "LLamaSharp__"]), ...process.env };
+const env = {
+  ...loadEnv(preview ? "production" : "development", root, ["PRICEWATCH_", "LLamaSharp__", "ChatModel__"]),
+  ...process.env,
+};
 const backendEnv = { ...env, PRICEWATCH_CHAT_KEY: randomBytes(32).toString("hex") };
 const children = new Set();
 let stopping = false;

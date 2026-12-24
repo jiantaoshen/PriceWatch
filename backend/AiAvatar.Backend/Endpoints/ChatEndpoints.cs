@@ -23,11 +23,22 @@ public static class ChatEndpoints
                 return Results.BadRequest(new { error = validationError });
             }
 
-            var response = await chatTurnService.ExecuteAsync(
+            var result = await chatTurnService.ExecuteAsync(
                 request,
                 cancellationToken);
 
-            return Results.Ok(response);
+            return result switch
+            {
+                TurnCommitted committed => Results.Ok(committed.Response),
+                ConversationNotFound missing => Results.Problem(
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Resource not found",
+                    detail: $"Conversation '{missing.ConversationId}' was not found in the local database."),
+                ChatTurnConflict conflict => Results.Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    title: "Chat turn conflict",
+                    detail: conflict.Message),
+            };
         });
 
         endpoints.MapGet("/api/conversations", async (
@@ -56,7 +67,7 @@ public static class ChatEndpoints
             Guid conversationId,
             ConversationArchiveReader archiveReader,
             ConversationTurnGate turnGate,
-            IChatDecisionGenerator decisionGenerator,
+            IChatGenerator generator,
             CancellationToken cancellationToken) =>
         {
             using var lease = await turnGate.AcquireAsync(
@@ -70,7 +81,7 @@ public static class ChatEndpoints
                 return Results.NotFound();
             }
 
-            decisionGenerator.InvalidateConversation(conversationId);
+            generator.InvalidateConversation(conversationId);
             return Results.NoContent();
         });
 

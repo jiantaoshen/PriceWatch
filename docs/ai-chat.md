@@ -34,17 +34,21 @@ A first turn has a null conversation ID. Generate a fresh GUID for each new logi
 }
 ```
 
-The server reconstructs history. Clients send only the IDs and current message. The reply text is in `decision.speech`. This field carries text even though its name comes from an earlier avatar interface. The model also produces structured language, emotion, and gesture information. C# validates the output and applies motion policy. The UI displays text and model metadata without audio or animation.
+The server reconstructs history. A successful response contains the reply text in the top-level `content` field, matching the messages in the archive. It also includes `conversationId`, `assistantMessageId`, and the model's `telemetry`. [Product creation](newitem.md) replies use the same text field, with a `productAction` and null telemetry. When confirming a draft, the browser also sends `visibleProductId` to identify the preview on screen.
+
+The API returns HTTP 400 for invalid input, 404 for a missing conversation, and 409 when a turn ID belongs to another conversation or message. A retry of the same turn returns the original reply and message ID.
 
 ## What happens during a turn
 
 1. [The composer](../features/chat/components/chat-composer.tsx) submits input to [useChatSession](../features/chat/hooks/use-chat-session.ts). [ChatPanel](../features/chat/components/chat-panel.tsx) assembles the archive, log, and composer. The [reducer](../features/chat/hooks/chat-session-state.ts) displays the pending user message immediately.
 2. [useChatTurnTransport](../features/chat/hooks/use-chat-turn-transport.ts) connects React to the [transport controller](../features/chat/hooks/chat-turn-transport-controller.ts). Only one send can be active per browser session. Retrying the same message in the same session and conversation reuses the failed turn's ID.
 3. [ChatTurnService](../backend/AiAvatar.Backend/Services/ChatTurnService.cs) acquires a [conversation lock](../backend/AiAvatar.Backend/Services/Concurrency/ConversationTurnGate.cs) before checking for an existing result. A matching completed turn returns its saved response. The lock spans the history read, inference, and commit.
-4. [ConversationHistoryReader](../backend/AiAvatar.Backend/Services/Persistence/ConversationHistoryReader.cs) selects complete recent turns within the [context budget](../backend/AiAvatar.Backend/Services/LocalModel/ConversationContextPolicy.cs). [LLamaSharpChatDecisionGenerator](../backend/AiAvatar.Backend/Services/LocalModel/LLamaSharpChatDecisionGenerator.cs) applies the model template and generates constrained JSON. [AvatarDecisionOutput](../backend/AiAvatar.Backend/Services/AvatarDecisionOutput.cs) parses and validates it.
+4. [ConversationHistoryReader](../backend/AiAvatar.Backend/Services/Persistence/ConversationHistoryReader.cs) selects complete recent turns within the [context budget](../backend/AiAvatar.Backend/Services/LocalModel/ConversationContextPolicy.cs). [LLamaSharpChatGenerator](../backend/AiAvatar.Backend/Services/LocalModel/LLamaSharpChatGenerator.cs) applies the model template and generates text until the model ends the reply or reaches the token limit. [ChatReply](../backend/AiAvatar.Backend/Models/ChatReply.cs) trims the output, handles empty replies, and truncates long replies at 1,200 UTF-16 code units with an ellipsis. Only product intent extraction uses a JSON grammar.
 5. [ChatTurnRepository](../backend/AiAvatar.Backend/Services/Persistence/ChatTurnRepository.cs) commits the conversation, user and assistant messages, and inference telemetry in one transaction. Only then can that prompt be reused. [ConversationTitlePolicy](../backend/AiAvatar.Backend/Services/Persistence/ConversationTitlePolicy.cs) formats titles. [ConversationArchiveReader](../backend/AiAvatar.Backend/Services/Persistence/ConversationArchiveReader.cs) reads persisted messages and model names.
 
 A later turn in the same conversation waits for the earlier turn to commit or fail. Different conversations have independent conversation locks. The single native inference context still processes one generation at a time.
+
+Existing SQLite conversations remain readable at the same path. The historical migrations retain the nullable fields from the former avatar interface. The current model reads and writes message text through `Messages.Content` and leaves those fields untouched.
 
 ## Context and cache behavior
 
@@ -68,5 +72,7 @@ Keep deterministic coverage for the following behaviors when changing the reques
 | History exceeds the budget | Keep complete turns and avoid starting history with an orphaned assistant reply. | [History reader tests](../backend/AiAvatar.Backend.Tests/ConversationHistoryReaderTests.cs) |
 | Concurrent turns | The second turn observes the first committed turn in the same conversation. | [Service concurrency](../backend/AiAvatar.Backend.Tests/ChatTurnServiceConcurrencyTests.cs) and [turn gate](../backend/AiAvatar.Backend.Tests/ConversationTurnGateTests.cs) tests |
 | Prompt ownership changes | Reuse requires a matching conversation and committed prefix. | [Prompt cache tests](../backend/AiAvatar.Backend.Tests/ConversationPromptCacheTests.cs) |
-| Malformed model output | Validate the JSON, decision fields, and motion policy before accepting a turn. | [Backend policy and parser tests](../backend/AiAvatar.Backend.Tests) |
+| Text output | Preserve embedded braces, line breaks, and model metadata. Handle empty and overlong replies. | [Reply tests](../backend/AiAvatar.Backend.Tests/ChatReplyTests.cs) |
+| Chat response | Return text at the root, preserve product previews on retry, and report missing conversations and turn conflicts. | [Endpoint tests](../backend/AiAvatar.Backend.Tests/ChatEndpointsTests.cs) |
+| Existing database | Read and replay older messages, append text replies, and preserve the original data. | [Database compatibility test](../backend/AiAvatar.Backend.Tests/ChatDatabaseCompatibilityTests.cs) |
 | Demo isolation | Browsing the demo archive uses sample data. Writes are rejected without contacting a backend. | [Frontend API tests](../tests/frontend/api.test.mts) |

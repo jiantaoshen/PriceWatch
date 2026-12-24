@@ -18,6 +18,8 @@ builder.WebHost.UseUrls(builder.Configuration["urls"] ?? "http://localhost:5191"
 builder.Services
     .AddOptions<ChatModelOptions>()
     .Bind(builder.Configuration.GetSection(ChatModelOptions.SectionName))
+    .Validate(options => !string.IsNullOrWhiteSpace(options.SystemPrompt),
+        "ChatModel:SystemPrompt must be non-empty.")
     .Validate(
         options => options.ContextLength > 0,
         "ChatModel:ContextLength must be greater than zero.")
@@ -36,8 +38,6 @@ builder.Services.AddOptions<LLamaSharpOptions>()
     .Validate(options => !string.IsNullOrWhiteSpace(options.ModelPath),
         "LLamaSharp:ModelPath must be configured.")
     .ValidateOnStart();
-builder.Services.Configure<CharacterOptions>(
-    builder.Configuration.GetSection(CharacterOptions.SectionName));
 
 var configuredDatabase = builder.Configuration.GetConnectionString("AvatarDatabase")
     ?? throw new InvalidOperationException(
@@ -64,7 +64,7 @@ builder.Services.AddScoped<IChatTurnRepository, ChatTurnRepository>();
 builder.Services.AddScoped<IConversationHistoryReader, ConversationHistoryReader>();
 builder.Services.AddScoped<ConversationArchiveReader>();
 builder.Services.AddSingleton<ConversationContextPolicy>();
-builder.Services.AddSingleton<IChatDecisionGenerator, LLamaSharpChatDecisionGenerator>();
+builder.Services.AddSingleton<IChatGenerator, LLamaSharpChatGenerator>();
 builder.Services.AddScoped<ChatTurnService>();
 builder.Services.AddScoped<ProductCreationService>();
 builder.Services.AddHttpClient<PriceWatchClient>(client =>

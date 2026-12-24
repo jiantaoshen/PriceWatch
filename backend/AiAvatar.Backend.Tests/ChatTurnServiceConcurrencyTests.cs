@@ -16,7 +16,7 @@ public sealed class ChatTurnServiceConcurrencyTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var assignedConversationId = Guid.NewGuid();
         var persistence = new InMemoryChatPersistence(assignedConversationId, failCommit);
-        var generator = new BlockingDecisionGenerator();
+        var generator = new BlockingChatGenerator();
         generator.ReleaseFirstCall();
         var service = new ChatTurnService(generator, persistence, persistence, new ConversationTurnGate());
         var request = new ChatRequest(null, Guid.NewGuid(), "hello");
@@ -28,7 +28,8 @@ public sealed class ChatTurnServiceConcurrencyTests
         }
         else
         {
-            var committed = Assert.IsType<TurnCommitted>(await service.ExecuteAsync(request, cancellationToken));
+            var result = await service.ExecuteAsync(request, cancellationToken);
+            var committed = Assert.IsType<TurnCommitted>(result.Value);
             Assert.Equal(assignedConversationId, committed.Response.ConversationId);
             Assert.Equal((generator.FirstPromptTicket, assignedConversationId), generator.ConfirmedPrompt);
         }
@@ -40,7 +41,7 @@ public sealed class ChatTurnServiceConcurrencyTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var conversationId = Guid.NewGuid();
         var persistence = new InMemoryChatPersistence(conversationId);
-        var generator = new BlockingDecisionGenerator();
+        var generator = new BlockingChatGenerator();
         var service = new ChatTurnService(
             generator,
             persistence,
@@ -77,8 +78,8 @@ public sealed class ChatTurnServiceConcurrencyTests
 
         generator.ReleaseFirstCall();
 
-        var firstCommitted = Assert.IsType<TurnCommitted>(await firstTask);
-        var secondCommitted = Assert.IsType<TurnCommitted>(await secondTask);
+        var firstCommitted = Assert.IsType<TurnCommitted>((await firstTask).Value);
+        var secondCommitted = Assert.IsType<TurnCommitted>((await secondTask).Value);
 
         Assert.Equal("test-model", firstCommitted.Response.Telemetry?.Model);
         Assert.Equal("test-model", secondCommitted.Response.Telemetry?.Model);
@@ -95,7 +96,7 @@ public sealed class ChatTurnServiceConcurrencyTests
             message => Assert.Equal(new ChatMessage("user", "second user"), message));
     }
 
-    private sealed class BlockingDecisionGenerator : IChatDecisionGenerator
+    private sealed class BlockingChatGenerator : IChatGenerator
     {
         public (string? ModelName, string Message) GetModelStatus() => ("test-model", "ready");
 
@@ -117,7 +118,7 @@ public sealed class ChatTurnServiceConcurrencyTests
         public void ConfirmConversation(Guid promptCacheTicket, Guid conversationId) =>
             ConfirmedPrompt = (promptCacheTicket, conversationId);
 
-        public Task<ModelDecisionResult> CreateDecisionAsync(
+        public Task<ChatReply> GenerateReplyAsync(
             Guid? conversationId,
             IReadOnlyList<ChatMessage> messages,
             CancellationToken cancellationToken)
@@ -130,22 +131,17 @@ public sealed class ChatTurnServiceConcurrencyTests
             }
 
             SecondCallStarted.TrySetResult(true);
-            return Task.FromResult(Result("second assistant"));
+            return Task.FromResult(PersistenceTestFixture.Result("second assistant"));
         }
 
         public void ReleaseFirstCall() => _releaseFirst.TrySetResult(true);
 
-        private async Task<ModelDecisionResult> CompleteFirstAsync(
+        private async Task<ChatReply> CompleteFirstAsync(
             CancellationToken cancellationToken)
         {
             await _releaseFirst.Task.WaitAsync(cancellationToken);
-            return Result("first assistant") with { PromptCacheTicket = FirstPromptTicket };
+            return PersistenceTestFixture.Result("first assistant") with { PromptCacheTicket = FirstPromptTicket };
         }
-
-        private static ModelDecisionResult Result(string speech) =>
-            new(
-                new AvatarDecision(speech, "en", "neutral", 0.2, "none", 0),
-                new ModelTelemetry("test-model", 1, 0, 1, 1));
     }
 
     private sealed class InMemoryChatPersistence(Guid conversationId, bool failCommit = false) :
@@ -193,7 +189,7 @@ public sealed class ChatTurnServiceConcurrencyTests
             Guid? requestedConversationId,
             Guid turnId,
             string userMessage,
-            ModelDecisionResult modelResult,
+            ChatReply reply,
             CancellationToken cancellationToken)
         {
             if (failCommit)
@@ -204,14 +200,14 @@ public sealed class ChatTurnServiceConcurrencyTests
             lock (_sync)
             {
                 _history.Add(new ChatMessage("user", userMessage));
-                _history.Add(new ChatMessage("assistant", modelResult.Decision.Speech));
+                _history.Add(new ChatMessage("assistant", reply.Content));
             }
 
-            return Task.FromResult<CommitTurnResult>(new TurnCommitted(new AvatarChatResponse(
+            return Task.FromResult<CommitTurnResult>(new TurnCommitted(new ChatResponse(
                 conversationId,
                 Guid.NewGuid(),
-                modelResult.Decision,
-                modelResult.Telemetry)));
+                reply.Content,
+                reply.Telemetry)));
         }
     }
 

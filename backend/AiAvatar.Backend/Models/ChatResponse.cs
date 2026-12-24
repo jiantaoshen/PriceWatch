@@ -1,8 +1,8 @@
 namespace AiAvatar.Backend.Models;
 
-public sealed record AvatarChatResponse(
+public sealed record ChatResponse(
     Guid ConversationId,
     Guid AssistantMessageId,
-    AvatarDecision Decision,
+    string Content,
     ModelTelemetry? Telemetry,
     ProductAction? ProductAction = null);

@@ -6,7 +6,7 @@ public static class HealthEndpoints
 {
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/health", (IChatDecisionGenerator model) =>
+        endpoints.MapGet("/health", (IChatGenerator model) =>
         {
             var modelStatus = model.GetModelStatus();
 

@@ -92,6 +92,7 @@ Use [.env.example](../.env.example) as a reference. Set overrides in the shell o
 | `PRICEWATCH_SQLITE_PATH` | Selects the tracker database. Relative paths resolve from the project root. Save the Windows schedule again to change its stored path. |
 | `PRICEWATCH_SCHEDULER_ENABLED` | Set to `0` to hide Schedule and disable its local API. An already registered Windows task keeps its own enabled state. |
 | `LLamaSharp__ModelPath` | Overrides the model path in [appsettings.json](../backend/AiAvatar.Backend/appsettings.json). Use an absolute path for this override. |
+| `ChatModel__SystemPrompt` | Overrides the [default text chat instructions](../backend/AiAvatar.Backend/Options/ChatModelOptions.cs). The backend reserves space for this prompt when selecting history. Product extraction has separate instructions. |
 | `VITE_API_BASE_URL` | Overrides the chat service URL in the local frontend. The default `/ai` goes through Vite. Values with the `VITE_` prefix are visible to the browser. |
 
 The launcher reads `.env.local`. Standalone database scripts and direct .NET commands read process environment variables. Set `$env:PRICEWATCH_SQLITE_PATH` in the terminal running those commands when using a custom database. Standalone `npm run dev:ai` starts just the AI API and also bypasses the shared launcher.

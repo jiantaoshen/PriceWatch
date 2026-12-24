@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AiAvatar.Backend.Services.Persistence;
 
-public sealed record TurnCommitted(AvatarChatResponse Response);
+public sealed record TurnCommitted(ChatResponse Response);
 public sealed record ConversationNotFound(Guid ConversationId);
 public sealed record ChatTurnConflict(string Message);
 
@@ -61,7 +61,7 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
         Guid? conversationId,
         Guid turnId,
         string userMessage,
-        ModelDecisionResult modelResult,
+        ChatReply reply,
         CancellationToken cancellationToken)
     {
         var existing = await TryGetCompletedTurnAsync(
@@ -96,10 +96,6 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
             }
 
             var now = DateTime.UtcNow;
-            var decision = modelResult.Decision with
-            {
-                Speech = modelResult.Decision.Speech.Trim(),
-            };
 
             var user = new MessageEntity
             {
@@ -115,22 +111,17 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 ConversationId = conversation.Id,
                 TurnId = turnId,
                 Role = "assistant",
-                Content = decision.Speech,
-                ProductActionJson = modelResult.ProductAction is null
+                Content = reply.Content.Trim(),
+                ProductActionJson = reply.ProductAction is null
                     ? null
-                    : JsonSerializer.Serialize(modelResult.ProductAction),
-                Language = decision.Language,
-                Emotion = decision.Emotion,
-                EmotionIntensity = decision.EmotionIntensity,
-                Gesture = decision.Gesture,
-                GestureIntensity = decision.GestureIntensity,
+                    : JsonSerializer.Serialize(reply.ProductAction),
                 CreatedAtUtc = now.AddTicks(1),
             };
 
             conversation.UpdatedAtUtc = assistant.CreatedAtUtc;
             db.Messages.AddRange(user, assistant);
 
-            if (modelResult.Telemetry is { } telemetry)
+            if (reply.Telemetry is { } telemetry)
             {
                 db.LlmTelemetry.Add(new LlmTelemetryEntity
                 {
@@ -148,12 +139,12 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
-            return new TurnCommitted(new AvatarChatResponse(
+            return new TurnCommitted(new ChatResponse(
                 conversation.Id,
                 assistant.Id,
-                decision,
-                modelResult.Telemetry,
-                modelResult.ProductAction));
+                assistant.Content,
+                reply.Telemetry,
+                reply.ProductAction));
         }
         catch (DbUpdateException)
         {
@@ -229,20 +220,14 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
         return null;
     }
 
-    private static AvatarChatResponse BuildResponse(MessageEntity assistant)
+    private static ChatResponse BuildResponse(MessageEntity assistant)
     {
         var telemetry = assistant.LlmTelemetry;
 
-        return new AvatarChatResponse(
+        return new ChatResponse(
             assistant.ConversationId,
             assistant.Id,
-            new AvatarDecision(
-                assistant.Content,
-                assistant.Language ?? "und",
-                assistant.Emotion ?? "neutral",
-                assistant.EmotionIntensity ?? 0,
-                assistant.Gesture ?? "none",
-                assistant.GestureIntensity ?? 0),
+            assistant.Content,
             telemetry is null ? null : new ModelTelemetry(
                 telemetry.Model,
                 telemetry.TotalDurationMs,

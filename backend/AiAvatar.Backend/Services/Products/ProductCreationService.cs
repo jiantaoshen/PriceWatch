@@ -5,9 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace AiAvatar.Backend.Services.Products;
 
 public sealed class ProductCreationService(
-    AvatarDbContext db, PriceWatchClient priceWatch, LocalModel.IChatDecisionGenerator? generator = null)
+    AvatarDbContext db, PriceWatchClient priceWatch, LocalModel.IChatGenerator? generator = null)
 {
-    internal async Task<ModelDecisionResult?> TryHandleAsync(ChatRequest request, CancellationToken token)
+    internal async Task<ChatReply?> TryHandleAsync(ChatRequest request, CancellationToken token)
     {
         var command = ProductParser.Command.Match(request.Message);
         var previous = request.ConversationId is Guid id
@@ -81,6 +81,6 @@ public sealed class ProductCreationService(
         return Reply("preview", WithNotice(preview) + "\n回复 yes、ok 或「可以」确认，或回复「取消」。", draft, notice);
     }
 
-    private static ModelDecisionResult Reply(string status, string text, ProductDraft? draft = null, string? notice = null) =>
-        new(new AvatarDecision(text, "zh", "neutral", 0, "none", 0), null, new ProductAction(status, draft, notice));
+    private static ChatReply Reply(string status, string text, ProductDraft? draft = null, string? notice = null) =>
+        new(text, null, new ProductAction(status, draft, notice));
 }
