@@ -12,7 +12,7 @@ internal static class LocalApi
     private const int FormLimit = 32_768;
     private const int ScheduleLimit = 2_048;
 
-    public static WebApplication Build(string root, WorkerClient worker, int port = Port)
+    public static WebApplication Build(string root, ScheduleManager scheduler, int port = Port)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root });
         builder.WebHost.ConfigureKestrel(options =>
@@ -25,7 +25,6 @@ internal static class LocalApi
         PriceDatabase.EnsureCreated(database);
         const string chatRoute = "/internal/chat/products";
         var chatKey = Environment.GetEnvironmentVariable("PRICEWATCH_CHAT_KEY");
-        var scheduler = new ScheduleManager(root, worker);
         var scheduleWrites = new SemaphoreSlim(1);
 
         app.Use(async (context, next) =>
@@ -125,25 +124,18 @@ internal static class LocalApi
         app.MapGet("/api/scheduler", async () =>
         {
             if (!SchedulerAvailable()) return Error("Windows Task Scheduler is unavailable.", 501);
-            return Results.Json(await scheduler.ExecuteAsync(new("status")));
+            return ScheduleResponse(await scheduler.ExecuteAsync(new ScheduleCommand("status")));
         });
         app.MapPost("/api/scheduler", async (HttpRequest request) =>
         {
             if (!SchedulerAvailable()) return Error("Windows Task Scheduler is unavailable.", 501);
             if (MediaType(request) != "application/json") return Error("Expected JSON request.", 415);
-            ScheduleCommand command;
-            try
-            {
-                using var body = await JsonDocument.ParseAsync(request.Body, cancellationToken: request.HttpContext.RequestAborted);
-                command = ReadScheduleCommand(body.RootElement);
-            }
-            catch (Exception error) when (error is JsonException or ArgumentException)
-            {
-                return Error(error is JsonException ? "Invalid JSON body." : error.Message, 400);
-            }
+            var cancellationToken = request.HttpContext.RequestAborted;
+            var command = await ReadScheduleCommandAsync(request.Body, cancellationToken);
+            if (command is InvalidSchedule invalid) return ScheduleResponse(invalid);
 
-            await scheduleWrites.WaitAsync(request.HttpContext.RequestAborted);
-            try { return Results.Json(await scheduler.ExecuteAsync(command)); }
+            await scheduleWrites.WaitAsync(cancellationToken);
+            try { return ScheduleResponse(await scheduler.ExecuteAsync(command)); }
             finally { scheduleWrites.Release(); }
         });
         app.MapPost("/api/notifications/test", async () =>
@@ -180,34 +172,49 @@ internal static class LocalApi
     private static bool SchedulerAvailable() =>
         OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("PRICEWATCH_SCHEDULER_ENABLED") != "0";
 
-    private static ScheduleCommand ReadScheduleCommand(JsonElement body)
+    internal static IResult ScheduleResponse(ScheduleResult result) => result switch
+    {
+        TaskStatus status => Results.Json(status),
+        InvalidSchedule invalid => Results.Problem(detail: invalid.Message, statusCode: StatusCodes.Status400BadRequest),
+        TaskNotInstalled missing => Results.Problem(detail: missing.Message, statusCode: StatusCodes.Status404NotFound),
+        UnmanagedTask unmanaged => Results.Problem(detail: unmanaged.Message, statusCode: StatusCodes.Status409Conflict),
+        ScheduleChanged changed => Results.Problem(detail: changed.Message, statusCode: StatusCodes.Status409Conflict),
+    };
+
+    internal static async Task<ScheduleCommandResult> ReadScheduleCommandAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var body = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            return ReadScheduleCommand(body.RootElement);
+        }
+        catch (JsonException)
+        {
+            return new InvalidSchedule("Invalid JSON body.");
+        }
+    }
+
+    private static ScheduleCommandResult ReadScheduleCommand(JsonElement body)
     {
         if (body.ValueKind != JsonValueKind.Object)
-            throw new ArgumentException("Invalid payload.");
+            return new InvalidSchedule("Invalid payload.");
         var operation = Property(body, "operation");
         if (operation is not ("save" or "run" or "stop" or "enable" or "disable" or "remove"))
-            throw new ArgumentException("Unknown scheduler operation.");
+            return new InvalidSchedule("Unknown scheduler operation.");
         if (body.EnumerateObject().Any(value => value.Name is not ("operation" or "at" or "frequency" or "days")))
-            throw new ArgumentException("Unsupported scheduler setting.");
+            return new InvalidSchedule("Unsupported scheduler setting.");
         if (operation != "save")
         {
             if (body.EnumerateObject().Any(value => value.Name != "operation"))
-                throw new ArgumentException("Unexpected operation parameters.");
-            return new(operation);
+                return new InvalidSchedule("Unexpected operation parameters.");
+            return new ScheduleCommand(operation);
         }
 
-        var at = Property(body, "at");
-        var frequency = Property(body, "frequency");
-        if (at is null || frequency is not ("daily" or "weekly"))
-            throw new ArgumentException("Select a valid time and recurrence.");
-        if (!body.TryGetProperty("days", out var rawDays) || rawDays.ValueKind != JsonValueKind.Array)
-            throw new ArgumentException("Choose valid weekdays.");
-        var days = rawDays.EnumerateArray().ToArray();
-        if (days.Length > 7 || (days.Length == 0 && frequency == "weekly")
-            || days.Any(day => day.ValueKind != JsonValueKind.String || !ScheduleCommand.Weekdays.Contains(day.GetString())))
-            throw new ArgumentException("Choose valid weekdays.");
-        return ScheduleCommand.Parse(["save", at, frequency, days.Length == 0
-            ? "Monday" : string.Join(',', days.Select(day => day.GetString()))]);
+        if (!body.TryGetProperty("days", out var days) || days.ValueKind != JsonValueKind.Array
+            || days.EnumerateArray().Any(day => day.ValueKind != JsonValueKind.String))
+            return new InvalidSchedule("Choose valid weekdays.");
+        return ScheduleCommand.Save(Property(body, "at"), Property(body, "frequency"),
+            days.EnumerateArray().Select(day => day.GetString()!).ToArray());
     }
 
     private static string? Property(JsonElement body, string key) =>

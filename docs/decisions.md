@@ -36,7 +36,7 @@ Schedule briefly simulated task execution and updated scrape history. The curren
 
 The original Windows workflow used Python with PowerShell and batch helpers. Moving orchestration to C# lets the API manage Task Scheduler directly and use Windows Forms for desktop alerts. Firefox automation remains in a separate Playwright worker. The scheduler launches a C# executable, so the website can close between runs.
 
-The launcher still recognizes supported older PowerShell and C# task definitions. Saving a recognized schedule upgrades the launch action while preserving the enabled state and, by default, the stored database path.
+PriceWatch manages only tasks that run this installation's .NET 11 executable with a single database path. The app checks the working directory, Windows account and privileges before allowing changes. Tasks with a different launch action remain under Windows Task Scheduler's control.
 
 ### Email to Windows desktop notifications
 

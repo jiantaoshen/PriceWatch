@@ -43,9 +43,11 @@ Prepare [Firefox](setup.md#firefox-for-scraping) first. Use the Windows account 
 
 The managed task is `\PriceWatchLocalScraper`. Windows uses the current user's interactive session, least privilege, and the `IgnoreNew` policy for overlapping launches. The owner must be signed in. Closing the website does not stop future scheduled runs.
 
-The task starts `ScheduleManager.exe launch-scrape` with a database path. The launcher records stdout, stderr, and exit status under `logs/` and returns the exit code to Windows. Check `logs/scheduler.log` when Windows reports a failed launch.
+The task runs `backend/Api/bin/Release/net11.0/ScheduleManager.exe` from the project root with the arguments `launch-scrape "<absolute database path>"`. The launcher records stdout, stderr, and exit status under `logs/` and returns the exit code to Windows. Check `logs/scheduler.log` when Windows reports a failed launch.
 
-An older recognized C# or PowerShell launcher can be updated with **Save schedule**. The manager retains its enabled state and uses the saved database path unless `PRICEWATCH_SQLITE_PATH` overrides it. To switch paths, set the variable, restart the local app, and save again. To switch back, explicitly set `data/pricewatch.sqlite3` and save. If ownership checks fail, the app blocks changes.
+**Save schedule** preserves the enabled state and the stored database path unless `PRICEWATCH_SQLITE_PATH` overrides the path. To switch paths, set the variable, restart the local app, and save again. To switch back, explicitly set `data/pricewatch.sqlite3` and save.
+
+If the existing task uses a different launcher, arguments, working directory or Windows account, PriceWatch shows the mismatch and blocks changes. Review the task in Windows Task Scheduler. If it belongs to an earlier installation, record its schedule and database path before replacing it. The app cannot upgrade it in place.
 
 ### Optional command line
 

@@ -86,7 +86,7 @@ public class ScrapeRunnerTests
         var runner = new ScrapeRunner((_, _) => Task.FromResult<IReadOnlyList<ScrapeResult>>([]),
             _ => Task.CompletedTask);
         var root = Path.GetDirectoryName(fixture.Path)!;
-        Assert.Equal(1, await ScrapeLauncher.RunAsync(root, Path.GetFileName(fixture.Path), runner));
+        Assert.Equal(1, await ScrapeLauncher.RunAsync(root, fixture.Path, runner));
         var logs = Path.Combine(root, "logs");
         Assert.Contains("Finished exit=1", File.ReadAllText(Path.Combine(logs, "scheduler.log")));
         Assert.Contains("failed=1", File.ReadAllText(Assert.Single(Directory.GetFiles(logs, "*.stdout.log"))));
@@ -100,8 +100,9 @@ public class ScrapeRunnerTests
         var root = Path.GetDirectoryName(fixture.Path)!;
         var runner = new ScrapeRunner((_, _) => throw new InvalidOperationException("Unexpected fetch"),
             _ => Task.CompletedTask);
-        Assert.Equal(2, await ScrapeLauncher.RunAsync(root, null, runner));
-        Assert.False(File.Exists(Path.Combine(root, "data", "pricewatch.sqlite3")));
+        var missing = Path.Combine(root, "data", "pricewatch.sqlite3");
+        Assert.Equal(2, await ScrapeLauncher.RunAsync(root, missing, runner));
+        Assert.False(File.Exists(missing));
         var logs = Path.Combine(root, "logs");
         Assert.Contains("SQLite database was not found", File.ReadAllText(Path.Combine(logs, "scheduler.log")));
         Assert.Empty(Directory.GetFiles(logs, "*.stdout.log"));

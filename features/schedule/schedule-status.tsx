@@ -78,18 +78,13 @@ export function ScheduleStatus({
           {task?.mismatchReason && <> Reason: {task.mismatchReason}</>}
         </Alert>
       )}
-      {managed && task?.requiresLaunchUpdate && (
-        <Alert className="mt-4" render={<p role="status" />}>
-          Select Save schedule to update the existing Windows task to use the current PriceWatch launcher.
-        </Alert>
-      )}
 
       <ButtonRow className="mt-4">
         <Button
           type="button"
           variant="brand"
           size="compact"
-          disabled={!managed || disabled || running || locked || task?.requiresLaunchUpdate}
+          disabled={!managed || disabled || running || locked}
           onClick={() => void operate("run")}
         >
           {busy === "run" ? "Starting…" : running ? "Scraping…" : "Run now"}
@@ -108,7 +103,7 @@ export function ScheduleStatus({
             type="button"
             variant="secondary-outline"
             size="compact"
-            disabled={!managed || locked || (disabled && task?.requiresLaunchUpdate)}
+            disabled={!managed || locked}
             onClick={() => void operate(disabled ? "enable" : "disable")}
           >
             {disabled ? "Enable schedule" : "Disable schedule"}

@@ -9,7 +9,7 @@ export default function Schedule() {
         title="Schedule"
         description={isDemo
           ? "Preview the task status and settings for a sample schedule."
-          : "Install and manage Windows Task Scheduler from the website. No manual PowerShell commands required."}
+          : "Choose when Windows checks your tracked prices automatically."}
       />
 
       <ScheduleControl />

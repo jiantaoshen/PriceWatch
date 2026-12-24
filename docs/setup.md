@@ -135,7 +135,7 @@ dotnet build backend/Api -c Release
 .\backend\Api\bin\Release\net11.0\ScheduleManager.exe verify
 ```
 
-The [verifier](../backend/Api/ProjectVerifier.cs) checks the worker, runs the worker and tracker tests, checks the database, builds the local frontend, checks TypeScript, and inspects task ownership and launcher compatibility. Run the AI tests, frontend tests, and demo build separately.
+The [verifier](../backend/Api/ProjectVerifier.cs) checks the worker, runs the worker and tracker tests, checks the database, builds the local frontend, checks TypeScript, and verifies that any installed task belongs to the current user and uses the [.NET 11 launcher](pricewatch.md#how-windows-runs-the-task). Run the AI tests, frontend tests, and demo build separately.
 
 ## Troubleshooting
 

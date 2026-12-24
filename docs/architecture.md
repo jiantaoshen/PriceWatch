@@ -57,6 +57,8 @@ flowchart TD
 
 [ScheduleControl](../features/schedule/schedule-control.tsx) composes [ScheduleStatus](../features/schedule/schedule-status.tsx) and [ScheduleForm](../features/schedule/schedule-form.tsx). [useSchedule](../features/schedule/use-schedule.ts) owns the draft, validation, task state, and operation feedback. A revision counter prevents an earlier status request from overwriting a later change. [The schedule client](../features/schedule/api.ts) reads and writes `/api/scheduler`.
 
+The CLI and HTTP API share [schedule validation](../backend/Api/Scheduling/ScheduleCommand.cs) and the C# 15 [ScheduleResult union](../backend/Api/Scheduling/ScheduleResult.cs). A status query returns the task state even when the task is missing or belongs to another installation. For writes, the API returns Problem Details with HTTP 400 for invalid input, 404 when a required task is missing, or 409 when the task is unmanaged or changed during setup. The CLI writes these errors to standard error and exits with code 1. Windows, file, XML, and worker failures propagate as exceptions to the calling interface.
+
 ## Backend boundaries
 
 | Area | Entry points and responsibilities |

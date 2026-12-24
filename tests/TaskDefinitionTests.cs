@@ -2,46 +2,82 @@ using System.Xml.Linq;
 
 namespace PriceWatch.Scheduler.Tests;
 
-public class TaskDefinitionTests
+public sealed class TaskDefinitionTests : IDisposable
 {
-    [Fact]
-    public void LegacyPythonArgumentIsStillRecognizedAndNewActionOnlyStoresDatabase()
+    private const string Owner = "S-1-5-21-1-2-3-1000";
+    private static readonly XNamespace Ns = TaskDefinition.Ns;
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("pricewatch schedule ");
+    private readonly TaskDefinition task;
+    private readonly string executable;
+    private readonly string database;
+    private readonly XElement definition;
+    private readonly XElement action;
+
+    public TaskDefinitionTests()
     {
-        using var fixture = new TestDatabase();
-        var root = Path.GetDirectoryName(fixture.Path)!;
-        var executable = Path.Combine(root, "backend", "Api", "bin", "Release", "net11.0", "ScheduleManager.exe");
+        executable = Path.Combine(root.FullName, "backend", "Api", "bin", "Release", "net11.0", "ScheduleManager.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
         File.Create(executable).Dispose();
-        var task = new TaskDefinition(root);
-        const string sid = "S-1-5-21-1-2-3-1000";
-        var definition = task.Create(ScheduleCommand.Parse(["save", "09:00", "daily", "Monday"]), sid, fixture.Path, false);
-        var ns = TaskDefinition.Ns;
-        var action = definition.Element(ns + "Actions")!.Element(ns + "Exec")!;
-        Assert.Equal($"launch-scrape \"{fixture.Path}\"", (string?)action.Element(ns + "Arguments"));
-        Assert.False(task.ReadLaunch(action)!.RequiresLaunchUpdate);
-        Assert.Null(task.GetMismatch(definition, sid, user => user));
-        Assert.Equal(false, (bool?)definition.Element(ns + "Settings")?.Element(ns + "Enabled"));
-
-        var python = Path.Combine(root, "old python.exe");
-        action.SetElementValue(ns + "Arguments", $"launch-scrape \"{python}\" \"{fixture.Path}\"");
-        Assert.Equal(fixture.Path, task.ReadLaunch(action)?.DatabasePath);
-        Assert.Null(task.GetMismatch(definition, sid, user => user));
-        action.SetElementValue(ns + "Command", Path.Combine(root, "backend", "Api", "bin", "Release", "net10.0", "ScheduleManager.exe"));
-        Assert.Equal(fixture.Path, task.ReadLaunch(action)?.DatabasePath);
-        Assert.True(task.ReadLaunch(action)!.RequiresLaunchUpdate);
-        Assert.Null(task.GetMismatch(definition, sid, user => user));
-        action.SetElementValue(ns + "Command", Path.Combine(root, "scheduler", "bin", "Release", "net10.0", "ScheduleManager.exe"));
-        Assert.Equal(fixture.Path, task.ReadLaunch(action)?.DatabasePath);
-        Assert.True(task.ReadLaunch(action)!.RequiresLaunchUpdate);
-        Assert.Null(task.GetMismatch(definition, sid, user => user));
-        action.SetElementValue(ns + "Command", Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"));
-        var legacy = Path.Combine(root, "scripts", "run-scraper.ps1");
-        action.SetElementValue(ns + "Arguments", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{legacy}\" -PythonPath \"{python}\"");
-        Assert.NotNull(task.ReadLaunch(action));
-        Assert.Null(task.ReadLaunch(action)!.DatabasePath);
-        Assert.True(task.ReadLaunch(action)!.RequiresLaunchUpdate);
-        Assert.Null(task.GetMismatch(definition, sid, user => user));
-        action.AddAfterSelf(new XElement(action));
-        Assert.NotNull(task.GetMismatch(definition, sid, user => user));
+        database = Path.Combine(root.FullName, "My prices & offers.sqlite3");
+        task = new TaskDefinition(root.FullName);
+        var command = Assert.IsType<ScheduleCommand>(ScheduleCommand.Parse(["save", "09:00", "daily", "Monday"]).Value);
+        definition = task.Create(command, Owner, database, false);
+        action = definition.Element(Ns + "Actions")!.Element(Ns + "Exec")!;
     }
+
+    [Fact]
+    public void Create_UsesCurrentExecutableAndOneQuotedDatabasePath()
+    {
+        Assert.Equal(executable, (string?)action.Element(Ns + "Command"));
+        Assert.Equal(root.FullName, (string?)action.Element(Ns + "WorkingDirectory"));
+        Assert.Equal($"launch-scrape \"{database}\"", (string?)action.Element(Ns + "Arguments"));
+        Assert.Equal(database, task.ReadDatabasePath(action));
+        Assert.Null(task.GetMismatch(definition, Owner, user => user));
+        Assert.Equal(false, (bool?)definition.Element(Ns + "Settings")?.Element(Ns + "Enabled"));
+        var (frequency, at, days) = TaskDefinition.ReadSchedule(definition);
+        Assert.Equal("daily", frequency);
+        Assert.Equal("09:00", at);
+        Assert.Empty(days);
+    }
+
+    [Theory]
+    [InlineData(@"backend\Api\bin\Release\net10.0\ScheduleManager.exe")]
+    [InlineData(@"scheduler\bin\Release\net10.0\ScheduleManager.exe")]
+    [InlineData(@"other\ScheduleManager.exe")]
+    public void DifferentLauncherIsNotManaged(string relativePath)
+    {
+        action.SetElementValue(Ns + "Command", Path.Combine(root.FullName, relativePath));
+        Assert.Null(task.ReadDatabasePath(action));
+        Assert.NotNull(task.GetMismatch(definition, Owner, user => user));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("launch-scrape")]
+    [InlineData("launch-scrape \"\"")]
+    [InlineData("launch-scrape \"data\\relative.sqlite3\"")]
+    [InlineData("launch-scrape C:\\data\\file.sqlite3")]
+    [InlineData("launch-scrape \"C:\\helper.exe\" \"C:\\data\\file.sqlite3\"")]
+    [InlineData("launch-scrape \"C:\\data\\file.sqlite3\" --extra")]
+    [InlineData("launch-scrape \"C:\\data\\file\r\n.sqlite3\"")]
+    [InlineData("scrape \"C:\\data\\file.sqlite3\"")]
+    public void UnexpectedArgumentsAreNotManaged(string? arguments)
+    {
+        action.SetElementValue(Ns + "Arguments", arguments);
+        Assert.Null(task.ReadDatabasePath(action));
+        Assert.NotNull(task.GetMismatch(definition, Owner, user => user));
+    }
+
+    [Fact]
+    public void TaskMustHaveOneActionInThisProjectOwnedByTheCurrentUser()
+    {
+        Assert.NotNull(task.GetMismatch(definition, Owner, _ => "another user"));
+        action.SetElementValue(Ns + "WorkingDirectory", Path.Combine(root.FullName, "other"));
+        Assert.NotNull(task.GetMismatch(definition, Owner, user => user));
+        action.SetElementValue(Ns + "WorkingDirectory", root.FullName);
+        action.AddAfterSelf(new XElement(action));
+        Assert.NotNull(task.GetMismatch(definition, Owner, user => user));
+    }
+
+    public void Dispose() => root.Delete(recursive: true);
 }

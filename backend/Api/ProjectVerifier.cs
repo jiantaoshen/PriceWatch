@@ -4,7 +4,7 @@ namespace PriceWatch.Scheduler;
 
 internal static class ProjectVerifier
 {
-    public static async Task RunAsync(string root, ScheduleManager manager, WorkerClient worker)
+    public static async Task<ScheduleResult> RunAsync(string root, ScheduleManager manager, WorkerClient worker)
     {
         var database = ScrapeLauncher.GetDatabasePath(root, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
         if (!File.Exists(database))
@@ -25,12 +25,10 @@ internal static class ProjectVerifier
         await RunStepAsync(root, "node.exe", tsc, "--noEmit");
 
         Console.WriteLine("Checking Windows Task Scheduler status...");
-        var status = await manager.ExecuteAsync(new("status"));
-        if (status.Installed && !status.Managed)
-            throw new InvalidOperationException(status.MismatchReason ?? "The installed task does not belong to PriceWatch.");
-        if (status.RequiresLaunchUpdate)
-            throw new InvalidOperationException(ScheduleManager.LaunchUpdateMessage);
-        Console.WriteLine("All verification checks passed.");
+        var result = await manager.ExecuteAsync(new ScheduleCommand("status"));
+        if (result is TaskStatus { Installed: true, Managed: false } status)
+            return new UnmanagedTask(status.MismatchReason ?? "The installed task does not belong to PriceWatch.");
+        return result;
     }
 
     private static async Task RunStepAsync(string root, string executable, params string[] arguments)
