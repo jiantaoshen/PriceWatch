@@ -1,6 +1,7 @@
-// This handler is the single HTTP error boundary: expected domain failures become safe ProblemDetails, while unexpected failures are logged with their full stack trace.
+// This handler is the single HTTP error boundary: low-frequency infrastructure failures
+// (meant to bubble up to IExceptionHandler) become safe ProblemDetails with traceId,
+// while unexpected failures are logged with their full stack trace.
 using AiAvatar.Backend.Errors;
-using AiAvatar.Backend.Services.Persistence;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace AiAvatar.Backend.Infrastructure;
@@ -48,20 +49,15 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 httpContext.Request.Path,
                 httpContext.TraceIdentifier);
         }
-        else
-        {
-            logger.LogInformation(
-                "Request {Method} {Path} ended with expected {ExceptionType}. TraceId: {TraceId}",
-                httpContext.Request.Method,
-                httpContext.Request.Path,
-                exception.GetType().Name,
-                httpContext.TraceIdentifier);
-        }
 
         await Results.Problem(
                 statusCode: problem.StatusCode,
                 title: problem.Title,
-                detail: problem.Detail)
+                detail: problem.Detail,
+                extensions: new Dictionary<string, object?>
+                {
+                    ["traceId"] = httpContext.TraceIdentifier
+                })
             .ExecuteAsync(httpContext);
 
         return true;
@@ -69,18 +65,6 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
 
     private static ProblemMapping Map(Exception exception) => exception switch
     {
-        ChatTurnConflictException => new(
-            StatusCodes.Status409Conflict,
-            "Chat turn conflict",
-            exception.Message,
-            IsUnexpected: false),
-
-        ResourceNotFoundException => new(
-            StatusCodes.Status404NotFound,
-            "Resource not found",
-            exception.Message,
-            IsUnexpected: false),
-
         LocalDependencyTimeoutException dependency => new(
             StatusCodes.Status504GatewayTimeout,
             $"{dependency.DependencyName} request timed out",

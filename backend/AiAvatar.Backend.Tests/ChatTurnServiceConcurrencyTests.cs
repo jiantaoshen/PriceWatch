@@ -28,8 +28,8 @@ public sealed class ChatTurnServiceConcurrencyTests
         }
         else
         {
-            var response = await service.ExecuteAsync(request, cancellationToken);
-            Assert.Equal(assignedConversationId, response.ConversationId);
+            var committed = Assert.IsType<TurnCommitted>(await service.ExecuteAsync(request, cancellationToken));
+            Assert.Equal(assignedConversationId, committed.Response.ConversationId);
             Assert.Equal((generator.FirstPromptTicket, assignedConversationId), generator.ConfirmedPrompt);
         }
     }
@@ -77,11 +77,11 @@ public sealed class ChatTurnServiceConcurrencyTests
 
         generator.ReleaseFirstCall();
 
-        var firstResponse = await firstTask;
-        var secondResponse = await secondTask;
+        var firstCommitted = Assert.IsType<TurnCommitted>(await firstTask);
+        var secondCommitted = Assert.IsType<TurnCommitted>(await secondTask);
 
-        Assert.Equal("test-model", firstResponse.Telemetry?.Model);
-        Assert.Equal("test-model", secondResponse.Telemetry?.Model);
+        Assert.Equal("test-model", firstCommitted.Response.Telemetry?.Model);
+        Assert.Equal("test-model", secondCommitted.Response.Telemetry?.Model);
 
         await generator.SecondCallStarted.Task.WaitAsync(cancellationToken);
 
@@ -167,14 +167,14 @@ public sealed class ChatTurnServiceConcurrencyTests
             }
         }
 
-        public Task<AvatarChatResponse?> TryGetCompletedTurnAsync(
+        public Task<CompletedTurnLookupResult?> TryGetCompletedTurnAsync(
             Guid turnId,
             Guid? requestedConversationId,
             string userMessage,
             CancellationToken cancellationToken) =>
-            Task.FromResult<AvatarChatResponse?>(null);
+            Task.FromResult<CompletedTurnLookupResult?>(null);
 
-        public Task<IReadOnlyList<ChatMessage>> BuildModelContextAsync(
+        public Task<IReadOnlyList<ChatMessage>?> BuildModelContextAsync(
             Guid? requestedConversationId,
             string currentUserMessage,
             CancellationToken cancellationToken)
@@ -185,11 +185,11 @@ public sealed class ChatTurnServiceConcurrencyTests
                     .Append(new ChatMessage("user", currentUserMessage))
                     .ToArray();
                 _builtContexts.Add(new BuiltContext(currentUserMessage, messages));
-                return Task.FromResult<IReadOnlyList<ChatMessage>>(messages);
+                return Task.FromResult<IReadOnlyList<ChatMessage>?>(messages);
             }
         }
 
-        public Task<AvatarChatResponse> CommitTurnAsync(
+        public Task<CommitTurnResult> CommitTurnAsync(
             Guid? requestedConversationId,
             Guid turnId,
             string userMessage,
@@ -207,11 +207,11 @@ public sealed class ChatTurnServiceConcurrencyTests
                 _history.Add(new ChatMessage("assistant", modelResult.Decision.Speech));
             }
 
-            return Task.FromResult(new AvatarChatResponse(
+            return Task.FromResult<CommitTurnResult>(new TurnCommitted(new AvatarChatResponse(
                 conversationId,
                 Guid.NewGuid(),
                 modelResult.Decision,
-                modelResult.Telemetry));
+                modelResult.Telemetry)));
         }
     }
 

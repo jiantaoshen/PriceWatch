@@ -1,6 +1,5 @@
 // This service exposes and deletes persisted SQLite conversations for the browser archive without leaking telemetry or other developer-only data.
 using AiAvatar.Backend.Data;
-using AiAvatar.Backend.Errors;
 using AiAvatar.Backend.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,7 +24,7 @@ public sealed class ConversationArchiveReader(AvatarDbContext db)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task DeleteAsync(
+    public async Task<bool> DeleteAsync(
         Guid conversationId,
         CancellationToken cancellationToken)
     {
@@ -34,15 +33,15 @@ public sealed class ConversationArchiveReader(AvatarDbContext db)
 
         if (conversation is null)
         {
-            throw new ResourceNotFoundException(
-                $"Conversation '{conversationId}' was not found in the local database.");
+            return false;
         }
 
         db.Conversations.Remove(conversation);
         await db.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
-    public async Task<ConversationSnapshot> GetAsync(
+    public async Task<ConversationSnapshot?> GetAsync(
         Guid conversationId,
         CancellationToken cancellationToken)
     {
@@ -60,8 +59,7 @@ public sealed class ConversationArchiveReader(AvatarDbContext db)
 
         if (conversation is null)
         {
-            throw new ResourceNotFoundException(
-                $"Conversation '{conversationId}' was not found in the local database.");
+            return null;
         }
 
         var messages = await db.Messages

@@ -1,8 +1,8 @@
 // This endpoint group validates one idempotent chat turn and delegates backend-owned history plus atomic persistence to ChatTurnService.
 using AiAvatar.Backend.Models;
 using AiAvatar.Backend.Services;
-using AiAvatar.Backend.Services.LocalModel;
 using AiAvatar.Backend.Services.Concurrency;
+using AiAvatar.Backend.Services.LocalModel;
 using AiAvatar.Backend.Services.Persistence;
 
 namespace AiAvatar.Backend.Endpoints;
@@ -46,7 +46,10 @@ public static class ChatEndpoints
             var conversation = await archiveReader.GetAsync(
                 conversationId,
                 cancellationToken);
-            return Results.Ok(conversation);
+
+            return conversation is null
+                ? Results.NotFound()
+                : Results.Ok(conversation);
         });
 
         endpoints.MapDelete("/api/conversations/{conversationId:guid}", async (
@@ -61,7 +64,12 @@ public static class ChatEndpoints
                 Guid.NewGuid(),
                 cancellationToken);
 
-            await archiveReader.DeleteAsync(conversationId, cancellationToken);
+            var deleted = await archiveReader.DeleteAsync(conversationId, cancellationToken);
+            if (!deleted)
+            {
+                return Results.NotFound();
+            }
+
             decisionGenerator.InvalidateConversation(conversationId);
             return Results.NoContent();
         });

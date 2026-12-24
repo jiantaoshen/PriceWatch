@@ -1,5 +1,4 @@
 using AiAvatar.Backend.Data.Entities;
-using AiAvatar.Backend.Errors;
 using AiAvatar.Backend.Models;
 using AiAvatar.Backend.Options;
 using AiAvatar.Backend.Services.LocalModel;
@@ -46,6 +45,7 @@ public sealed class ConversationHistoryReaderTests
             "  current user  ",
             cancellationToken);
 
+        Assert.NotNull(context);
         Assert.Equal(15, context.Count);
         Assert.Equal(new ChatMessage("user", "user 1"), context[0]);
         Assert.Equal(new ChatMessage("assistant", "assistant 1"), context[1]);
@@ -96,6 +96,7 @@ public sealed class ConversationHistoryReaderTests
             "current user",
             cancellationToken);
 
+        Assert.NotNull(context);
         Assert.True(policy.FitsConfiguredContext(context));
         Assert.True(
             policy.EstimateInputTokens(context) + policy.MaxOutputTokens <= policy.ContextLength);
@@ -159,6 +160,7 @@ public sealed class ConversationHistoryReaderTests
             "current user",
             cancellationToken);
 
+        Assert.NotNull(context);
         Assert.DoesNotContain(context, message => message.Content == "orphan assistant");
         Assert.Equal("user", context[0].Role);
         Assert.Equal(new ChatMessage("user", "current user"), context[^1]);
@@ -172,11 +174,12 @@ public sealed class ConversationHistoryReaderTests
         await using var fixture = await PersistenceTestFixture.CreateAsync(cancellationToken);
         var reader = new ConversationHistoryReader(fixture.Db, CreatePolicy());
 
-        await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
-            reader.BuildModelContextAsync(
-                Guid.NewGuid(),
-                "hello",
-                cancellationToken));
+        var context = await reader.BuildModelContextAsync(
+            Guid.NewGuid(),
+            "hello",
+            cancellationToken);
+
+        Assert.Null(context);
     }
 
     private static ConversationContextPolicy CreatePolicy() =>

@@ -5,13 +5,13 @@ namespace AiAvatar.Backend.Services.Persistence;
 
 public interface IChatTurnRepository
 {
-    Task<AvatarChatResponse?> TryGetCompletedTurnAsync(
+    Task<CompletedTurnLookupResult?> TryGetCompletedTurnAsync(
         Guid turnId,
         Guid? requestedConversationId,
         string userMessage,
         CancellationToken cancellationToken);
 
-    Task<AvatarChatResponse> CommitTurnAsync(
+    Task<CommitTurnResult> CommitTurnAsync(
         Guid? conversationId,
         Guid turnId,
         string userMessage,

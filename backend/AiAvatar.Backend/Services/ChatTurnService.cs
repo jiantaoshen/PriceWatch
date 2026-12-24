@@ -13,7 +13,7 @@ public sealed class ChatTurnService(
     ConversationTurnGate turnGate,
     Products.ProductCreationService? products = null)
 {
-    public async Task<AvatarChatResponse> ExecuteAsync(
+    public async Task<CommitTurnResult> ExecuteAsync(
         ChatRequest request,
         CancellationToken cancellationToken)
     {
@@ -30,9 +30,14 @@ public sealed class ChatTurnService(
             request.ConversationId,
             request.Message,
             cancellationToken);
+
         if (existing is not null)
         {
-            return existing;
+            return existing switch
+            {
+                TurnCommitted committed => committed,
+                ChatTurnConflict conflict => conflict,
+            };
         }
 
         var modelResult = products is null ? null : await products.TryHandleAsync(request, cancellationToken);
@@ -40,22 +45,28 @@ public sealed class ChatTurnService(
         {
             var context = await historyReader.BuildModelContextAsync(
                 request.ConversationId, request.Message, cancellationToken);
+
+            if (context is null)
+            {
+                return new ConversationNotFound(request.ConversationId!.Value);
+            }
+
             modelResult = await decisionGenerator.CreateDecisionAsync(
                 request.ConversationId, context, cancellationToken);
         }
 
-        var committed = await chatTurns.CommitTurnAsync(
+        var result = await chatTurns.CommitTurnAsync(
             request.ConversationId,
             request.TurnId,
             request.Message,
             modelResult,
             modelResult.ProductAction?.Status is "created" or "retry" ? CancellationToken.None : cancellationToken);
 
-        if (modelResult.PromptCacheTicket is Guid ticket)
+        if (result is TurnCommitted ok && modelResult.PromptCacheTicket is Guid ticket)
         {
-            decisionGenerator.ConfirmConversation(ticket, committed.ConversationId);
+            decisionGenerator.ConfirmConversation(ticket, ok.Response.ConversationId);
         }
 
-        return committed;
+        return result;
     }
 }
