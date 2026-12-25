@@ -73,7 +73,9 @@ The following example registers or updates a daily 09:00 task. The parser requir
 | `Suspicious` | A valid unit price changed by **more than 80%** from that source's latest eligible unit price. PriceWatch saves it immediately and includes it in price calculations and possible alerts. Exactly 80% does not trigger this flag. |
 | `Failed` | The request failed, extraction failed, or the price was invalid or nonpositive. The result records the failure without adding a history price. |
 
-A run with accepted and failed prices ends as `Partial`. Suspicious prices count as accepted. A run with only failures ends as `Failed`.
+A completed run with accepted and failed prices ends as `Partial`. Suspicious prices count as accepted. A run with only failures ends as `Failed`. If the worker fails or times out, each source records the batch failure. `Worker returned no result` means a valid worker response omitted that source.
+
+If processing stops before the summary is saved, PriceWatch tries to mark the run as `Failed` and record its finish time. It keeps committed prices and counts unfinished sources as failed, even when their individual results could not be saved. If SQLite also rejects the summary update, the run may still show `Running`. Check the scrape stderr log for both errors. Notification or logging failures after the summary is saved leave the recorded run status unchanged.
 
 [PriceStore](../backend/Api/Data/PriceStore.cs) compares prices against each source's latest non-excluded observation. A historical exclusion uses `scrape_results.review_status = 'Rejected'` and `reviewed_at`. The **Excluded** row stays visible for audit. The current price and lowest-price chart use eligible records. Exclusion preserves earlier alerts. Legacy pending reviews stay in scrape results without retroactive approval.
 

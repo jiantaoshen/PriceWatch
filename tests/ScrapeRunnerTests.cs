@@ -2,6 +2,14 @@ namespace PriceWatch.Scheduler.Tests;
 
 public class ScrapeRunnerTests
 {
+    private static Task<WorkerRunResult> Completed(params ScrapeResult[] results) =>
+        Task.FromResult<WorkerRunResult>(new WorkerCompleted(results));
+
+    private static void AddSecondSource(SqliteStore db) => db.Execute("""
+        INSERT INTO item_sources(id,item_id,store,url,scraping_enabled,default_quantity,created_at,updated_at)
+        VALUES (2,'item1','Shop Two','https://shop.example',1,'1','now','now')
+        """);
+
     [Fact]
     public async Task SuspiciousOnlyScanSucceedsAndDelivers()
     {
@@ -13,7 +21,7 @@ public class ScrapeRunnerTests
         var runner = new ScrapeRunner((jobs, _) =>
         {
             Assert.Equal(fixture.Job, Assert.Single(jobs));
-            return Task.FromResult<IReadOnlyList<ScrapeResult>>([new("item1", 1, true, 10, null, null)]);
+            return Completed(new ScrapeResult("item1", 1, true, 10, null, null));
         }, items =>
         {
             Assert.Equal("10.000000", Assert.Single(items).Price);
@@ -33,16 +41,98 @@ public class ScrapeRunnerTests
     public async Task PartialScanPreservesAcceptedPriceAndRecordsMissingResult()
     {
         using var fixture = new TestDatabase();
-        fixture.Db.Execute("""
-            INSERT INTO item_sources(id,item_id,store,url,scraping_enabled,default_quantity,created_at,updated_at)
-            VALUES (2,'item1','Shop Two','https://shop.example',1,'1','now','now')
-            """);
+        AddSecondSource(fixture.Db);
         var runner = new ScrapeRunner((_, _) =>
-            Task.FromResult<IReadOnlyList<ScrapeResult>>([new("item1", 1, true, 50, null, null)]), _ => Task.CompletedTask);
+            Completed(new ScrapeResult("item1", 1, true, 50, null, null)), _ => Task.CompletedTask);
         Assert.Equal(1, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
         Assert.Equal("Partial", fixture.Db.Scalar("SELECT status FROM scrape_runs WHERE id!='run1'"));
         Assert.Equal("Worker returned no result", fixture.Db.Scalar("SELECT error FROM scrape_results WHERE source_id=2"));
         Assert.Equal("50.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
+    }
+
+    [Theory]
+    [InlineData(false, "Playwright worker is missing.")]
+    [InlineData(true, "Playwright worker timed out.")]
+    public async Task BatchFailureRecordsTheCauseForEverySource(bool timeout, string expected)
+    {
+        using var fixture = new TestDatabase();
+        AddSecondSource(fixture.Db);
+        using var errors = new StringWriter();
+        var worker = new WorkerClient(Path.GetDirectoryName(fixture.Path)!);
+        var runner = new ScrapeRunner(timeout
+            ? (_, _) => Task.FromResult<WorkerRunResult>(new WorkerTimedOut())
+            : worker.RunAsync, _ => Task.CompletedTask);
+
+        Assert.Equal(1, await runner.RunAsync(fixture.Path, TextWriter.Null, errors));
+        Assert.Contains(expected, errors.ToString());
+        Assert.Equal(2L, fixture.Db.Scalar("""
+            SELECT failed FROM scrape_runs WHERE status='Failed' AND finished_at IS NOT NULL
+            """));
+        Assert.Equal(2L, fixture.Db.Scalar("""
+            SELECT COUNT(*) FROM scrape_results WHERE result_status='Failed' AND error=$error
+            """, ("$error", expected)));
+        Assert.Equal(0L, fixture.Db.Scalar("SELECT COUNT(*) FROM price_history"));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(2, 1)]
+    public async Task WriteFailureFinishesRunAndKeepsCommittedPrices(int rejectedSource, long committed)
+    {
+        using var fixture = new TestDatabase();
+        var db = fixture.Db;
+        AddSecondSource(db);
+        db.Execute("""
+            CREATE TRIGGER reject_result BEFORE INSERT ON scrape_results
+            WHEN NEW.source_id = (SELECT id FROM item_sources WHERE store='Rejected')
+            BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;
+            """);
+        db.Execute("UPDATE item_sources SET store='Rejected' WHERE id=$id", ("$id", rejectedSource));
+        var runner = new ScrapeRunner((_, _) => Completed(
+            new("item1", 1, true, 50, null, null),
+            new("item1", 2, true, 60, null, null)), _ => Task.CompletedTask);
+        using var errors = new StringWriter();
+
+        Assert.Equal(2, await runner.RunAsync(fixture.Path, TextWriter.Null, errors));
+        Assert.Contains("simulated write failure", errors.ToString());
+        var run = Assert.Single(db.Rows("SELECT * FROM scrape_runs WHERE id!='run1'"));
+        Assert.Equal("Failed", run["status"]);
+        Assert.NotNull(run["finished_at"]);
+        Assert.Equal(committed, run["successful"]);
+        Assert.Equal(2 - committed, run["failed"]);
+        Assert.Equal(committed, db.Scalar("SELECT COUNT(*) FROM price_history"));
+        Assert.Equal(committed, db.Scalar("SELECT COUNT(*) FROM scrape_results"));
+        Assert.Equal("Running", db.Scalar("SELECT status FROM scrape_runs WHERE id='run1'"));
+    }
+
+    [Fact]
+    public async Task FailedStatusUpdateDoesNotHideOriginalFailure()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Db.Execute("""
+            CREATE TRIGGER reject_finish BEFORE UPDATE ON scrape_runs
+            BEGIN SELECT RAISE(ABORT, 'status write failed'); END;
+            """);
+        var runner = new ScrapeRunner((_, _) => throw new IOException("fetch interrupted"), _ => Task.CompletedTask);
+        using var errors = new StringWriter();
+
+        Assert.Equal(2, await runner.RunAsync(fixture.Path, TextWriter.Null, errors));
+        Assert.Contains("fetch interrupted", errors.ToString());
+        Assert.Contains("status write failed", errors.ToString());
+    }
+
+    [Fact]
+    public async Task AlertStorageFailureDoesNotReclassifyCompletedRun()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Db.Execute("UPDATE tracked_items SET target_unit_price='100'; DROP TABLE price_alert_events;");
+        var runner = new ScrapeRunner((_, _) => Completed(new ScrapeResult("item1", 1, true, 50, null, null)),
+            _ => Task.CompletedTask);
+        using var errors = new StringWriter();
+
+        Assert.Equal(2, await runner.RunAsync(fixture.Path, TextWriter.Null, errors));
+        Assert.Contains("price_alert_events", errors.ToString());
+        Assert.Equal("Success", fixture.Db.Scalar("SELECT status FROM scrape_runs WHERE id!='run1'"));
     }
 
     [Theory]
@@ -71,7 +161,7 @@ public class ScrapeRunnerTests
         var runner = new ScrapeRunner((jobs, _) =>
         {
             Assert.Equal("2.5", Assert.Single(jobs).ComparisonQuantity);
-            return Task.FromResult<IReadOnlyList<ScrapeResult>>([new("item1", 1, true, 50, null, null)]);
+            return Completed(new ScrapeResult("item1", 1, true, 50, null, null));
         }, _ => Task.CompletedTask);
 
         Assert.Equal(0, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
@@ -83,7 +173,7 @@ public class ScrapeRunnerTests
     public async Task ScheduleLogAndExitCodeDescribeFailedRun()
     {
         using var fixture = new TestDatabase();
-        var runner = new ScrapeRunner((_, _) => Task.FromResult<IReadOnlyList<ScrapeResult>>([]),
+        var runner = new ScrapeRunner((_, _) => Completed(),
             _ => Task.CompletedTask);
         var root = Path.GetDirectoryName(fixture.Path)!;
         Assert.Equal(1, await ScrapeLauncher.RunAsync(root, fixture.Path, runner));
