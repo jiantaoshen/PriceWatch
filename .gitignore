@@ -26,3 +26,4 @@ __pycache__/
 /backend/**/TestResults/
 /tests/bin/
 /tests/obj/
+AGENTS.md

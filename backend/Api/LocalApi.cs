@@ -12,7 +12,7 @@ internal static class LocalApi
     private const int FormLimit = 32_768;
     private const int ScheduleLimit = 2_048;
 
-    public static WebApplication Build(string root, ScheduleManager scheduler, int port = Port)
+    public static WebApplication Build(string root, ScheduleManager scheduler, int port = Port, string? databasePath = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root });
         builder.WebHost.ConfigureKestrel(options =>
@@ -21,7 +21,7 @@ internal static class LocalApi
             options.Limits.MaxRequestBodySize = FormLimit;
         });
         var app = builder.Build();
-        var database = ScrapeLauncher.GetDatabasePath(root, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
+        var database = ScrapeLauncher.GetDatabasePath(root, databasePath ?? Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
         PriceDatabase.EnsureCreated(database);
         const string chatRoute = "/internal/chat/products";
         var chatKey = Environment.GetEnvironmentVariable("PRICEWATCH_CHAT_KEY");
@@ -80,15 +80,25 @@ internal static class LocalApi
             try { await next(context); }
             catch (BadHttpRequestException error) when (!context.Response.HasStarted)
             {
-                await Error(error.StatusCode == 413 ? "Request too large." : error.Message, error.StatusCode)
+                await Error(error.StatusCode == 413 ? "Request too large." : "Invalid HTTP request.", error.StatusCode)
                     .ExecuteAsync(context);
+            }
+            catch (PriceMutationException error) when (!context.Response.HasStarted)
+            {
+                var status = error.Failure switch
+                {
+                    MutationFailure.NotFound => StatusCodes.Status404NotFound,
+                    MutationFailure.Conflict => StatusCodes.Status409Conflict,
+                    _ => StatusCodes.Status400BadRequest,
+                };
+                await Error(error.Message, status).ExecuteAsync(context);
             }
             catch (Exception error) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
             {
-                var mutation = post && request.Path.StartsWithSegments("/api/mutations");
-                if (!mutation)
-                    app.Logger.LogError(error, "PriceWatch API request failed for {Path}", request.Path);
-                await Error(error.Message, mutation ? 400 : 500).ExecuteAsync(context);
+                app.Logger.LogError(error, "PriceWatch API request failed for {Method} {Path}. TraceId: {TraceId}",
+                    request.Method, request.Path, context.TraceIdentifier);
+                await Error("An unexpected server error occurred.", StatusCodes.Status500InternalServerError)
+                    .ExecuteAsync(context);
             }
         });
 
@@ -107,16 +117,17 @@ internal static class LocalApi
             // Require the exact path checked above, including when routing accepts a trailing slash.
             if (request.Path != chatRoute) return Error("Chat access denied.", 403);
             if (MediaType(request) != "application/x-www-form-urlencoded") return Error("Expected form data.", 415);
-            var form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
+            var form = await ReadFormAsync(request);
+            if (form is null) return Error("Invalid form data.", 400);
             using var db = OpenDatabase();
-            try { return Results.Json(new { id = new PriceMutations(db).CreateFromChat(form) }); }
-            catch (ArgumentException error) { return Error(error.Message, 400); }
+            return Results.Json(new { id = new PriceMutations(db).CreateFromChat(form) });
         });
         app.MapPost("/api/mutations/{operation}", async (HttpRequest request, string operation) =>
         {
             if (MediaType(request) != "application/x-www-form-urlencoded")
                 return Error("Expected form data.", 415);
-            var form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
+            var form = await ReadFormAsync(request);
+            if (form is null) return Error("Invalid form data.", 400);
             using var db = OpenDatabase();
             var redirect = new PriceMutations(db).Apply(operation, form);
             return redirect is null ? Error("Unknown operation.", 404) : Results.Json(new { redirect });
@@ -167,6 +178,12 @@ internal static class LocalApi
                 throw new FileNotFoundException($"SQLite database not found: {database}. See README.md.", database);
             return new(database);
         }
+    }
+
+    private static async Task<IFormCollection?> ReadFormAsync(HttpRequest request)
+    {
+        try { return await request.ReadFormAsync(request.HttpContext.RequestAborted); }
+        catch (InvalidDataException) { return null; }
     }
 
     private static bool SchedulerAvailable() =>

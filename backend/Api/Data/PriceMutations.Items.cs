@@ -8,7 +8,7 @@ internal sealed partial class PriceMutations
         if (!Guid.TryParse(Value(form, "draft_id"), out var draftId) || draftId == Guid.Empty
             || form.ContainsKey("id") || Text(form, "url") is null || Text(form, "store") is null
             || Price(Value(form, "target_price")) is not > 0)
-            throw new ArgumentException("Invalid product draft.");
+            throw new PriceMutationException("Invalid product draft.");
         var id = draftId.ToString();
         return db.Scalar("SELECT id FROM tracked_items WHERE id=$id", ("$id", id)) is null
             ? SaveItem(form, id)
@@ -22,9 +22,9 @@ internal sealed partial class PriceMutations
         var name = Required(form, "name");
         var currency = Required(form, "currency", 3).ToUpperInvariant();
         if (currency.Length != 3 || currency.Any(letter => letter is < 'A' or > 'Z'))
-            throw new ArgumentException("Currency must be a three-letter code.");
+            throw new PriceMutationException("Currency must be a three-letter code.");
         var unit = Text(form, "unit");
-        if (unit is { Length: > 80 }) throw new ArgumentException("Unit is too long.");
+        if (unit is { Length: > 80 }) throw new PriceMutationException("Unit is too long.");
         var quantity = Quantity(Value(form, "comparison_quantity"));
         var target = Price(Value(form, "target_price"));
         var enabled = Value(form, "tracking_enabled") == "on" ? 1 : 0;
@@ -51,7 +51,7 @@ internal sealed partial class PriceMutations
             UPDATE tracked_items SET name=$name,currency=$currency,unit=$unit,target_price=$target,
               comparison_quantity=$quantity,target_unit_price=$targetUnit,tracking_enabled=$enabled,updated_at=$now
             WHERE id=$id AND archived_at IS NULL
-            """, fields) == 0) throw new ArgumentException("Item not found.");
+            """, fields) == 0) throw new PriceMutationException("Item not found.", MutationFailure.NotFound);
         if (form.ContainsKey("current_source_id"))
         {
             long? expected = Value(form, "current_source_id") == "" ? null : CurrentSourceId(form);
@@ -82,7 +82,7 @@ internal sealed partial class PriceMutations
     {
         var item = Required(form, "item_id", 40);
         var tracking = db.Row("SELECT comparison_quantity,tracking_enabled FROM tracked_items WHERE id=$item", ("$item", item))
-            ?? throw new ArgumentException("Item not found.");
+            ?? throw new PriceMutationException("Item not found.", MutationFailure.NotFound);
         var source = ReadSource(form, (string)tracking["comparison_quantity"]!, Convert.ToInt32(tracking["tracking_enabled"], Invariant));
         GetCurrentSource(item, expected);
         InsertSource(item, source, expected, Now());
@@ -105,31 +105,31 @@ internal sealed partial class PriceMutations
         var sources = db.Rows("""
             SELECT id,store,url FROM item_sources WHERE item_id=$item AND archived_at IS NULL LIMIT 2
             """, ("$item", item));
-        if (sources.Count > 1) throw new ArgumentException("Archive the extra sources before changing the current source.");
+        if (sources.Count > 1) throw new PriceMutationException("Archive the extra sources before changing the current source.", MutationFailure.Conflict);
         var source = sources.FirstOrDefault();
         if ((long?)source?["id"] != expected)
-            throw new ArgumentException("The current source changed. Refresh this page and try again.");
+            throw new PriceMutationException("The current source changed. Refresh this page and try again.", MutationFailure.Conflict);
         return source;
     }
 
     private string ChangeSource(IFormCollection form, bool restore)
     {
         var item = Required(form, "item_id");
-        var source = Id(Value(form, "source_id")) ?? throw new ArgumentException("Invalid source.");
+        var source = Id(Value(form, "source_id")) ?? throw new PriceMutationException("Invalid source.");
         var now = Now();
         if (!restore)
             ArchiveSource(source, item, now);
         else
         {
             long? expected = form.ContainsKey("current_source_id") ? CurrentSourceId(form) : null;
-            if (expected == source) throw new ArgumentException("Archived source not found.");
+            if (expected == source) throw new PriceMutationException("Archived source not found.", MutationFailure.NotFound);
             GetCurrentSource(item, expected);
             if (expected is long old) ArchiveSource(old, item, now);
             if (db.Execute("""
                 UPDATE item_sources SET archived_at=NULL,scraping_enabled=0,updated_at=$now
                 WHERE id=$source AND item_id=$item AND archived_at IS NOT NULL
                 """, ("$now", now), ("$source", source), ("$item", item)) == 0)
-                throw new ArgumentException("Archived source not found.");
+                throw new PriceMutationException("Archived source not found.", MutationFailure.NotFound);
             db.Execute("UPDATE tracked_items SET tracking_enabled=0 WHERE id=$item", ("$item", item));
         }
         BestPrices.Refresh(db, item, now, "SourceChange");
@@ -139,15 +139,20 @@ internal sealed partial class PriceMutations
     private string SetArchived(string id, bool archived)
     {
         var now = Now();
-        db.Execute("""
+        if (db.Execute("""
             UPDATE tracked_items SET archived_at=$archived,tracking_enabled=0,updated_at=$now WHERE id=$item
-            """, ("$archived", archived ? now : null), ("$now", now), ("$item", id));
+            """, ("$archived", archived ? now : null), ("$now", now), ("$item", id)) == 0)
+            throw new PriceMutationException("Item not found.", MutationFailure.NotFound);
         return "/";
     }
 
-    private void ArchiveSource(long source, string item, string now) => db.Execute("""
-        UPDATE item_sources SET archived_at=$now,scraping_enabled=0,updated_at=$now WHERE id=$source AND item_id=$item
-        """, ("$now", now), ("$source", source), ("$item", item));
+    private void ArchiveSource(long source, string item, string now)
+    {
+        if (db.Execute("""
+            UPDATE item_sources SET archived_at=$now,scraping_enabled=0,updated_at=$now WHERE id=$source AND item_id=$item
+            """, ("$now", now), ("$source", source), ("$item", item)) == 0)
+            throw new PriceMutationException("Source not found.", MutationFailure.NotFound);
+    }
 
     private static Source ReadSource(IFormCollection form, string quantity, int enabled)
     {
@@ -156,13 +161,13 @@ internal sealed partial class PriceMutations
         if (url is not null)
         {
             if (url.Length > 2048 || url.Any(char.IsControl) || !Uri.TryCreate(url, UriKind.Absolute, out var address))
-                throw new ArgumentException("Invalid source URL.");
+                throw new PriceMutationException("Invalid source URL.");
             if (address.Scheme is not ("http" or "https") || address.Host.Length == 0
                 || address.UserInfo.Length != 0 || !address.IsDefaultPort)
-                throw new ArgumentException("Source URLs must use public HTTP(S) without credentials or custom ports.");
+                throw new PriceMutationException("Source URLs must use public HTTP(S) without credentials or custom ports.");
         }
         var note = Text(form, "note");
-        if (note is { Length: > 2000 }) throw new ArgumentException("Source note is too long.");
+        if (note is { Length: > 2000 }) throw new PriceMutationException("Source note is too long.");
         return new(store, url, url is null ? 0 : enabled, quantity, note);
     }
 }

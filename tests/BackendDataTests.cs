@@ -29,7 +29,8 @@ public class BackendDataTests
         Assert.Equal("example", source["store"]);
         Assert.Equal("https://example.se/product?variant=1", source["url"]);
         fields["id"] = "item1";
-        Assert.Throws<ArgumentException>(() => mutations.CreateFromChat(new FormCollection(fields)));
+        var invalid = Assert.Throws<PriceMutationException>(() => mutations.CreateFromChat(new FormCollection(fields)));
+        Assert.Equal(MutationFailure.Invalid, invalid.Failure);
     }
 
     [Fact]
@@ -51,8 +52,9 @@ public class BackendDataTests
         Assert.Equal("12.000000", product.Item["current_unit_price"]);
         Assert.Equal("Manual", Assert.Single(queries.ItemHistory(item, null)!.Items)["origin"]);
 
-        Assert.Throws<ArgumentException>(() => Apply("save-item", ("id", item), ("name", "Stale edit"),
+        var stale = Assert.Throws<PriceMutationException>(() => Apply("save-item", ("id", item), ("name", "Stale edit"),
             ("currency", "SEK"), ("current_source_id", "999"), ("store", "Other Shop")));
+        Assert.Equal(MutationFailure.Conflict, stale.Failure);
         Assert.Equal("Åpples", queries.Item(item)!.Item["name"]);
 
         Apply("replace-source", ("item_id", item), ("current_source_id", source), ("store", "Second Shop"),
@@ -88,7 +90,10 @@ public class BackendDataTests
             ["page"] = "2",
         });
 
-        Assert.Equal("/items/item1?page=2", new PriceMutations(fixture.Db).Apply("exclude-price", form));
+        var mutations = new PriceMutations(fixture.Db);
+        Assert.Equal("/items/item1?page=2", mutations.Apply("exclude-price", form));
+        var repeated = Assert.Throws<PriceMutationException>(() => mutations.Apply("exclude-price", form));
+        Assert.Equal(MutationFailure.Conflict, repeated.Failure);
         Assert.Equal("100.000000", queries.Item("item1")!.Item["current_unit_price"]);
         Assert.Equal(2, queries.ItemHistory("item1", null)!.Items.Count);
         Assert.Equal(1L, queries.ItemHistory("item1", null)!.Items[0]["excluded"]);

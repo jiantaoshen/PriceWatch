@@ -2,6 +2,15 @@ using System.Globalization;
 
 namespace PriceWatch.Scheduler;
 
+internal enum MutationFailure { Invalid, NotFound, Conflict }
+
+// Only fixed, client-safe messages belong in this exception.
+internal sealed class PriceMutationException(string message, MutationFailure failure = MutationFailure.Invalid)
+    : Exception(message)
+{
+    public MutationFailure Failure { get; } = failure;
+}
+
 internal sealed partial class PriceMutations(SqliteStore db)
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -28,12 +37,12 @@ internal sealed partial class PriceMutations(SqliteStore db)
         var price = Price(Value(form, "price"));
         var quantity = Quantity(Value(form, "quantity"));
         if (string.IsNullOrEmpty(item) || source is null || price is null)
-            throw new ArgumentException("Invalid price entry.");
+            throw new PriceMutationException("Invalid price entry.");
         var itemParameter = ("$item", item);
         var sourceParameter = ("$source", source.Value);
         if (db.Scalar("SELECT id FROM item_sources WHERE id=$source AND item_id=$item AND archived_at IS NULL",
             sourceParameter, itemParameter) is null)
-            throw new ArgumentException("Source does not belong to this item.");
+            throw new PriceMutationException("Source does not belong to this item.");
         var now = Now();
         db.Execute("""
             INSERT INTO price_history (item_id,source_id,price,quantity,unit_price,origin,recorded_at)
@@ -48,19 +57,19 @@ internal sealed partial class PriceMutations(SqliteStore db)
     private string ExcludePrice(IFormCollection form)
     {
         var item = Required(form, "item_id");
-        var price = Id(Value(form, "price_id")) ?? throw new ArgumentException("Invalid price history entry.");
+        var price = Id(Value(form, "price_id")) ?? throw new PriceMutationException("Invalid price history entry.");
         var parameter = ("$item", item);
         var result = db.Scalar("""
             SELECT p.scrape_result_id FROM price_history p
             JOIN scrape_results r ON r.id=p.scrape_result_id
-            WHERE p.id=$price AND p.item_id=$item AND r.result_status='Suspicious' AND r.review_status!='Rejected'
-            """, ("$price", price), parameter) ?? throw new ArgumentException("Active suspicious price not found.");
+            WHERE p.id=$price AND p.item_id=$item AND r.result_status='Suspicious'
+            """, ("$price", price), parameter) ?? throw new PriceMutationException("Active suspicious price not found.", MutationFailure.NotFound);
         var now = Now();
         if (db.Execute("""
             UPDATE scrape_results SET review_status='Rejected',reviewed_at=$now
             WHERE id=$id AND review_status!='Rejected'
             """, ("$now", now), ("$id", result)) == 0)
-            throw new ArgumentException("Price was already excluded.");
+            throw new PriceMutationException("Price was already excluded.", MutationFailure.Conflict);
         BestPrices.Refresh(db, item, now, "PriceExcluded");
         db.Execute("""
             UPDATE tracked_items SET previous_price=NULL,previous_quantity=NULL,previous_unit_price=NULL,
@@ -78,7 +87,7 @@ internal sealed partial class PriceMutations(SqliteStore db)
     {
         var value = Value(form, "current_source_id");
         return value is not null && value.All(char.IsAsciiDigit) && Id(value) is long id
-            ? id : throw new ArgumentException("Invalid current source. Refresh this page and try again.");
+            ? id : throw new PriceMutationException("Invalid current source. Refresh this page and try again.");
     }
 
     private static long? Id(string? value) =>
@@ -89,7 +98,7 @@ internal sealed partial class PriceMutations(SqliteStore db)
     {
         if (!decimal.TryParse(value ?? "1", NumberStyles.Float, Invariant, out var quantity)
             || quantity is < 0.0001m or > 10_000_000m)
-            throw new ArgumentException("Quantity must be between 0.0001 and 10,000,000.");
+            throw new PriceMutationException("Quantity must be between 0.0001 and 10,000,000.");
         return decimal.Round(quantity, 4, MidpointRounding.AwayFromZero);
     }
 
@@ -97,12 +106,12 @@ internal sealed partial class PriceMutations(SqliteStore db)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         if (!decimal.TryParse(value, NumberStyles.Float, Invariant, out var price) || price is < 0 or > 10_000_000_000m)
-            throw new ArgumentException("Invalid price.");
+            throw new PriceMutationException("Invalid price.");
         return decimal.Round(price, 4, MidpointRounding.AwayFromZero);
     }
 
     private static string Required(IFormCollection form, string key, int max = 500) =>
-        Text(form, key) is { } value && value.Length <= max ? value : throw new ArgumentException("Required text is empty or too long.");
+        Text(form, key) is { } value && value.Length <= max ? value : throw new PriceMutationException("Required text is empty or too long.");
     private static bool HasSourceFields(IFormCollection form) =>
         Text(form, "store") is not null || Text(form, "url") is not null || Text(form, "note") is not null;
     private static string? Value(IFormCollection form, string key) => form[key].FirstOrDefault();
