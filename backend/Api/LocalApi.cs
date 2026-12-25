@@ -104,14 +104,14 @@ internal static class LocalApi
 
         app.MapGet("/api/capabilities", () => Results.Json(new { scheduler = SchedulerAvailable() }));
         app.MapGet("/api/products", (HttpRequest request) =>
-            Read(query => query.Products(Parameter(request, "filter"), Parameter(request, "q"),
+            Read(request, query => query.Products(Parameter(request, "filter"), Parameter(request, "q"),
                 Parameter(request, "sort"), Parameter(request, "page"))));
-        app.MapGet("/api/items/{id}", (string id) => Read(query => query.Item(id)));
+        app.MapGet("/api/items/{id}", (HttpRequest request, string id) => Read(request, query => query.Item(id)));
         app.MapGet("/api/items/{id}/history", (HttpRequest request, string id) =>
-            Read(query => query.ItemHistory(id, Parameter(request, "page"))));
+            Read(request, query => query.ItemHistory(id, Parameter(request, "page"))));
         app.MapGet("/api/runs", (HttpRequest request) =>
-            Read(query => query.Runs(Parameter(request, "id"), Parameter(request, "page"), Parameter(request, "resultsPage"))));
-        app.MapGet("/api/notifications", (HttpRequest request) => Read(query => query.Alerts(Parameter(request, "page"))));
+            Read(request, query => query.Runs(Parameter(request, "id"), Parameter(request, "page"), Parameter(request, "resultsPage"))));
+        app.MapGet("/api/notifications", (HttpRequest request) => Read(request, query => query.Alerts(Parameter(request, "page"))));
         app.MapPost(chatRoute, async (HttpRequest request) =>
         {
             // Require the exact path checked above, including when routing accepts a trailing slash.
@@ -119,7 +119,7 @@ internal static class LocalApi
             if (MediaType(request) != "application/x-www-form-urlencoded") return Error("Expected form data.", 415);
             var form = await ReadFormAsync(request);
             if (form is null) return Error("Invalid form data.", 400);
-            using var db = OpenDatabase();
+            using var db = OpenDatabase(request);
             return Results.Json(new { id = new PriceMutations(db).CreateFromChat(form) });
         });
         app.MapPost("/api/mutations/{operation}", async (HttpRequest request, string operation) =>
@@ -128,14 +128,14 @@ internal static class LocalApi
                 return Error("Expected form data.", 415);
             var form = await ReadFormAsync(request);
             if (form is null) return Error("Invalid form data.", 400);
-            using var db = OpenDatabase();
+            using var db = OpenDatabase(request);
             var redirect = new PriceMutations(db).Apply(operation, form);
             return redirect is null ? Error("Unknown operation.", 404) : Results.Json(new { redirect });
         });
-        app.MapGet("/api/scheduler", async () =>
+        app.MapGet("/api/scheduler", async (CancellationToken cancellationToken) =>
         {
             if (!SchedulerAvailable()) return Error("Windows Task Scheduler is unavailable.", 501);
-            return ScheduleResponse(await scheduler.ExecuteAsync(new ScheduleCommand("status")));
+            return ScheduleResponse(await scheduler.ExecuteAsync(new ScheduleCommand("status"), cancellationToken));
         });
         app.MapPost("/api/scheduler", async (HttpRequest request) =>
         {
@@ -146,7 +146,7 @@ internal static class LocalApi
             if (command is InvalidSchedule invalid) return ScheduleResponse(invalid);
 
             await scheduleWrites.WaitAsync(cancellationToken);
-            try { return ScheduleResponse(await scheduler.ExecuteAsync(command)); }
+            try { return ScheduleResponse(await scheduler.ExecuteAsync(command, cancellationToken)); }
             finally { scheduleWrites.Release(); }
         });
         app.MapPost("/api/notifications/test", async () =>
@@ -165,18 +165,18 @@ internal static class LocalApi
         app.MapFallback("/{**path}", () => Error("API route not found.", 404));
         return app;
 
-        IResult Read<T>(Func<PriceQueries, T?> query) where T : class
+        IResult Read<T>(HttpRequest request, Func<PriceQueries, T?> query) where T : class
         {
-            using var db = OpenDatabase();
+            using var db = OpenDatabase(request);
             var result = query(new PriceQueries(db));
             return result is null ? Error("Item not found.", 404) : Results.Json(result);
         }
 
-        SqliteStore OpenDatabase()
+        SqliteStore OpenDatabase(HttpRequest request)
         {
             if (!File.Exists(database))
                 throw new FileNotFoundException($"SQLite database not found: {database}. See README.md.", database);
-            return new(database);
+            return new(database, request.HttpContext.RequestAborted);
         }
     }
 

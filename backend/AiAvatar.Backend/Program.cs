@@ -112,4 +112,4 @@ app.UseCors("LocalFrontend");
 app.MapHealthEndpoints();
 app.MapChatEndpoints();
 
-app.Run();
+await app.RunAsync();

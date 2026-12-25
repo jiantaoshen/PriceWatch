@@ -15,9 +15,9 @@ internal sealed class WorkerClient(string root)
     private static readonly UTF8Encoding Utf8 = new(false);
     private readonly string executable = Path.Combine(root, "backend", "PlaywrightWorker", "bin", "Release", "net11.0", "PlaywrightWorker.exe");
 
-    public async Task CheckAsync()
+    public async Task CheckAsync(CancellationToken cancellationToken = default)
     {
-        var response = await RunProcessAsync("--check-browser", null, TimeSpan.FromSeconds(15));
+        var response = await RunProcessAsync("--check-browser", null, TimeSpan.FromSeconds(15), cancellationToken);
         if (response.ExitCode != 0)
             throw new InvalidOperationException(response.Stderr.Trim() is { Length: > 0 } error
                 ? error : $"Playwright worker check failed with exit code {response.ExitCode}.");
@@ -48,8 +48,10 @@ internal sealed class WorkerClient(string root)
         }
     }
 
-    private async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(string? argument, string? input, TimeSpan limit)
+    private async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
+        string? argument, string? input, TimeSpan limit, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!File.Exists(executable))
             throw new FileNotFoundException("Playwright worker is missing. Run: dotnet build backend/Api -c Release", executable);
 
@@ -69,7 +71,8 @@ internal sealed class WorkerClient(string root)
             options.ArgumentList.Add(argument);
 
         using var child = Process.Start(options) ?? throw new InvalidOperationException("Could not start the Playwright worker.");
-        using var deadline = new CancellationTokenSource(limit);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(limit);
         var stdout = child.StandardOutput.ReadToEndAsync(deadline.Token);
         var stderr = child.StandardError.ReadToEndAsync(deadline.Token);
         try
@@ -86,6 +89,7 @@ internal sealed class WorkerClient(string root)
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
             Stop(child);
+            cancellationToken.ThrowIfCancellationRequested();
             throw new InvalidOperationException("Playwright worker timed out.");
         }
         catch (IOException)
@@ -100,7 +104,11 @@ internal sealed class WorkerClient(string root)
         if (!child.HasExited)
         {
             try { child.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) when (child.HasExited) { }
+            catch (InvalidOperationException) when (child.HasExited)
+            {
+                // The worker exited between HasExited and Kill.
+                return;
+            }
         }
     }
 

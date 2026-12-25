@@ -6,6 +6,7 @@ namespace PriceWatch.Scheduler.Tests;
 
 public sealed class ScheduleManagerTests : IDisposable
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
     private const string Owner = "S-1-5-21-1-2-3-1000";
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("pricewatch-schedule-");
     private readonly TaskFolder folder = new();
@@ -18,13 +19,13 @@ public sealed class ScheduleManagerTests : IDisposable
         File.Create(database).Dispose();
         var bin = root.CreateSubdirectory(Path.Combine("backend", "Api", "bin", "Release", "net11.0"));
         File.Create(Path.Combine(bin.FullName, "ScheduleManager.exe")).Dispose();
-        manager = new ScheduleManager(root.FullName, () => Task.CompletedTask);
+        manager = new ScheduleManager(root.FullName, _ => Task.CompletedTask);
     }
 
     [Fact]
     public async Task InvalidCommandReturnsBeforeConnectingToWindows()
     {
-        var result = await manager.ExecuteAsync(ScheduleCommand.Parse(["save", "bad", "daily", "Friday"]));
+        var result = await manager.ExecuteAsync(ScheduleCommand.Parse(["save", "bad", "daily", "Friday"]), Token);
         Assert.IsType<InvalidSchedule>(result.Value);
     }
 
@@ -77,7 +78,7 @@ public sealed class ScheduleManagerTests : IDisposable
         if (installed)
             folder.Task = MakeTask(Owner);
         var save = new ScheduleCommand("save", new TimeOnly(7, 45), true, ["Friday"]);
-        var result = await manager.ExecuteAsync(save, folder, Owner, installed ? null : database);
+        var result = await manager.ExecuteAsync(save, folder, Owner, installed ? null : database, Token);
         var status = Assert.IsType<TaskStatus>(result.Value);
         Assert.True(status.Managed);
         Assert.Equal("07:45", status.At);
@@ -96,15 +97,36 @@ public sealed class ScheduleManagerTests : IDisposable
     {
         if (before)
             folder.Task = MakeTask(Owner);
-        var changing = new ScheduleManager(root.FullName, () =>
+        var changing = new ScheduleManager(root.FullName, _ =>
         {
             folder.Task = after ? MakeTask(Owner, enabled: true) : null;
             return Task.CompletedTask;
         });
 
-        var result = await changing.ExecuteAsync(new("save"), folder, Owner, database);
+        var result = await changing.ExecuteAsync(new("save"), folder, Owner, database, Token);
         Assert.IsType<ScheduleChanged>(result.Value);
         Assert.Null(folder.RegistrationFlags);
+    }
+
+    [Fact]
+    public async Task CancellationDuringWorkerCheckPreventsRegistration()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var saving = new ScheduleManager(root.FullName, token =>
+        {
+            Assert.Equal(cancellation.Token, token);
+            return cancellation.CancelAsync();
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            saving.ExecuteAsync(new("save"), folder, Owner, database, cancellation.Token));
+        Assert.Null(folder.RegistrationFlags);
+    }
+
+    [Fact]
+    public async Task CancelledPreflightDoesNotStartTheWorker()
+    {
+        var worker = new WorkerClient(root.FullName);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.CheckAsync(new CancellationToken(true)));
     }
 
     [Fact]
@@ -130,18 +152,18 @@ public sealed class ScheduleManagerTests : IDisposable
     public async Task MissingDatabaseAndFailedWorkerRemainExceptionsAndPreventRegistration()
     {
         var workerError = new InvalidOperationException("Worker unavailable.");
-        var failing = new ScheduleManager(root.FullName, () => Task.FromException(workerError));
+        var failing = new ScheduleManager(root.FullName, _ => Task.FromException(workerError));
         var missing = await Assert.ThrowsAsync<FileNotFoundException>(
-            () => failing.ExecuteAsync(new("save"), folder, Owner, null));
+            () => failing.ExecuteAsync(new("save"), folder, Owner, null, Token));
         Assert.Equal(ScrapeLauncher.GetDatabasePath(root.FullName, null), missing.FileName);
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => failing.ExecuteAsync(new("save"), folder, Owner, database));
+            () => failing.ExecuteAsync(new("save"), folder, Owner, database, Token));
         Assert.Same(workerError, failure);
         Assert.Null(folder.RegistrationFlags);
     }
 
     private Task<ScheduleResult> ExecuteAsync(string operation) =>
-        manager.ExecuteAsync(new(operation), folder, Owner, database);
+        manager.ExecuteAsync(new(operation), folder, Owner, database, Token);
 
     private RegisteredTask MakeTask(string sid, bool enabled = false) =>
         new(new TaskDefinition(root.FullName).Create(new("save"), sid, database, enabled).ToString());

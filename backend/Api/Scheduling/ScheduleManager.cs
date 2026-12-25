@@ -7,7 +7,7 @@ using System.Xml.Linq;
 namespace PriceWatch.Scheduler;
 
 [SupportedOSPlatform("windows")]
-internal sealed class ScheduleManager(string root, Func<Task> checkWorker)
+internal sealed class ScheduleManager(string root, Func<CancellationToken, Task> checkWorker)
 {
     private const int CreateTask = 2;
     private const int UpdateTask = 4;
@@ -15,25 +15,27 @@ internal sealed class ScheduleManager(string root, Func<Task> checkWorker)
     private const int FileNotFound = unchecked((int)0x80070002);
     private readonly TaskDefinition definition = new(root);
 
-    public Task<ScheduleResult> ExecuteAsync(ScheduleCommandResult input) => input switch
+    public Task<ScheduleResult> ExecuteAsync(ScheduleCommandResult input, CancellationToken cancellationToken = default) => input switch
     {
         InvalidSchedule invalid => Task.FromResult<ScheduleResult>(invalid),
-        ScheduleCommand command => ExecuteOnWindowsAsync(command),
+        ScheduleCommand command => ExecuteOnWindowsAsync(command, cancellationToken),
     };
 
-    private Task<ScheduleResult> ExecuteOnWindowsAsync(ScheduleCommand command)
+    private Task<ScheduleResult> ExecuteOnWindowsAsync(ScheduleCommand command, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!)!;
         service.Connect();
         object folder = service.GetFolder(@"\");
         using var identity = WindowsIdentity.GetCurrent();
         var sid = identity.User?.Value ?? throw new InvalidOperationException("Could not identify the current Windows user.");
-        return ExecuteAsync(command, folder, sid, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
+        return ExecuteAsync(command, folder, sid, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"), cancellationToken);
     }
 
     internal async Task<ScheduleResult> ExecuteAsync(
-        ScheduleCommand command, object folder, string sid, string? configuredDatabase)
+        ScheduleCommand command, object folder, string sid, string? configuredDatabase, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var existing = GetTask(folder);
         if (command.Operation == "status")
             return Describe(existing, sid);
@@ -43,10 +45,11 @@ internal sealed class ScheduleManager(string root, Func<Task> checkWorker)
             return new UnmanagedTask(reason);
 
         if (command.Operation == "save")
-            return await SaveAsync(folder, command, original, sid, configuredDatabase);
+            return await SaveAsync(folder, command, original, sid, configuredDatabase, cancellationToken);
         if (existing is null)
             return new TaskNotInstalled();
 
+        cancellationToken.ThrowIfCancellationRequested();
         dynamic task = existing;
         switch (command.Operation)
         {
@@ -76,7 +79,8 @@ internal sealed class ScheduleManager(string root, Func<Task> checkWorker)
     }
 
     private async Task<ScheduleResult> SaveAsync(
-        object folder, ScheduleCommand command, XElement? original, string sid, string? configuredDatabase)
+        object folder, ScheduleCommand command, XElement? original, string sid, string? configuredDatabase,
+        CancellationToken cancellationToken)
     {
         var action = original?.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec");
         var dbPath = ScrapeLauncher.GetDatabasePath(root,
@@ -84,7 +88,8 @@ internal sealed class ScheduleManager(string root, Func<Task> checkWorker)
         if (!File.Exists(dbPath))
             throw new FileNotFoundException($"SQLite database not found: {dbPath}", dbPath);
 
-        await checkWorker();
+        await checkWorker(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Avoid overwriting changes made while the worker preflight was running.
         var current = GetTask(folder);
@@ -94,6 +99,7 @@ internal sealed class ScheduleManager(string root, Func<Task> checkWorker)
         var ns = TaskDefinition.Ns;
         var enabled = (bool?)original?.Element(ns + "Settings")?.Element(ns + "Enabled") ?? true;
         var xml = definition.Create(command, sid, dbPath, enabled).ToString(SaveOptions.DisableFormatting);
+        cancellationToken.ThrowIfCancellationRequested();
         ((dynamic)folder).RegisterTask(TaskDefinition.Name, xml, original is not null ? UpdateTask : CreateTask,
             sid, null, InteractiveToken, null);
 

@@ -21,7 +21,10 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
   const { chat, schedule, api } = await loadApis(t, "demo");
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected network request"); });
 
-  const archive = await chat.listConversations();
+  const { page, items: archive, hasNext } = await chat.listConversations();
+  assert.equal(page, 1);
+  assert.equal(hasNext, false);
+  assert.deepEqual(await chat.listConversations(2), { page: 2, items: [], hasNext: false });
   assert.equal(archive.length, 3);
   assert.equal(chat.initialConversation?.id, archive[0].id);
   assert.ok(await chat.getChatModelName(new AbortController().signal));
@@ -60,6 +63,22 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
   }
   await assert.rejects(schedule.updateSchedule({ operation: "save", frequency: "daily", at: "12:00", days: [] }), /local app/);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("archive requests forward page numbers and allow cancellation", async (t) => {
+  const { chat } = await loadApis(t, "test");
+  const controller = new AbortController();
+  const second = { page: 2, items: [], hasNext: false };
+  const fetch = t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
+    assert.equal(url, "/ai/api/conversations?page=2");
+    assert.equal(options?.signal, controller.signal);
+    options?.signal?.throwIfAborted();
+    return Response.json(second);
+  });
+  assert.deepEqual(await chat.listConversations(2, controller.signal), second);
+  controller.abort();
+  await assert.rejects(chat.listConversations(2, controller.signal), { name: "AbortError" });
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("local requests use the right proxy and preserve JSON, form and DELETE semantics", async (t) => {

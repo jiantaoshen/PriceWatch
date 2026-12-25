@@ -1,5 +1,5 @@
 // This component renders the conversation archive and session controls.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   LoaderCircleIcon,
   MessageSquareTextIcon,
@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { isDemo } from "@/lib/mode";
-import { deleteConversation, listConversations } from "@/features/chat/api";
+import { deleteConversation } from "@/features/chat/api";
+import { useConversationArchive } from "@/features/chat/hooks/use-conversation-archive";
 import type { ConversationArchiveItem } from "@/features/chat/types";
 
 interface ConversationSidebarProps {
@@ -36,40 +37,11 @@ export function ConversationSidebar({
   onSelectConversation,
   onNewConversation,
 }: ConversationSidebarProps) {
-  const [conversations, setConversations] = useState<ConversationArchiveItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { conversations, isLoading, hasNext, failed, loadMore, remove } = useConversationArchive(archiveRevision);
   const [conversationToDelete, setConversationToDelete] =
     useState<ConversationArchiveItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function refresh() {
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        const items = await listConversations(controller.signal);
-        setConversations(items);
-      } catch {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setError("Unable to load the local conversation archive. Please try again.");
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    void refresh();
-    return () => controller.abort();
-  }, [archiveRevision]);
 
   const dateFormatter = useMemo(
     () =>
@@ -98,9 +70,7 @@ export function ConversationSidebar({
 
     try {
       await deleteConversation(deletingConversation.id);
-      setConversations((current) =>
-        current.filter((item) => item.id !== deletingConversation.id),
-      );
+      remove(deletingConversation.id);
 
       if (activeConversationId === deletingConversation.id) {
         onNewConversation();
@@ -154,13 +124,7 @@ export function ConversationSidebar({
                 </div>
               )}
 
-              {error && (
-                <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-3 text-xs leading-5 text-destructive">
-                  {error}
-                </div>
-              )}
-
-              {!isLoading && !error && conversations.length === 0 && (
+              {!isLoading && !failed && conversations.length === 0 && (
                 <div className="rounded-2xl border border-dashed px-3 py-5 text-center text-sm text-muted-foreground">
                   No saved conversations yet.
                 </div>
@@ -218,6 +182,17 @@ export function ConversationSidebar({
                   </div>
                 );
               })}
+              {failed && (
+                <p role="alert" className="text-center text-sm text-destructive">
+                  Unable to load the conversation archive.
+                </p>
+              )}
+              {(hasNext || failed) && (
+                <Button type="button" variant="outline" disabled={isLoading || isDeleting} onClick={() => void loadMore()}>
+                  {isLoading && <LoaderCircleIcon className="animate-spin" />}
+                  {failed ? "Retry" : "Load more"}
+                </Button>
+              )}
             </div>
           </ScrollArea>
         </CardContent>

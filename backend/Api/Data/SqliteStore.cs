@@ -8,10 +8,13 @@ internal sealed class SqliteStore : IDisposable
     static SqliteStore() => SQLitePCL.Batteries_V2.Init();
 
     private readonly SqliteConnection connection;
+    private readonly CancellationToken cancellationToken;
     private SqliteTransaction? transaction;
 
-    public SqliteStore(string path)
+    public SqliteStore(string path, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        this.cancellationToken = cancellationToken;
         connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path,
@@ -47,7 +50,10 @@ internal sealed class SqliteStore : IDisposable
         using var rows = command.ExecuteReader();
         var results = new List<T>();
         while (rows.Read())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             results.Add(read(rows));
+        }
         return results;
     }
 
@@ -68,11 +74,13 @@ internal sealed class SqliteStore : IDisposable
 
     public T InTransaction<T>(Func<T> work)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var active = connection.BeginTransaction();
         transaction = active;
         try
         {
             var result = work();
+            cancellationToken.ThrowIfCancellationRequested();
             active.Commit();
             return result;
         }
@@ -86,6 +94,7 @@ internal sealed class SqliteStore : IDisposable
 
     private SqliteCommand CreateCommand(string sql, (string Name, object? Value)[] parameters)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var command = connection.CreateCommand();
         command.CommandText = sql;
         command.Transaction = transaction;

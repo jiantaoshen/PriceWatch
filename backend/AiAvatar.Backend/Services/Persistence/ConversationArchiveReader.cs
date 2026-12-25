@@ -7,13 +7,18 @@ namespace AiAvatar.Backend.Services.Persistence;
 
 public sealed class ConversationArchiveReader(AvatarDbContext db)
 {
-    public async Task<IReadOnlyList<ConversationArchiveItem>> ListAsync(
-        CancellationToken cancellationToken)
+    private const int PageSize = 30;
+    public const int MaxPage = int.MaxValue / PageSize + 1;
+
+    public async Task<ConversationArchivePage> ListAsync(int page, CancellationToken cancellationToken)
     {
-        return await db.Conversations
+        var items = await db.Conversations
             .AsNoTracking()
             .OrderByDescending(item => item.UpdatedAtUtc)
             .ThenByDescending(item => item.CreatedAtUtc)
+            .ThenByDescending(item => item.Id)
+            .Skip(checked((page - 1) * PageSize))
+            .Take(PageSize + 1)
             .Select(item => new ConversationArchiveItem(
                 item.Id,
                 item.Title,
@@ -22,6 +27,10 @@ public sealed class ConversationArchiveReader(AvatarDbContext db)
                 item.Messages.Count(message =>
                     message.Role == "user" || message.Role == "assistant")))
             .ToListAsync(cancellationToken);
+
+        var hasNext = items.Count > PageSize;
+        if (hasNext) items.RemoveAt(PageSize);
+        return new ConversationArchivePage(page, items, hasNext);
     }
 
     public async Task<bool> DeleteAsync(

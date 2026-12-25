@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AiAvatar.Backend.Data.Entities;
 using AiAvatar.Backend.Endpoints;
 using AiAvatar.Backend.Models;
 using AiAvatar.Backend.Services;
@@ -81,6 +82,70 @@ public sealed class ChatEndpointsTests
         Assert.Equal(StatusCodes.Status404NotFound, status);
         Assert.Equal(status, body.GetProperty("status").GetInt32());
         Assert.Contains(conversationId.ToString(), body.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task ArchivePaginatesTiedTimestampsAndReportsTheLastFullPage()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        await using var app = CreateApp(fixture);
+        var now = DateTime.UtcNow;
+        var conversations = Enumerable.Range(1, 60).Select(i => new ConversationEntity
+        {
+            Id = Guid.Parse($"00000000-0000-0000-0000-{i:D12}"),
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+        }).ToArray();
+        conversations[0].UpdatedAtUtc = now.AddMinutes(1);
+        conversations[0].Messages.Add(PersistenceTestFixture.Message(conversations[0].Id, Guid.NewGuid(), "user", "Hi", now));
+        fixture.Db.Conversations.AddRange(conversations);
+        await fixture.Db.SaveChangesAsync(Token);
+
+        var first = await GetArchiveAsync(app, "", 200);
+        var second = await GetArchiveAsync(app, "?page=2", 200);
+        Assert.Equal(1, first.GetProperty("page").GetInt32());
+        Assert.True(first.GetProperty("hasNext").GetBoolean());
+        Assert.Equal(2, second.GetProperty("page").GetInt32());
+        Assert.False(second.GetProperty("hasNext").GetBoolean());
+        var items = first.GetProperty("items");
+        Assert.Equal(30, items.GetArrayLength());
+        Assert.Equal(conversations[0].Id, items[0].GetProperty("id").GetGuid());
+        Assert.Equal(1, items[0].GetProperty("messageCount").GetInt32());
+        var ids = items.EnumerateArray().Concat(second.GetProperty("items").EnumerateArray())
+            .Select(item => item.GetProperty("id").GetGuid());
+        Assert.Equal(conversations.OrderByDescending(c => c.UpdatedAtUtc).ThenByDescending(c => c.Id).Select(c => c.Id), ids);
+
+        var empty = await GetArchiveAsync(app, "?page=3", 200);
+        Assert.Empty(empty.GetProperty("items").EnumerateArray());
+        Assert.False(empty.GetProperty("hasNext").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public async Task ArchiveRejectsInvalidOffsets(int page)
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        await using var app = CreateApp(fixture);
+        var error = await GetArchiveAsync(app, $"?page={page}", 400);
+        Assert.Equal("Invalid conversation page.", error.GetProperty("error").GetString());
+    }
+
+    private static async Task<JsonElement> GetArchiveAsync(WebApplication app, string query, int expectedStatus)
+    {
+        const string path = "/api/conversations";
+        var route = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>().Single(endpoint => endpoint.RoutePattern.RawText == path);
+        var context = new DefaultHttpContext { RequestServices = app.Services, RequestAborted = Token };
+        context.Request.Method = HttpMethods.Get;
+        context.Request.Path = path;
+        context.Request.QueryString = new QueryString(query);
+        using var output = new MemoryStream();
+        context.Response.Body = output;
+        await route.RequestDelegate!(context);
+        Assert.Equal(expectedStatus, context.Response.StatusCode);
+        return JsonSerializer.Deserialize<JsonElement>(output.ToArray());
     }
 
     private static WebApplication CreateApp(PersistenceTestFixture fixture)

@@ -42,10 +42,14 @@ public static class ChatEndpoints
         });
 
         endpoints.MapGet("/api/conversations", async (
+            int? page,
             ConversationArchiveReader archiveReader,
             CancellationToken cancellationToken) =>
         {
-            var conversations = await archiveReader.ListAsync(cancellationToken);
+            if (page is < 1 or > ConversationArchiveReader.MaxPage)
+                return Results.BadRequest(new { error = "Invalid conversation page." });
+
+            var conversations = await archiveReader.ListAsync(page ?? 1, cancellationToken);
             return Results.Ok(conversations);
         });
 

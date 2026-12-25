@@ -56,7 +56,7 @@ public sealed class LocalApiErrorTests
     private static WebApplication CreateApp(TestDatabase fixture)
     {
         var root = Path.GetDirectoryName(fixture.Path)!;
-        var scheduler = new ScheduleManager(root, () => Task.CompletedTask);
+        var scheduler = new ScheduleManager(root, _ => Task.CompletedTask);
         return LocalApi.Build(root, scheduler, port: 0, databasePath: fixture.Path);
     }
 

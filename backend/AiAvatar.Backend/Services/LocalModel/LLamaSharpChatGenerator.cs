@@ -17,12 +17,13 @@ public sealed class LLamaSharpChatGenerator(
     IOptions<LLamaSharpOptions> llamaOptions,
     IOptions<ChatModelOptions> chatOptions,
     IHostEnvironment environment,
-    ILogger<LLamaSharpChatGenerator> logger) : IChatGenerator, IProductIntentExtractor, IDisposable
+    ILogger<LLamaSharpChatGenerator> logger) : IChatGenerator, IProductIntentExtractor, IAsyncDisposable
 {
     private enum GenerationMode { Chat, Product }
 
     private readonly string _modelPath = Path.GetFullPath(llamaOptions.Value.ModelPath, environment.ContentRootPath);
     private readonly SemaphoreSlim _inferenceGate = new(1, 1);
+    private Task? _disposal;
     private readonly ConversationPromptCache _promptCache = new();
     private LLamaWeights? _weights;
     private LLamaContext? _context;
@@ -98,7 +99,7 @@ public sealed class LLamaSharpChatGenerator(
 
         try
         {
-            await _inferenceGate.WaitAsync(timeout.Token);
+            await EnterInferenceAsync(timeout.Token);
             try
             {
                 var parameters = new ModelParams(_modelPath)
@@ -299,13 +300,29 @@ public sealed class LLamaSharpChatGenerator(
         }
     }
 
-    public void Dispose()
+    // Queue the final wait under the same lock as admission so no inference can queue behind it.
+    private Task EnterInferenceAsync(CancellationToken token)
     {
-        _inferenceGate.Wait();
+        lock (_inferenceGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposal is not null, this);
+            return _inferenceGate.WaitAsync(token);
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        lock (_inferenceGate)
+            return new ValueTask(_disposal ??= ReleaseModelAsync());
+    }
+
+    private async Task ReleaseModelAsync()
+    {
+        await _inferenceGate.WaitAsync();
         try
         {
-            _context?.Dispose();
-            _weights?.Dispose();
+            try { _context?.Dispose(); }
+            finally { _weights?.Dispose(); }
         }
         finally
         {

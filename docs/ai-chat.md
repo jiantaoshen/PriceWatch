@@ -20,7 +20,7 @@ The paths below include the Vite `/ai` prefix. A direct call to the service on p
 | --- | --- |
 | `GET /ai/health` | Check backend status, provider, model file presence, name, and diagnostic message |
 | `POST /ai/api/chat` | Submit one user turn and return its committed reply |
-| `GET /ai/api/conversations` | List conversation titles, timestamps, and message counts |
+| `GET /ai/api/conversations?page=1` | Return `{ page, items, hasNext }` with up to 30 summaries, most recently updated first. Pages start at 1 and default to 1. Select **Load more** for the next page. |
 | `GET /ai/api/conversations/{id}` | Read a saved conversation and message-level model names |
 | `DELETE /ai/api/conversations/{id}` | Delete the conversation, invalidate cached context, and return HTTP 204 |
 

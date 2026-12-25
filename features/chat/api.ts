@@ -1,4 +1,5 @@
 import { jsonPost, request, requestJson } from "@/lib/http";
+import type { Page } from "@/lib/contracts";
 import { isDemo } from "@/lib/mode";
 import { createSampleConversations, sampleModel } from "./demo";
 import type { ChatRequest, ChatResponse, ConversationArchiveItem, ConversationSnapshot } from "./types";
@@ -20,11 +21,14 @@ export async function sendChatRequest(turn: ChatRequest, signal?: AbortSignal): 
   return requestJson<ChatResponse>(`${base}/api/chat`, jsonPost(turn, signal));
 }
 
-export async function listConversations(signal?: AbortSignal): Promise<ConversationArchiveItem[]> {
+export async function listConversations(page = 1, signal?: AbortSignal): Promise<Page<ConversationArchiveItem>> {
   if (isDemo) {
-    return samples.map(({ messages, ...item }) => ({ ...item, messageCount: messages.length }));
+    const items = page === 1
+      ? samples.map(({ messages, ...item }) => ({ ...item, messageCount: messages.length }))
+      : [];
+    return { page, items, hasNext: false };
   }
-  return requestJson<ConversationArchiveItem[]>(archive, { signal });
+  return requestJson<Page<ConversationArchiveItem>>(`${archive}?page=${page}`, { signal });
 }
 
 export async function getConversation(id: string, signal?: AbortSignal): Promise<ConversationSnapshot> {
