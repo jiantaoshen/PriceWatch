@@ -2,7 +2,7 @@ import { PageHeading } from "@/components/ui/typography";
 import { PriceAlerts } from "@/features/notifications/price-alerts";
 import { isDemo } from "@/lib/mode";
 
-export default function Notifications() {
+export function Notifications() {
   return (
     <>
       <PageHeading

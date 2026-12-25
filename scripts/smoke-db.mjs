@@ -32,7 +32,13 @@ try {
   db.exec("COMMIT");
   console.log("CRUD smoke test OK — all writes were on a temporary copy");
 } catch (error) {
-  try { db?.exec("ROLLBACK"); } catch { /* No active transaction. */ }
+  if (db?.isTransaction) {
+    try {
+      db.exec("ROLLBACK");
+    } catch (rollbackError) {
+      throw new AggregateError([error, rollbackError], "Smoke test and rollback both failed.");
+    }
+  }
   throw error;
 } finally {
   db?.close();

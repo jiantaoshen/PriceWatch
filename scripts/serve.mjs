@@ -49,17 +49,19 @@ function startBackend(name, executable, args, cwd) {
 
 async function waitForApi(name, url) {
   const deadline = Date.now() + 15_000;
+  let lastFailure;
   while (!stopping && Date.now() < deadline) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(500) });
       await response.body?.cancel();
       if (response.ok) return;
-    } catch {
-      // The service may still be starting.
+      lastFailure = `HTTP ${response.status}`;
+    } catch (error) {
+      lastFailure = error instanceof Error ? error.message : String(error);
     }
     await delay(150);
   }
-  if (!stopping) throw new Error(`${name} did not become ready at ${url}.`);
+  if (!stopping) throw new Error(`${name} did not become ready at ${url}. Last check failed: ${lastFailure}`);
 }
 
 process.once("SIGINT", () => stop(130));

@@ -40,7 +40,8 @@ internal sealed class GuardedRoutes(PublicNetworkGuard guard, IAPIRequestContext
             }
             catch (PlaywrightException)
             {
-                // Navigation can end before a pending route is aborted.
+                // Navigation can end before the abort completes. Never retry the request.
+                Console.Error.WriteLine("Playwright could not abort the intercepted request.");
             }
         }
     }

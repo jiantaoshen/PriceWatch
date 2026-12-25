@@ -102,7 +102,8 @@ internal static class BrowserScraper
         }
         catch (PlaywrightException)
         {
-            // The context may have already closed.
+            if (!popup.IsClosed)
+                Console.Error.WriteLine("Playwright could not close a popup.");
         }
     }
 
@@ -115,6 +116,7 @@ internal static class BrowserScraper
         catch (PlaywrightException)
         {
             // The socket never connects to the server unless ConnectToServer is called.
+            Console.Error.WriteLine("Playwright could not close a blocked WebSocket.");
         }
     }
 }

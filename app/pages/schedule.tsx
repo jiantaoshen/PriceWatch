@@ -2,7 +2,7 @@ import { ScheduleControl } from "@/features/schedule/schedule-control";
 import { PageHeading } from "@/components/ui/typography";
 import { isDemo } from "@/lib/mode";
 
-export default function Schedule() {
+export function Schedule() {
   return (
     <>
       <PageHeading

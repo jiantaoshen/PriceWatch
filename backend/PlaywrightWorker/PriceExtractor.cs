@@ -34,6 +34,7 @@ internal static partial class PriceExtractor
             catch (PlaywrightException)
             {
                 // Dynamic pages can replace a meta tag between Count and GetAttribute.
+                continue;
             }
         }
         return (null, null);
@@ -52,6 +53,7 @@ internal static partial class PriceExtractor
             catch (JsonException)
             {
                 // Malformed blocks are common on pages with several JSON-LD scripts.
+                continue;
             }
         }
 

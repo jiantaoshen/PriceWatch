@@ -28,6 +28,21 @@ public class GuardedRoutesTests
     }
 
     [Fact]
+    public async Task NavigationStaysBlockedWhenTheRouteClosesBeforeAbort()
+    {
+        var fixture = new RouteFixture();
+        fixture.Enqueue(302, new() { ["location"] = "http://127.0.0.1/" });
+
+        await fixture.HandleAsync(routeClosed: true);
+
+        Assert.True(fixture.Routes.NavigationBlocked);
+        Assert.Single(fixture.Fetches);
+        Assert.Equal("blockedbyclient", fixture.Aborted);
+        Assert.Null(fixture.Fulfilled);
+        Assert.Equal(1, fixture.Disposed);
+    }
+
+    [Fact]
     public async Task PublicRedirectDropsOriginCredentialsAndDisablesAutomaticRedirects()
     {
         var fixture = new RouteFixture();
@@ -136,7 +151,7 @@ public class GuardedRoutesTests
             return ValueTask.CompletedTask;
         }
 
-        public Task HandleAsync(string resourceType = "document")
+        public Task HandleAsync(string resourceType = "document", bool routeClosed = false)
         {
             var request = TestDouble.Create<IRequest>((method, _) => method switch
             {
@@ -156,7 +171,10 @@ public class GuardedRoutesTests
                 switch (method)
                 {
                     case "get_Request": return request;
-                    case nameof(IRoute.AbortAsync): Aborted = (string)args[0]!; break;
+                    case nameof(IRoute.AbortAsync):
+                        Aborted = (string)args[0]!;
+                        if (routeClosed) throw new PlaywrightException("Route closed.");
+                        break;
                     case nameof(IRoute.FulfillAsync): Fulfilled = (RouteFulfillOptions)args[0]!; break;
                     default: throw new NotSupportedException(method);
                 }
