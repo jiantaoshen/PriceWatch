@@ -36,7 +36,6 @@
   "exclude": [
     "node_modules",
     "dist",
-    "dist-demo",
-    ".next"
+    "dist-demo"
   ]
 }

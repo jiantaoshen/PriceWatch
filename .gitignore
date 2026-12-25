@@ -1,6 +1,5 @@
 # Generated assets, installed dependencies, secrets and personal price data.
 node_modules/
-.next/
 /dist/
 /dist-demo/
 /.vercel/
@@ -14,13 +13,6 @@ __pycache__/
 .pytest_cache/
 *.pyc
 *.log
-/scraper/PlaywrightWorker/bin/
-/scraper/PlaywrightWorker/obj/
-/scraper/PlaywrightWorker.Tests/bin/
-/scraper/PlaywrightWorker.Tests/obj/
-/scraper/PlaywrightWorker.Tests/TestResults/
-/scheduler/bin/
-/scheduler/obj/
 /backend/**/bin/
 /backend/**/obj/
 /backend/**/TestResults/
