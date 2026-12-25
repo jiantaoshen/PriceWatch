@@ -20,7 +20,7 @@ public static class ChatEndpoints
             var validationError = ChatRequestValidator.Validate(request, contextPolicy);
             if (validationError is not null)
             {
-                return Results.BadRequest(new { error = validationError });
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, detail: validationError);
             }
 
             var result = await chatTurnService.ExecuteAsync(
@@ -47,7 +47,7 @@ public static class ChatEndpoints
             CancellationToken cancellationToken) =>
         {
             if (page is < 1 or > ConversationArchiveReader.MaxPage)
-                return Results.BadRequest(new { error = "Invalid conversation page." });
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "Invalid conversation page.");
 
             var conversations = await archiveReader.ListAsync(page ?? 1, cancellationToken);
             return Results.Ok(conversations);
@@ -63,7 +63,7 @@ public static class ChatEndpoints
                 cancellationToken);
 
             return conversation is null
-                ? Results.NotFound()
+                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, detail: "Conversation not found.")
                 : Results.Ok(conversation);
         });
 
@@ -82,7 +82,7 @@ public static class ChatEndpoints
             var deleted = await archiveReader.DeleteAsync(conversationId, cancellationToken);
             if (!deleted)
             {
-                return Results.NotFound();
+                return Results.Problem(statusCode: StatusCodes.Status404NotFound, detail: "Conversation not found.");
             }
 
             generator.InvalidateConversation(conversationId);

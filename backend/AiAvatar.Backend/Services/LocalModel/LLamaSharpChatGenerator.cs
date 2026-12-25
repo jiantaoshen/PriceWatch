@@ -7,6 +7,7 @@ using AiAvatar.Backend.Options;
 using AiAvatar.Backend.Services.Products;
 using LLama;
 using LLama.Common;
+using LLama.Exceptions;
 using LLama.Native;
 using LLama.Sampling;
 using Microsoft.Extensions.Options;
@@ -74,7 +75,7 @@ public sealed class LLamaSharpChatGenerator(
         }
         catch (Exception error) when (error is JsonException or LocalDependencyTimeoutException or LocalDependencyUnavailableException)
         {
-            logger.LogWarning("Product extraction failed ({Reason}). Using local rules.", error.GetType().Name);
+            logger.LogWarning(error, "Product extraction failed. Using local rules.");
             return null;
         }
     }
@@ -132,7 +133,7 @@ public sealed class LLamaSharpChatGenerator(
                 var promptTokens = context.Tokenize(prompt, addBos: true, special: true);
                 if (promptTokens.Length == 0 || promptTokens.Length + chatOptions.Value.MaxOutputTokens > context.ContextSize)
                 {
-                    throw new InvalidOperationException("The rendered chat prompt does not fit the configured context window.");
+                    throw new ContextOverflowException("The rendered chat prompt does not fit the configured context window.");
                 }
 
                 var reusedTokens = _promptCache.BeginPrompt(conversationId, promptTokens);
@@ -231,19 +232,29 @@ public sealed class LLamaSharpChatGenerator(
                 _inferenceGate.Release();
             }
         }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new LocalDependencyTimeoutException(
                 "LLamaSharp", "The local model took too long to respond.",
                 "LLamaSharp exceeded the 120 second inference timeout.", exception);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (IsModelFailure(exception) ||
+            exception is ObjectDisposedException && _disposal is not null)
         {
             throw new LocalDependencyUnavailableException(
                 "LLamaSharp", "The local model could not generate a reply. Check the GGUF file and backend logs.",
                 $"LLamaSharp failed for '{_modelPath}': {exception.Message}", exception);
         }
     }
+
+    internal static bool IsModelFailure(Exception error) => error switch
+    {
+        IOException or UnauthorizedAccessException or ContextOverflowException or UnknownDeviceException => true,
+        RuntimeError and not GetLogitsInvalidIndexException => true,
+        DllNotFoundException or EntryPointNotFoundException or BadImageFormatException => true,
+        TypeInitializationException { InnerException: { } inner } => IsModelFailure(inner),
+        _ => false,
+    };
 
     public void ConfirmConversation(Guid promptCacheTicket, Guid conversationId) =>
         _promptCache.Confirm(promptCacheTicket, conversationId);
@@ -273,7 +284,7 @@ public sealed class LLamaSharpChatGenerator(
         cancellationToken.ThrowIfCancellationRequested();
         if (result != DecodeResult.Ok)
         {
-            throw new InvalidOperationException($"LLamaSharp decode failed with {result}.");
+            throw new LLamaDecodeError(result);
         }
 
         batch.Clear();

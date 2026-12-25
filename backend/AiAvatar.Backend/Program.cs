@@ -74,14 +74,7 @@ builder.Services.AddHttpClient<PriceWatchClient>(client =>
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
 builder.Services.AddSingleton<ConversationTurnGate>();
 
-builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
-    };
-});
-builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddApiErrors();
 
 builder.Services.AddCors(options =>
 {
@@ -107,7 +100,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await database.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
 }
 
-app.UseExceptionHandler();
+app.UseApiErrors();
 app.UseCors("LocalFrontend");
 app.MapHealthEndpoints();
 app.MapChatEndpoints();

@@ -88,3 +88,5 @@ PriceWatch claims each eligible `best_price_state_id` once with `INSERT OR IGNOR
 Windows receives at most one summary per run. It lists up to three products with prices and targets. `Sent` means the app submitted the notification through `NotifyIcon.ShowBalloonTip`. Windows can suppress banners, including during Do Not Disturb. A delivery error records `Failed` and preserves the scrape results.
 
 Open **Notifications** to inspect history or choose **Send test notification**. The test uses the same desktop mechanism without adding a database event. The equivalent CLI command is `.\backend\Api\bin\Release\net11.0\ScheduleManager.exe notification-test`.
+
+The notification form displays a delivery failure inline. Scrape and notification history show public messages, including for older records that contain raw exceptions. For diagnostics, check the terminal or the scheduled run's stderr log. Existing database records are left unchanged.

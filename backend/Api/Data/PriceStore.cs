@@ -18,22 +18,23 @@ internal sealed class PriceStore(SqliteStore db)
         decimal? unit = null;
         var quantityValid = TryNumber(job.ComparisonQuantity, out var quantity) && quantity > 0 && quantity <= Maximum;
         if (result?.Ok != true)
-            error = string.IsNullOrEmpty(result?.Error) ? (result is null ? "Worker returned no result" : "Scraper returned no price") : result.Error;
+            error = result is null ? ScrapeErrors.NoResult
+                : string.IsNullOrEmpty(result.Error) ? ScrapeErrors.NoPrice : ScrapeErrors.PublicMessage(result.Error);
         else if (result.Price is not double value || !TryNumber(value.ToString("R", CultureInfo.InvariantCulture), out var raw)
             || raw < 0 || raw > Maximum)
-            error = "Price must be a finite, nonnegative number";
+            error = ScrapeErrors.InvalidPrice;
         else if (!quantityValid)
-            error = "Comparison quantity must be greater than zero and within the supported range.";
+            error = ScrapeErrors.InvalidQuantity;
         else
         {
             price = decimal.Round(raw, 4);
             if (price <= 0)
             {
                 unit = 0;
-                error = "Scraped price must be greater than zero";
+                error = ScrapeErrors.NonPositivePrice;
             }
             else if (price > quantity * Maximum)
-                error = "Unit price is outside the supported range.";
+                error = ScrapeErrors.InvalidUnitPrice;
             else
                 unit = price / quantity;
         }
@@ -65,7 +66,7 @@ internal sealed class PriceStore(SqliteStore db)
             VALUES ($run,$item,$source,$price,$quantity,$unit,$status,$error,$reason,'NotRequired',$when,$now)
             RETURNING id
             """, ("$run", runId), item, source, storedPrice, storedQuantity, storedUnit, ("$status", status),
-            ("$error", error is null ? null : error[..Math.Min(error.Length, 1000)]), ("$reason", suspicious),
+            ("$error", error), ("$reason", suspicious),
             observed, ("$now", SqliteStore.Now()));
         if (error is null)
         {

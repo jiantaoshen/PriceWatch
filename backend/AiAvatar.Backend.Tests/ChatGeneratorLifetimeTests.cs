@@ -8,6 +8,19 @@ namespace AiAvatar.Backend.Tests;
 public sealed class ChatGeneratorLifetimeTests
 {
     [Fact]
+    public void OnlyRecognizedModelFailuresAreTranslated()
+    {
+        Assert.True(LLamaSharpChatGenerator.IsModelFailure(new FileNotFoundException()));
+        Assert.True(LLamaSharpChatGenerator.IsModelFailure(new LLama.Exceptions.RuntimeError("model error")));
+        Assert.True(LLamaSharpChatGenerator.IsModelFailure(
+            new TypeInitializationException("native", new DllNotFoundException())));
+        Assert.False(LLamaSharpChatGenerator.IsModelFailure(new InvalidOperationException()));
+        Assert.False(LLamaSharpChatGenerator.IsModelFailure(new NullReferenceException()));
+        Assert.False(LLamaSharpChatGenerator.IsModelFailure(new OperationCanceledException()));
+        Assert.False(LLamaSharpChatGenerator.IsModelFailure(new LLama.Exceptions.GetLogitsInvalidIndexException(3)));
+    }
+
+    [Fact]
     public async Task CancelledInferenceAndRepeatedShutdownDoNotLoadTheModel()
     {
         var builder = WebApplication.CreateSlimBuilder();

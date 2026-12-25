@@ -3,6 +3,21 @@ namespace PriceWatch.Scheduler.Tests;
 public class PriceStoreTests
 {
     [Fact]
+    public void WorkerAndHistoricalDiagnosticsStayOutOfPublicResults()
+    {
+        using var fixture = new TestDatabase();
+        const string diagnostic = "internal browser exception with private path";
+        const string safe = "Product check failed. See the scrape log for details.";
+        Assert.Equal("Failed", fixture.Save(null, error: diagnostic));
+        Assert.Equal(safe, fixture.Db.Scalar("SELECT error FROM scrape_results"));
+        var queries = new PriceQueries(fixture.Db);
+        fixture.Db.Execute("UPDATE scrape_results SET error=$error", ("$error", diagnostic));
+        Assert.Equal(safe, Assert.Single(queries.Runs("run1", null, null).Results!.Items)["error"]);
+        fixture.Db.Execute("UPDATE scrape_results SET error=$error", ("$error", ScrapeErrors.Exited(2)));
+        Assert.Equal("Playwright worker exited with code 2.", Assert.Single(queries.Runs("run1", null, null).Results!.Items)["error"]);
+    }
+
+    [Fact]
     public void SavesExactPriceAndBestOffer()
     {
         using var fixture = new TestDatabase();

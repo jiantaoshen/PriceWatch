@@ -15,7 +15,8 @@ internal static class LocalApi
     public static WebApplication Build(string root, ScheduleManager scheduler, int port = Port, string? databasePath = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root });
-        builder.Services.AddProblemDetails();
+        builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+            context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier);
         builder.Services.AddExceptionHandler<ApiExceptionHandler>();
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -138,10 +139,10 @@ internal static class LocalApi
                 await WindowsNotification.SendAsync(WindowsNotification.TestItems);
                 return Results.Json(new { redirect = "/notifications?message=sent" });
             }
-            catch (Exception error)
+            catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
             {
                 app.Logger.LogError(error, "Windows notification test failed");
-                return Results.Json(new { redirect = "/notifications?message=error" });
+                return Error(PriceAlerts.DeliveryError, StatusCodes.Status503ServiceUnavailable);
             }
         });
         app.MapFallback("/{**path}", () => Error("API route not found.", 404));
@@ -228,5 +229,5 @@ internal static class LocalApi
         body.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     private static string? Parameter(HttpRequest request, string name) => request.Query[name].FirstOrDefault();
     private static string? MediaType(HttpRequest request) => request.ContentType?.Split(';', 2)[0].Trim().ToLowerInvariant();
-    internal static IResult Error(string error, int statusCode) => Results.Json(new { error }, statusCode: statusCode);
+    internal static IResult Error(string message, int statusCode) => Results.Problem(detail: message, statusCode: statusCode);
 }

@@ -16,7 +16,7 @@ Chat and PriceWatch initially had separate frontend setups. A single Vite projec
 
 As the app grew, feature-specific hooks and types ended up in different parts of the tree. Grouping them under `features/` makes a change to one domain easier to follow. The Schedule refactor separated task state and requests from the status panel and form. Files have focused responsibilities without a fixed line-count limit.
 
-The HTTP helpers support both PriceWatch's `error` field and the AI service's Problem Details format. Explicit domain types replaced the frontend's generic `Row` dictionary so TypeScript can catch misspelled fields. Shared types still account for decimal text returned by SQLite and numbers used by the demo.
+Both APIs use Problem Details. The HTTP helpers also accept the legacy `error` field and hide raw proxy diagnostics. Explicit domain types replaced the frontend's generic `Row` dictionary so TypeScript can catch misspelled fields. Shared types still account for decimal text returned by SQLite and numbers used by the demo.
 
 ### Custom controls to shadcn/ui and Tailwind CSS
 

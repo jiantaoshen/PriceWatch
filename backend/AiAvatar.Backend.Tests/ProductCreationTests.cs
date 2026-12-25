@@ -7,6 +7,7 @@ using AiAvatar.Backend.Services.Persistence;
 using AiAvatar.Backend.Services.Products;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AiAvatar.Backend.Tests;
 
@@ -156,6 +157,80 @@ public sealed class ProductCreationTests
         Assert.Equal(3m, handler.Quantity);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Conflict)]
+    public async Task RejectedDraftMustChangeBeforeAnotherSubmission(HttpStatusCode status)
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        var handler = new ProductHandler { Respond = () => new(status) { Content = new StringContent("internal detail") } };
+        using var http = Client(handler);
+        var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
+            new ConversationTurnGate(), Service(fixture, http));
+        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "newitem: https://example.se Notebook price 20"));
+        Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(start.ConversationId, Guid.NewGuid(), message));
+        var rejected = await Send("ok");
+        Assert.Equal("invalid", rejected.ProductAction?.Status);
+        Assert.DoesNotContain("internal detail", rejected.Content);
+        Assert.Equal("invalid", (await Send("ok")).ProductAction?.Status);
+        Assert.Single(handler.Ids);
+
+        var edited = await Send("price 30");
+        Assert.Equal("preview", edited.ProductAction?.Status);
+        Assert.NotEqual(handler.Ids[0], edited.ProductAction!.Draft!.Id);
+        handler.Respond = null;
+        Assert.Equal("created", (await Send("ok")).ProductAction?.Status);
+        Assert.Equal(30m, handler.Price);
+        Assert.Equal(edited.ProductAction.Draft.Id, handler.Ids[1]);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task UnavailableServiceKeepsPreviewAndCannotEraseAnEarlierUnknownOutcome(HttpStatusCode status)
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        var handler = new ProductHandler { Respond = () => new(status) };
+        using var http = Client(handler);
+        var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
+            new ConversationTurnGate(), Service(fixture, http));
+        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "newitem: https://example.se Notebook price 20"));
+        Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(start.ConversationId, Guid.NewGuid(), message));
+        var unavailable = await Send("ok");
+        Assert.Equal("preview", unavailable.ProductAction?.Status);
+        Assert.Contains("npm run dev", unavailable.ProductAction?.Notice);
+        handler.Respond = () => new(HttpStatusCode.InternalServerError);
+        Assert.Equal("retry", (await Send("ok")).ProductAction?.Status);
+        handler.Respond = () => new(status);
+        Assert.Equal("retry", (await Send("ok")).ProductAction?.Status);
+        Assert.Equal("retry", (await Send("price 30")).ProductAction?.Status);
+        handler.Respond = null;
+        Assert.Equal("created", (await Send("ok")).ProductAction?.Status);
+        Assert.Equal(20m, handler.Price);
+        Assert.All(handler.Ids, id => Assert.Equal(start.ProductAction!.Draft!.Id, id));
+    }
+
+    [Fact]
+    public async Task InvalidSuccessBodiesAndTimeoutLeaveTheOutcomeUnknown()
+    {
+        var handler = new ProductHandler();
+        using var http = Client(handler);
+        var config = new ConfigurationManager();
+        var client = new PriceWatchClient(http, config, NullLogger<PriceWatchClient>.Instance);
+        var draft = new ProductDraft(Guid.NewGuid(), "Book", "https://example.se", "Shop", 20m);
+        Assert.IsType<ProductUnavailable>((await client.CreateAsync(draft, Token)).Value);
+        Assert.Empty(handler.Ids);
+        config["PRICEWATCH_CHAT_KEY"] = "test-key";
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.CreateAsync(draft, new CancellationToken(true)));
+        Assert.Empty(handler.Ids);
+        handler.Respond = () => new(HttpStatusCode.OK) { Content = new StringContent("not JSON") };
+        Assert.IsType<ProductOutcomeUnknown>((await client.CreateAsync(draft, Token)).Value);
+        handler.Respond = () => new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = Guid.NewGuid() }) };
+        Assert.IsType<ProductOutcomeUnknown>((await client.CreateAsync(draft, Token)).Value);
+        handler.Respond = () => throw new TaskCanceledException();
+        Assert.IsType<ProductOutcomeUnknown>((await client.CreateAsync(draft, Token)).Value);
+    }
+
     private static async Task<ChatResponse> ExecuteOkAsync(
         ChatTurnService turns,
         ChatRequest request)
@@ -169,13 +244,14 @@ public sealed class ProductCreationTests
     private static ProductCreationService Service(PersistenceTestFixture fixture, HttpClient http)
     {
         var config = new ConfigurationManager { ["PRICEWATCH_CHAT_KEY"] = "test-key" };
-        return new ProductCreationService(fixture.Db, new PriceWatchClient(http, config));
+        return new ProductCreationService(fixture.Db, new PriceWatchClient(http, config, NullLogger<PriceWatchClient>.Instance));
     }
 
     private sealed class ProductHandler : HttpMessageHandler
     {
         public List<Guid> Ids { get; } = [];
         public bool Fail { get; set; }
+        public Func<HttpResponseMessage>? Respond { get; set; }
         public decimal Price { get; private set; }
         public decimal Quantity { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -188,7 +264,7 @@ public sealed class ProductCreationTests
             Quantity = decimal.Parse(form["comparison_quantity"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
             Assert.Equal("on", form["tracking_enabled"].ToString());
             if (Fail) throw new HttpRequestException();
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id }) };
+            return Respond?.Invoke() ?? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id }) };
         }
     }
 }

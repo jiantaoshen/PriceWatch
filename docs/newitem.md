@@ -55,4 +55,6 @@ If the model is unavailable, use one short command per message, such as `price -
 
 Chat keeps previews in the AI database. Reopen the conversation to continue. After confirmation, the local PriceWatch API saves the product and source together. This does not start a scrape or change the schedule.
 
-If the save result is unknown, check **Products** and reply `ok` in the same conversation to retry with the same product ID. Cancelling stops retries and cannot undo a completed write. Start both backends with `npm run dev` so they share the temporary key required for saving.
+If PriceWatch rejects the product details, correct the draft and confirm the revised preview. Repeating `ok` alone will not submit the rejected draft again. If the service is unavailable or access is denied, the preview stays open. Start both backends with `npm run dev` so they share the temporary key, then confirm again.
+
+If the save result is unknown, check **Products** and reply `ok` in the same conversation to retry with the same product ID. A later unsuccessful retry keeps that ID and the original draft locked. Cancelling stops retries and cannot undo a completed write.

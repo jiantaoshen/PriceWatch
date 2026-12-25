@@ -2,6 +2,8 @@ namespace PriceWatch.Scheduler;
 
 internal static class PriceAlerts
 {
+    public const string DeliveryError = "Windows notification failed. Check your desktop session and notification settings.";
+
     public static async Task<int> SendAsync(SqliteStore db, string started,
         Func<IReadOnlyList<NotificationItem>, Task> deliver, TextWriter errors)
     {
@@ -31,8 +33,8 @@ internal static class PriceAlerts
         try { await deliver(pending.Select(candidate => candidate.Item).ToArray()); }
         catch (Exception failure)
         {
-            error = failure.Message[..Math.Min(failure.Message.Length, 500)];
-            await errors.WriteLineAsync($"Windows price notification failed: {error}");
+            error = DeliveryError;
+            await errors.WriteLineAsync($"Windows price notification failed: {failure}");
         }
 
         var sentAt = error is null ? SqliteStore.Now() : null;

@@ -67,7 +67,7 @@ internal sealed class ScrapeRunner(
             {
                 WorkerCompleted completed => completed.Results,
                 WorkerFailed error => await FailedResultsAsync(error.Message),
-                WorkerTimedOut => await FailedResultsAsync("Playwright worker timed out."),
+                WorkerTimedOut => await FailedResultsAsync(ScrapeErrors.Timeout),
             };
             var bySource = results.GroupBy(result => (result.ItemId, result.SourceId))
                 .ToDictionary(group => group.Key, group => group.Last());

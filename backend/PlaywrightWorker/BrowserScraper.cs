@@ -13,9 +13,12 @@ internal sealed record ScrapeResult(
         new(job.ItemId, job.SourceId, true, price, method, null, Timestamp());
 
     public static ScrapeResult Failed(ScrapeJob job, string error) =>
-        new(job.ItemId, job.SourceId, false, null, null, ShortError(error), Timestamp());
+        new(job.ItemId, job.SourceId, false, null, null, error, Timestamp());
 
-    internal static string ShortError(string error) => error[..Math.Min(error.Length, 1000)];
+    internal static ScrapeResult Failed(ScrapeJob job, Exception error, bool navigationBlocked) =>
+        Failed(job, navigationBlocked || error is UnsafeNetworkTargetException
+            ? "Unsafe navigation blocked"
+            : error is TimeoutException ? "Product page timed out." : "Could not read the product page.");
 
     // Keep the UTC format used by the existing SQLite timestamps and alert queries.
     private static string Timestamp() =>
@@ -45,7 +48,7 @@ internal static class BrowserScraper
         var results = new List<ScrapeResult>(jobs.Length);
         foreach (var job in jobs)
         {
-            Console.Error.WriteLine($"[{job.Store}] {job.Url}");
+            Console.Error.WriteLine($"Scraping source {job.SourceId}");
             results.Add(await ScrapeAsync(browser, job));
         }
         return results;
@@ -88,9 +91,8 @@ internal static class BrowserScraper
         }
         catch (Exception error)
         {
-            return ScrapeResult.Failed(job, routes?.NavigationBlocked == true
-                ? "Unsafe navigation blocked"
-                : error.Message);
+            Console.Error.WriteLine($"Source {job.SourceId} failed: {error}");
+            return ScrapeResult.Failed(job, error, routes?.NavigationBlocked == true);
         }
     }
 

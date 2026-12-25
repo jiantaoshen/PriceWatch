@@ -23,7 +23,7 @@ internal sealed class WorkerClient(string root)
     public async Task CheckAsync(CancellationToken cancellationToken = default)
     {
         var response = await RunProcessAsync("--check-browser", null, TimeSpan.FromSeconds(15), cancellationToken)
-            ?? throw new InvalidOperationException("Playwright worker timed out.");
+            ?? throw new InvalidOperationException(ScrapeErrors.Timeout);
         if (response.ExitCode != 0)
             throw new InvalidOperationException(response.Stderr.Trim() is { Length: > 0 } error
                 ? error : $"Playwright worker check failed with exit code {response.ExitCode}.");
@@ -44,9 +44,7 @@ internal sealed class WorkerClient(string root)
         catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or UnauthorizedAccessException)
         {
             await errors.WriteLineAsync($"Worker failure: {error.Message}");
-            return new WorkerFailed(error is FileNotFoundException
-                ? "Playwright worker is missing."
-                : "Could not start or communicate with the Playwright worker.");
+            return new WorkerFailed(error is FileNotFoundException ? ScrapeErrors.Missing : ScrapeErrors.Unavailable);
         }
 
         if (response is null)
@@ -58,16 +56,16 @@ internal sealed class WorkerClient(string root)
     internal static WorkerRunResult ParseResponse(int exitCode, string stdout)
     {
         if (exitCode != 0)
-            return new WorkerFailed($"Playwright worker exited with code {exitCode}.");
+            return new WorkerFailed(ScrapeErrors.Exited(exitCode));
 
         WorkerResponse? payload;
         try { payload = JsonSerializer.Deserialize<WorkerResponse>(stdout, Protocol); }
-        catch (JsonException) { return new WorkerFailed("Playwright worker returned invalid JSON."); }
+        catch (JsonException) { return new WorkerFailed(ScrapeErrors.InvalidJson); }
 
         if (!string.IsNullOrEmpty(payload?.Error))
-            return new WorkerFailed("Playwright worker reported a failure.");
+            return new WorkerFailed(ScrapeErrors.WorkerFailure);
         if (payload?.Results is null || payload.Results.Any(result => result is null || string.IsNullOrEmpty(result.ItemId)))
-            return new WorkerFailed("Playwright worker returned an invalid response.");
+            return new WorkerFailed(ScrapeErrors.InvalidResponse);
         return new WorkerCompleted(payload.Results);
     }
 

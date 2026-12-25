@@ -6,6 +6,7 @@ public sealed record ChatReply(
     ProductAction? ProductAction = null)
 {
     public Guid? PromptCacheTicket { get; init; }
+    internal bool ProductSubmissionAttempted { get; init; }
 
     internal static ChatReply FromModel(string? text, ModelTelemetry telemetry, Guid? promptCacheTicket)
     {

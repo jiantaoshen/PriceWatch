@@ -8,14 +8,12 @@ namespace AiAvatar.Backend.Infrastructure;
 
 public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
-    private const int ClientClosedRequestStatusCode = 499;
-
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken)
     {
-        if (exception is OperationCanceledException &&
+        if (exception is OperationCanceledException or IOException &&
             httpContext.RequestAborted.IsCancellationRequested)
         {
             logger.LogDebug(
@@ -24,7 +22,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 httpContext.Request.Path,
                 httpContext.TraceIdentifier);
 
-            httpContext.Response.StatusCode = ClientClosedRequestStatusCode;
+            httpContext.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
             return true;
         }
 
@@ -53,11 +51,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         await Results.Problem(
                 statusCode: problem.StatusCode,
                 title: problem.Title,
-                detail: problem.Detail,
-                extensions: new Dictionary<string, object?>
-                {
-                    ["traceId"] = httpContext.TraceIdentifier
-                })
+                detail: problem.Detail)
             .ExecuteAsync(httpContext);
 
         return true;
@@ -65,6 +59,12 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
 
     private static ProblemMapping Map(Exception exception) => exception switch
     {
+        BadHttpRequestException request => new(
+            request.StatusCode,
+            "Invalid HTTP request",
+            ApiErrors.RequestMessage(request.StatusCode),
+            IsUnexpected: false),
+
         LocalDependencyTimeoutException dependency => new(
             StatusCodes.Status504GatewayTimeout,
             $"{dependency.DependencyName} request timed out",

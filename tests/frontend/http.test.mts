@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { jsonPost, request, requestJson } from "../../lib/http.ts";
 
-test("both APIs report their own validation messages", async (t) => {
+test("Problem Details take priority and legacy errors still work", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch");
   fetch.mock.mockImplementationOnce(async () => Response.json({ error: "Invalid item" }, { status: 400 }));
   await assert.rejects(requestJson("/products"), /Invalid item/);
-  fetch.mock.mockImplementationOnce(async () => Response.json({ detail: "Invalid turn" }, {
+  fetch.mock.mockImplementationOnce(async () => Response.json({ detail: "Invalid turn", title: "Conflict", traceId: "test" }, {
     status: 409, headers: { "content-type": "application/problem+json" },
   }));
-  await assert.rejects(requestJson("/chat"), /Invalid turn/);
+  await assert.rejects(requestJson("/chat"), { message: "Invalid turn" });
+  fetch.mock.mockImplementationOnce(async () => new Response("private proxy diagnostics", { status: 502 }));
+  await assert.rejects(requestJson("/products"), { message: "Request failed (HTTP 502)." });
 });
 
 test("JSON requests preserve cancellation and DELETE accepts no content", async (t) => {

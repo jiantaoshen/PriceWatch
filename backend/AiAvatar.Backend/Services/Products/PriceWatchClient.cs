@@ -1,17 +1,31 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text.Json;
 using AiAvatar.Backend.Models;
 
 namespace AiAvatar.Backend.Services.Products;
 
-public sealed class PriceWatchClient(HttpClient http, IConfiguration configuration)
+internal union ProductCreationResult(ProductCreated, ProductRejected, ProductUnavailable, ProductOutcomeUnknown);
+internal sealed record ProductCreated;
+internal sealed record ProductRejected;
+internal sealed record ProductUnavailable;
+internal sealed record ProductOutcomeUnknown;
+
+public sealed class PriceWatchClient(HttpClient http, IConfiguration configuration, ILogger<PriceWatchClient> logger)
 {
     private sealed record Created(Guid Id);
 
-    internal async Task<bool> CreateAsync(ProductDraft draft, CancellationToken token)
+    internal async Task<ProductCreationResult> CreateAsync(ProductDraft draft, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var key = configuration["PRICEWATCH_CHAT_KEY"];
-        if (string.IsNullOrEmpty(key)) return false;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            logger.LogWarning("PriceWatch chat access is not configured");
+            return new ProductUnavailable();
+        }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "internal/chat/products");
         request.Headers.Add("X-PriceWatch-Chat", key);
@@ -30,11 +44,40 @@ public sealed class PriceWatchClient(HttpClient http, IConfiguration configurati
         try
         {
             using var response = await http.SendAsync(request, token);
-            return response.IsSuccessStatusCode
-                && (await response.Content.ReadFromJsonAsync<Created>(token))?.Id == draft.Id;
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("PriceWatch returned HTTP {StatusCode} for draft {DraftId}", (int)response.StatusCode, draft.Id);
+                return response.StatusCode switch
+                {
+                    HttpStatusCode.BadRequest or HttpStatusCode.Conflict or HttpStatusCode.RequestEntityTooLarge
+                        or HttpStatusCode.UnprocessableEntity => new ProductRejected(),
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+                        or HttpStatusCode.MethodNotAllowed or HttpStatusCode.UnsupportedMediaType
+                        or HttpStatusCode.ServiceUnavailable => new ProductUnavailable(),
+                    _ => new ProductOutcomeUnknown(),
+                };
+            }
+
+            var created = await response.Content.ReadFromJsonAsync<Created>(token);
+            if (created?.Id == draft.Id) return new ProductCreated();
+            logger.LogWarning("PriceWatch did not confirm the requested draft {DraftId}", draft.Id);
+            return new ProductOutcomeUnknown();
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return false; }
-        catch (HttpRequestException) { return false; }
-        catch (System.Text.Json.JsonException) { return false; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            logger.LogWarning("PriceWatch timed out while saving draft {DraftId}", draft.Id);
+            return new ProductOutcomeUnknown();
+        }
+        catch (HttpRequestException error) when (error.HttpRequestError == HttpRequestError.NameResolutionError ||
+            error.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused })
+        {
+            logger.LogWarning(error, "Could not connect to PriceWatch for draft {DraftId}", draft.Id);
+            return new ProductUnavailable();
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or IOException)
+        {
+            logger.LogWarning(error, "Could not verify the PriceWatch response for draft {DraftId}", draft.Id);
+            return new ProductOutcomeUnknown();
+        }
     }
 }

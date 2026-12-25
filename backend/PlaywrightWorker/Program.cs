@@ -37,9 +37,8 @@ internal static class Program
         }
         catch (Exception error)
         {
-            var message = ScrapeResult.ShortError(error.Message);
-            Console.WriteLine(JsonSerializer.Serialize(new { error = message, results = Array.Empty<ScrapeResult>() }, Protocol));
-            Console.Error.WriteLine($"fatal: {message}");
+            Console.WriteLine(JsonSerializer.Serialize(new { error = "Playwright worker failed.", results = Array.Empty<ScrapeResult>() }, Protocol));
+            Console.Error.WriteLine($"fatal: {error}");
             return 1;
         }
     }

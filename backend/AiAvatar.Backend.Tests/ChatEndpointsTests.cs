@@ -20,6 +20,17 @@ public sealed class ChatEndpointsTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task InvalidTurnReturnsProblemDetails()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        await using var app = CreateApp(fixture);
+        var (status, problem) = await PostChatAsync(app, new(null, Guid.NewGuid(), " "));
+        Assert.Equal(400, status);
+        Assert.Equal(400, problem.GetProperty("status").GetInt32());
+        Assert.Equal("Message must be non-empty.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task PostChat_CommittedTurnReturnsReplyAtRoot()
     {
         await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
@@ -129,7 +140,8 @@ public sealed class ChatEndpointsTests
         await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
         await using var app = CreateApp(fixture);
         var error = await GetArchiveAsync(app, $"?page={page}", 400);
-        Assert.Equal("Invalid conversation page.", error.GetProperty("error").GetString());
+        Assert.Equal(400, error.GetProperty("status").GetInt32());
+        Assert.Equal("Invalid conversation page.", error.GetProperty("detail").GetString());
     }
 
     private static async Task<JsonElement> GetArchiveAsync(WebApplication app, string query, int expectedStatus)

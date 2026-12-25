@@ -111,8 +111,13 @@ public sealed class LocalApiErrorTests
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
-        var error = Assert.Single(json.RootElement.EnumerateObject());
-        Assert.Equal("error", error.Name);
-        Assert.Equal(message, error.Value.GetString());
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = json.RootElement;
+        Assert.Equal((int)status, problem.GetProperty("status").GetInt32());
+        Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("title").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("traceId").GetString()));
+        Assert.Equal(message, problem.GetProperty("detail").GetString());
+        Assert.False(problem.TryGetProperty("error", out _));
+        Assert.DoesNotContain("tracked_items", problem.GetRawText());
     }
 }

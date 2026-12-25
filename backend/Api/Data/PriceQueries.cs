@@ -154,20 +154,24 @@ internal sealed class PriceQueries(SqliteStore db)
         if (string.IsNullOrEmpty(id) || db.Scalar("SELECT id FROM scrape_runs WHERE id=$id", parameter) is null)
             return new(runs, stats, null, null);
 
-        return new(runs, stats, id, QueryPage(resultsPage, """
+        var results = QueryPage(resultsPage, """
             SELECT r.id,r.result_status,r.scraped_price,r.error,r.suspicious_reason,
               r.observed_at,i.name,s.store
             FROM scrape_results r JOIN tracked_items i ON i.id=r.item_id
             LEFT JOIN item_sources s ON s.id=r.source_id
             WHERE r.run_id=$id ORDER BY i.name,r.id
-            """, parameter));
+            """, parameter);
+        foreach (var row in results.Items)
+            row["error"] = ScrapeErrors.PublicMessage(row["error"] as string);
+        return new(runs, stats, id, results);
     }
 
     public ResultPage<Row> Alerts(string? page) => QueryPage(page, """
-        SELECT e.id,e.unit_price,e.target_unit_price,e.status,e.error,e.created_at,e.sent_at,i.name,i.currency
+        SELECT e.id,e.unit_price,e.target_unit_price,e.status,CASE WHEN e.error IS NOT NULL THEN $message END AS error,
+          e.created_at,e.sent_at,i.name,i.currency
         FROM price_alert_events e LEFT JOIN tracked_items i ON i.id=e.item_id
         ORDER BY e.created_at DESC,e.id DESC
-        """);
+        """, ("$message", PriceAlerts.DeliveryError));
 
     internal static long ReadPage(string? value) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var page)

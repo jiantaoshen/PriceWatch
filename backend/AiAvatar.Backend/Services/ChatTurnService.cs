@@ -60,7 +60,7 @@ public sealed class ChatTurnService(
             request.TurnId,
             request.Message,
             reply,
-            reply.ProductAction?.Status is "created" or "retry" ? CancellationToken.None : cancellationToken);
+            reply.ProductSubmissionAttempted ? CancellationToken.None : cancellationToken);
 
         if (result is TurnCommitted ok && reply.PromptCacheTicket is Guid ticket)
         {
