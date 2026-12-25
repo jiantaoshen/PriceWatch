@@ -20,7 +20,7 @@ The HTTP helpers support both PriceWatch's `error` field and the AI service's Pr
 
 ### Custom controls to shadcn/ui and Tailwind CSS
 
-The earlier interface had custom React controls and five `app/classic-*.css` files. Repeated button, table, popover, and pagination styles made updates difficult to coordinate. Tailwind CSS 4 with `@tailwindcss/postcss` and shared shadcn/ui components replaced those stylesheets.
+The earlier interface had custom React controls and five `app/classic-*.css` files. Repeated button, table, popover, and pagination styles made updates difficult to coordinate. Tailwind CSS 4 and shared shadcn/ui components replaced those stylesheets. The `@tailwindcss/vite` plugin compiles [the shared theme and utilities](../app/globals.css) for both the local app and static demo.
 
 Chat now uses the same cool white background, light blue borders, and blue-gray brand palette as PriceWatch. **Send** and **Run now** use `bg-brand` through the shared button. Secondary and destructive actions keep distinct visual treatments.
 
