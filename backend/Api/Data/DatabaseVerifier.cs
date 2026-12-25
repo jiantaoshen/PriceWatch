@@ -70,20 +70,23 @@ internal static class DatabaseVerifier
     {
         var mutations = new PriceMutations(db);
         var name = $"Local smoke test {Guid.NewGuid():N}";
-        mutations.Apply("save-item", new FormCollection(new()
+        var saved = mutations.Apply("save-item", new FormCollection(new()
         {
             ["name"] = name, ["currency"] = "SEK", ["store"] = "Test source", ["tracking_enabled"] = "on",
         }));
+        if (saved is not MutationSucceeded)
+            throw new InvalidOperationException("Smoke test product was rejected.");
         var source = db.Row("""
             SELECT s.item_id, s.id FROM item_sources s JOIN tracked_items i ON i.id=s.item_id WHERE i.name=$name
             """, ("$name", name)) ?? throw new InvalidOperationException("Smoke test product insert/read failed.");
         var item = (string)source["item_id"]!;
-        mutations.Apply("add-price", new FormCollection(new()
+        var added = mutations.Apply("add-price", new FormCollection(new()
         {
             ["item_id"] = item, ["source_id"] = Convert.ToString(source["id"], CultureInfo.InvariantCulture),
             ["price"] = "12.50", ["quantity"] = "1",
         }));
-        if (db.Scalar("SELECT COUNT(*) FROM price_history WHERE item_id=$item", ("$item", item)) is not 1L)
+        if (added is not MutationSucceeded ||
+            db.Scalar("SELECT COUNT(*) FROM price_history WHERE item_id=$item", ("$item", item)) is not 1L)
             throw new InvalidOperationException("Smoke test price insert/read failed.");
     }
 }

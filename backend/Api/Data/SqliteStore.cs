@@ -78,7 +78,7 @@ internal sealed class SqliteStore : IDisposable
     public void RegisterSearchFunction() =>
         connection.CreateFunction("lowercase", (string? value) => (value ?? "").ToLowerInvariant(), isDeterministic: true);
 
-    public T InTransaction<T>(Func<T> work)
+    public T InTransaction<T>(Func<T> work, Func<T, bool>? shouldCommit = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var active = connection.BeginTransaction();
@@ -86,8 +86,12 @@ internal sealed class SqliteStore : IDisposable
         try
         {
             var result = work();
+            var commit = shouldCommit is null || shouldCommit(result);
             cancellationToken.ThrowIfCancellationRequested();
-            active.Commit();
+            if (commit)
+                active.Commit();
+            else
+                active.Rollback();
             return result;
         }
         finally

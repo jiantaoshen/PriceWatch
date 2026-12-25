@@ -10,6 +10,13 @@ public sealed class LocalApiErrorTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
+    [InlineData("unknown", "", 404, "Unknown operation.")]
+    [InlineData("save-item", "currency=SEK", 400, "Required text is empty or too long.")]
+    [InlineData("save-item", "name=Test&currency=SEK&target_price=wrong", 400, "Invalid price.")]
+    [InlineData("add-price", "item_id=item1&source_id=1&price=50&quantity=0", 400,
+        "Quantity must be between 0.0001 and 10,000,000.")]
+    [InlineData("replace-source", "item_id=item1&current_source_id=1.0&store=Test", 400,
+        "Invalid current source. Refresh this page and try again.")]
     [InlineData("save-item", "name=Test&currency=123", 400, "Currency must be a three-letter code.")]
     [InlineData("save-item", "name=Test&currency=SEK&id=missing", 404, "Item not found.")]
     [InlineData("archive-item", "id=missing", 404, "Item not found.")]
@@ -24,6 +31,35 @@ public sealed class LocalApiErrorTests
         using var body = new StringContent(form, Encoding.UTF8, "application/x-www-form-urlencoded");
         using var response = await client.PostAsync($"/api/mutations/{operation}", body, Token);
         await AssertErrorAsync(response, (HttpStatusCode)status, message);
+    }
+
+    [Fact]
+    public async Task SuccessfulMutationReturnsOnlyRedirect()
+    {
+        using var fixture = new TestDatabase();
+        await using var app = CreateApp(fixture);
+        using var client = await StartAsync(app);
+        using var body = new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = "item1" });
+        using var response = await client.PostAsync("/api/mutations/archive-item", body, Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+        var property = Assert.Single(json.RootElement.EnumerateObject());
+        Assert.Equal("redirect", property.Name);
+        Assert.Equal("/", property.Value.GetString());
+        Assert.NotNull(fixture.Db.Scalar("SELECT archived_at FROM tracked_items WHERE id='item1'"));
+    }
+
+    [Fact]
+    public async Task OversizedChunkedFormPreservesPayloadTooLargeResponse()
+    {
+        using var fixture = new TestDatabase();
+        await using var app = CreateApp(fixture);
+        using var client = await StartAsync(app);
+        // Force Kestrel to enforce the limit during the read, after the Content-Length check.
+        client.DefaultRequestHeaders.TransferEncodingChunked = true;
+        using var body = new StringContent("name=" + new string('a', 32768), Encoding.UTF8, "application/x-www-form-urlencoded");
+        using var response = await client.PostAsync("/api/mutations/save-item", body, Token);
+        await AssertErrorAsync(response, HttpStatusCode.RequestEntityTooLarge, "Request too large.");
     }
 
     [Fact]
@@ -72,6 +108,8 @@ public sealed class LocalApiErrorTests
     private static async Task AssertErrorAsync(HttpResponseMessage response, HttpStatusCode status, string message)
     {
         Assert.Equal(status, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
         var error = Assert.Single(json.RootElement.EnumerateObject());
         Assert.Equal("error", error.Name);

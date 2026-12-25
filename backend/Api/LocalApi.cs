@@ -15,6 +15,8 @@ internal static class LocalApi
     public static WebApplication Build(string root, ScheduleManager scheduler, int port = Port, string? databasePath = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root });
+        builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<ApiExceptionHandler>();
         builder.WebHost.ConfigureKestrel(options =>
         {
             options.Listen(IPAddress.Loopback, port);
@@ -27,6 +29,7 @@ internal static class LocalApi
         var chatKey = Environment.GetEnvironmentVariable("PRICEWATCH_CHAT_KEY");
         var scheduleWrites = new SemaphoreSlim(1);
 
+        app.UseExceptionHandler();
         app.Use(async (context, next) =>
         {
             var request = context.Request;
@@ -77,29 +80,7 @@ internal static class LocalApi
                     size.MaxRequestBodySize = limit;
             }
 
-            try { await next(context); }
-            catch (BadHttpRequestException error) when (!context.Response.HasStarted)
-            {
-                await Error(error.StatusCode == 413 ? "Request too large." : "Invalid HTTP request.", error.StatusCode)
-                    .ExecuteAsync(context);
-            }
-            catch (PriceMutationException error) when (!context.Response.HasStarted)
-            {
-                var status = error.Failure switch
-                {
-                    MutationFailure.NotFound => StatusCodes.Status404NotFound,
-                    MutationFailure.Conflict => StatusCodes.Status409Conflict,
-                    _ => StatusCodes.Status400BadRequest,
-                };
-                await Error(error.Message, status).ExecuteAsync(context);
-            }
-            catch (Exception error) when (!context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
-            {
-                app.Logger.LogError(error, "PriceWatch API request failed for {Method} {Path}. TraceId: {TraceId}",
-                    request.Method, request.Path, context.TraceIdentifier);
-                await Error("An unexpected server error occurred.", StatusCodes.Status500InternalServerError)
-                    .ExecuteAsync(context);
-            }
+            await next(context);
         });
 
         app.MapGet("/api/capabilities", () => Results.Json(new { scheduler = SchedulerAvailable() }));
@@ -120,7 +101,8 @@ internal static class LocalApi
             var form = await ReadFormAsync(request);
             if (form is null) return Error("Invalid form data.", 400);
             using var db = OpenDatabase(request);
-            return Results.Json(new { id = new PriceMutations(db).CreateFromChat(form) });
+            return MutationResponse(new PriceMutations(db).CreateFromChat(form),
+                static saved => Results.Json(new { id = saved.ItemId }));
         });
         app.MapPost("/api/mutations/{operation}", async (HttpRequest request, string operation) =>
         {
@@ -129,8 +111,8 @@ internal static class LocalApi
             var form = await ReadFormAsync(request);
             if (form is null) return Error("Invalid form data.", 400);
             using var db = OpenDatabase(request);
-            var redirect = new PriceMutations(db).Apply(operation, form);
-            return redirect is null ? Error("Unknown operation.", 404) : Results.Json(new { redirect });
+            return MutationResponse(new PriceMutations(db).Apply(operation, form),
+                static saved => Results.Json(new { redirect = saved.Redirect }));
         });
         app.MapGet("/api/scheduler", async (CancellationToken cancellationToken) =>
         {
@@ -179,6 +161,14 @@ internal static class LocalApi
             return new(database, request.HttpContext.RequestAborted);
         }
     }
+
+    private static IResult MutationResponse(MutationResult result, Func<MutationSucceeded, IResult> success) => result switch
+    {
+        MutationSucceeded saved => success(saved),
+        InvalidMutation invalid => Error(invalid.Message, StatusCodes.Status400BadRequest),
+        MutationNotFound missing => Error(missing.Message, StatusCodes.Status404NotFound),
+        MutationConflict conflict => Error(conflict.Message, StatusCodes.Status409Conflict),
+    };
 
     private static async Task<IFormCollection?> ReadFormAsync(HttpRequest request)
     {
@@ -238,5 +228,5 @@ internal static class LocalApi
         body.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     private static string? Parameter(HttpRequest request, string name) => request.Query[name].FirstOrDefault();
     private static string? MediaType(HttpRequest request) => request.ContentType?.Split(';', 2)[0].Trim().ToLowerInvariant();
-    private static IResult Error(string error, int statusCode) => Results.Json(new { error }, statusCode: statusCode);
+    internal static IResult Error(string error, int statusCode) => Results.Json(new { error }, statusCode: statusCode);
 }

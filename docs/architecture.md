@@ -73,6 +73,8 @@ The CLI and HTTP API share [schedule validation](../backend/Api/Scheduling/Sched
 
 PriceWatch uses `Microsoft.Data.Sqlite` with parameterized values, foreign keys, short write transactions, and a 15-second default timeout. A separate lock file prevents overlapping scrapes of the same database. The tracker does not enable WAL. The AI service uses EF Core migrations and enables WAL for its own database.
 
+[PriceMutations](../backend/Api/Data/PriceMutations.cs) commits a form or chat write only when it returns `MutationSucceeded`. Invalid input, missing records, and conflicts roll back the entire write and return HTTP 400, 404, or 409 with an `error` field. [ApiExceptionHandler](../backend/Api/Infrastructure/ApiExceptionHandler.cs) handles malformed HTTP requests and logs unexpected exceptions with a trace ID. Clients receive a generic message for HTTP 500.
+
 | PriceWatch tables | Contents |
 | --- | --- |
 | `tracked_items`, `item_sources` | Product settings, targets, current and archived sources |

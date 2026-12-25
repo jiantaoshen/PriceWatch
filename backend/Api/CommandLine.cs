@@ -34,7 +34,7 @@ internal sealed class CommandLine(TextWriter output, TextWriter errors)
         COMException or UnauthorizedAccessException =>
             $"Windows Task Scheduler failed (0x{error.HResult:X8}): {error.Message.Trim()}",
         IOException or Win32Exception or SecurityException => error.Message,
-        SqliteException or PriceMutationException => error.Message,
+        SqliteException => error.Message,
         InvalidOperationException or ArgumentException or XmlException or RuntimeBinderException => error.Message,
         _ => null,
     };
