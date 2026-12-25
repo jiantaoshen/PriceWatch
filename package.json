@@ -7,10 +7,10 @@
     "node": ">=22.22.0"
   },
   "scripts": {
-    "dev": "node scripts/serve.mjs",
+    "dev": "node scripts/serve.mts",
     "dev:ai": "dotnet run --project backend/AiAvatar.Backend",
     "build": "vite build",
-    "start": "node scripts/serve.mjs preview",
+    "start": "node scripts/serve.mts preview",
     "dev:demo": "vite --mode demo",
     "build:demo": "vite build --mode demo",
     "preview:demo": "vite preview --mode demo",
@@ -18,8 +18,8 @@
     "test": "npm run test:frontend",
     "test:frontend": "node --test \"features/**/tests/*.test.mts\" \"tests/frontend/*.test.mts\"",
     "test:chat": "node --test \"features/chat/tests/**/*.test.mts\"",
-    "check:db": "node scripts/check-db.mjs",
-    "smoke:db": "node scripts/smoke-db.mjs"
+    "check:db": "dotnet run --project backend/Api -c Release -p:EnableDefaultRunWorkingDirectory=false -- check-db",
+    "smoke:db": "dotnet run --project backend/Api -c Release -p:EnableDefaultRunWorkingDirectory=false -- smoke-db"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -19,8 +19,8 @@ internal static class ProjectVerifier
         await RunStepAsync(root, "dotnet.exe", "run", "--project", "backend/PlaywrightWorker.Tests", "-c", "Release");
         // The verifier runs from the already-built scheduler executable.
         await RunStepAsync(root, "dotnet.exe", "run", "--project", "tests", "-c", "Release", "-p:BuildProjectReferences=false");
-        await RunStepAsync(root, "node.exe", "scripts/check-db.mjs");
-        await RunStepAsync(root, "node.exe", "scripts/smoke-db.mjs");
+        Console.WriteLine(DatabaseVerifier.Check(database));
+        Console.WriteLine(DatabaseVerifier.Smoke(database));
         await RunStepAsync(root, "node.exe", vite, "build");
         await RunStepAsync(root, "node.exe", tsc, "--noEmit");
 

@@ -28,7 +28,7 @@ flowchart TD
     AI --> Model["LLamaSharp · local GGUF"]
 ```
 
-[The launcher](../scripts/serve.mjs) builds both .NET projects in Release mode and starts the two APIs. It polls `/api/capabilities` and `/health` before starting Vite. Model loading happens later, on the first inference request. If a managed backend exits, the launcher stops the other processes.
+[The TypeScript launcher](../scripts/serve.mts) runs directly in Node.js, builds both .NET projects in Release mode and starts the two APIs. It polls `/api/capabilities` and `/health` before starting Vite. Model loading happens later, on the first inference request. If a managed backend exits, the launcher stops the other processes.
 
 [Vite](../vite.config.ts) forwards `/api` unchanged to PriceWatch and strips the `/ai` prefix before forwarding to the AI API. For example, `GET /ai/health` reaches `GET /health` on port 5191. The scheduled runner and browser worker can operate while Vite and both APIs are stopped.
 

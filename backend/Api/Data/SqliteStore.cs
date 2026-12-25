@@ -11,14 +11,14 @@ internal sealed class SqliteStore : IDisposable
     private readonly CancellationToken cancellationToken;
     private SqliteTransaction? transaction;
 
-    public SqliteStore(string path, CancellationToken cancellationToken = default)
+    public SqliteStore(string path, CancellationToken cancellationToken = default, bool readOnly = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         this.cancellationToken = cancellationToken;
         connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path,
-            Mode = SqliteOpenMode.ReadWrite,
+            Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWrite,
             ForeignKeys = true,
             DefaultTimeout = 15,
             Pooling = false,
@@ -29,6 +29,12 @@ internal sealed class SqliteStore : IDisposable
             connection.Dispose();
             throw;
         }
+    }
+
+    public void BackupTo(SqliteStore destination)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        connection.BackupDatabase(destination.connection);
     }
 
     public int Execute(string sql, params (string Name, object? Value)[] parameters)

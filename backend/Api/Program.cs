@@ -38,6 +38,12 @@ internal static class Program
                     await worker.CheckAsync();
                     return 0;
 
+                case ["check-db"] or ["smoke-db"]:
+                    var databasePath = ScrapeLauncher.GetDatabasePath(root, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
+                    return cli.Success(args[0] == "check-db"
+                        ? DatabaseVerifier.Check(databasePath)
+                        : DatabaseVerifier.Smoke(databasePath));
+
                 case ["notification-test"]:
                     await WindowsNotification.SendAsync(WindowsNotification.TestItems);
                     return cli.Success("Notification submitted to Windows Shell.");
@@ -49,6 +55,10 @@ internal static class Program
                 default:
                     return cli.Write(await manager.ExecuteAsync(ScheduleCommand.Parse(args)));
             }
+        }
+        catch (FileNotFoundException error) when (args is ["check-db"] or ["smoke-db"])
+        {
+            return cli.Fail(error.Message, 2);
         }
         catch (Exception error) when (CommandLine.DescribeFailure(error) is { } message)
         {

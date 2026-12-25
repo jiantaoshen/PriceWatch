@@ -28,6 +28,7 @@
   },
   "include": [
     "**/*.ts",
+    "scripts/**/*.mts",
     "features/**/tests/**/*.mts",
     "tests/frontend/*.mts",
     "**/*.tsx"
