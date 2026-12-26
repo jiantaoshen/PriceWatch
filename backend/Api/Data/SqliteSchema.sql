@@ -38,7 +38,6 @@ CREATE TABLE scrape_runs (
   total_items INTEGER NOT NULL,
   successful INTEGER NOT NULL,
   failed INTEGER NOT NULL,
-  suspicious INTEGER NOT NULL,
   PRIMARY KEY (id)
 );
 
@@ -50,10 +49,6 @@ CREATE TABLE scrape_results (
   scraped_price TEXT,
   result_status TEXT NOT NULL,
   error TEXT,
-  suspicious_reason TEXT,
-  review_status TEXT NOT NULL,
-  review_note TEXT,
-  reviewed_at TEXT,
   created_at TEXT NOT NULL,
   observed_at TEXT NOT NULL,
   PRIMARY KEY (id),
@@ -69,7 +64,6 @@ CREATE TABLE price_history (
   source_id INTEGER NOT NULL,
   scrape_result_id INTEGER,
   price TEXT NOT NULL,
-  origin TEXT NOT NULL,
   recorded_at TEXT NOT NULL,
   PRIMARY KEY (id),
   UNIQUE (scrape_result_id),
@@ -82,7 +76,6 @@ CREATE TABLE best_price_states (
   id INTEGER NOT NULL,
   item_id TEXT NOT NULL,
   price TEXT NOT NULL,
-  cause TEXT NOT NULL,
   recorded_at TEXT NOT NULL,
   PRIMARY KEY (id),
   UNIQUE (item_id, id),
@@ -124,7 +117,7 @@ CREATE INDEX idx_scrape_runs_started_at ON scrape_runs (started_at);
 
 CREATE INDEX idx_scrape_results_run_id ON scrape_results (run_id);
 
-CREATE INDEX idx_scrape_results_item_id_review_status ON scrape_results (item_id, review_status);
+CREATE INDEX idx_scrape_results_item_id ON scrape_results (item_id);
 
 CREATE INDEX idx_price_history_item_id_recorded_at ON price_history (item_id, recorded_at);
 

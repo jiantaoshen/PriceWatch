@@ -7,7 +7,7 @@ namespace PriceWatch.Scheduler.Tests;
 public class BackendDataTests
 {
     [Fact]
-    public void ItemChartIncludesAllEligibleBestPricesInTimeOrder()
+    public void ItemChartIncludesAllBestPricesInTimeOrder()
     {
         using var fixture = new TestDatabase();
         for (var index = 0; index < 83; index++)
@@ -16,12 +16,11 @@ public class BackendDataTests
             fixture.RegisterRun(run);
             fixture.Save(100 + index, run, DateTimeOffset.UnixEpoch.AddDays(index).ToString("O"));
         }
-        fixture.Db.Execute("UPDATE scrape_results SET review_status='Rejected',reviewed_at='now' WHERE run_id='chart-1'");
 
         var history = new PriceQueries(fixture.Db).Item("item1")!.BestHistory;
-        Assert.Equal(82, history.Count);
+        Assert.Equal(83, history.Count);
         Assert.Equal("100.0000", history[0]["price"]);
-        Assert.Equal("102.0000", history[1]["price"]);
+        Assert.Equal("101.0000", history[1]["price"]);
         Assert.Equal("182.0000", history[^1]["price"]);
     }
 
@@ -196,12 +195,15 @@ public class BackendDataTests
             ("target_price", "30"), ("store", "First Shop"), ("url", "https://example.com/product"));
         Assert.StartsWith("/items/", redirect);
         var item = redirect["/items/".Length..];
-        var source = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
-        Assert.Equal(redirect, Apply("add-price", ("item_id", item), ("source_id", source), ("price", "24")));
+        var sourceId = Assert.IsType<long>(Assert.Single(queries.Item(item)!.Sources)["id"]);
+        var source = sourceId.ToString();
+        var job = new ScrapeJob(item, sourceId, "Test", "First Shop", "https://example.com/product");
+        var result = new ScrapeResult(item, job.SourceId, true, 24, null, TestDatabase.Observed);
+        Assert.Equal("Success", db.InTransaction(() => new PriceStore(db).Save("run1", job, result)).Status);
         var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
         Assert.True(product.BelowTarget);
         Assert.Equal("24.0000", product.Item["current_price"]);
-        Assert.Equal("Manual", Assert.Single(queries.ItemHistory(item, null)!.Items)["origin"]);
+        Assert.Equal("Success", Assert.Single(queries.ItemHistory(item, null)!.Items)["result_status"]);
 
         var stale = mutations.Apply("save-item", new FormCollection(new()
         {
@@ -233,37 +235,43 @@ public class BackendDataTests
     }
 
     [Fact]
-    public void ExclusionRetainsAuditHistoryAndRunContract()
+    public void LatestPriceSetsTheBestPriceAndHistoryKeepsUnlinkedPrices()
     {
         using var fixture = new TestDatabase();
         fixture.SetBaseline();
-        Assert.Equal("Suspicious", fixture.Save(10));
-        var queries = new PriceQueries(fixture.Db);
-        var history = queries.ItemHistory("item1", null)!;
-        var price = history.Items[0]["id"]!.ToString()!;
-        var form = new FormCollection(new()
-        {
-            ["item_id"] = "item1",
-            ["price_id"] = price,
-            ["page"] = "2",
-        });
+        fixture.Save(10);
 
-        var mutations = new PriceMutations(fixture.Db);
-        var excluded = Assert.IsType<MutationSucceeded>(mutations.Apply("exclude-price", form).Value);
-        Assert.Equal("/items/item1?page=2", excluded.Redirect);
-        Assert.IsType<MutationConflict>(mutations.Apply("exclude-price", form).Value);
-        Assert.Equal("100.0000", queries.Item("item1")!.Item["current_price"]);
-        Assert.Equal(2, queries.ItemHistory("item1", null)!.Items.Count);
-        Assert.Equal(1L, queries.ItemHistory("item1", null)!.Items[0]["excluded"]);
-        Assert.Null(queries.Item("item1")!.Item["previous_price"]);
+        var queries = new PriceQueries(fixture.Db);
+        var item = queries.Item("item1")!;
+        Assert.Equal("10.0000", item.Item["current_price"]);
+        Assert.Equal("10.0000", Assert.Single(item.Sources)["last_price"]);
+        Assert.Equal("10.0000", Assert.Single(item.BestHistory)["price"]);
+        var history = queries.ItemHistory("item1", null)!.Items;
+        Assert.Equal(2, history.Count);
+        Assert.Equal("Success", history[0]["result_status"]);
+        Assert.Equal("10.0000", history[0]["price"]);
+        Assert.Equal("100.0000", history[1]["price"]);
+        Assert.Null(history[1]["result_status"]);
         Assert.Empty(queries.Alerts(null).Items);
+    }
+
+    [Fact]
+    public void ScrapeHistoryAndRunResultsReportSuccess()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Save(10);
+        var queries = new PriceQueries(fixture.Db);
+        var entry = Assert.Single(queries.ItemHistory("item1", null)!.Items);
+        Assert.Equal("Success", entry["result_status"]);
+        Assert.Equal(["id", "price", "recorded_at", "result_status", "store"],
+            entry.Keys.Order(StringComparer.Ordinal));
 
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         using var unselected = JsonDocument.Parse(JsonSerializer.Serialize(queries.Runs(null, null, null), options));
         Assert.False(unselected.RootElement.TryGetProperty("results", out _));
         using var selected = JsonDocument.Parse(JsonSerializer.Serialize(queries.Runs("run1", null, null), options));
         Assert.Equal("run1", selected.RootElement.GetProperty("selectedId").GetString());
-        Assert.Equal("Suspicious", selected.RootElement.GetProperty("results").GetProperty("items")[0]
+        Assert.Equal("Success", selected.RootElement.GetProperty("results").GetProperty("items")[0]
             .GetProperty("result_status").GetString());
     }
 }

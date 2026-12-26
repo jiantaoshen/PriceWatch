@@ -44,9 +44,9 @@ Price checks run on the user's own Windows machine. Desktop notifications remove
 
 The original event table remains in use. A unique claim for each best-price state covers historical email events as well as desktop submissions. This prevents duplicate alerts for a previously processed state, including one whose desktop submission failed.
 
-### Immediate recording of suspicious prices
+### Scrape outcomes
 
-An earlier workflow held suspicious observations for review. A large discount can be genuine and short-lived. The current rule records a valid price immediately, flags a price change greater than 80%, and allows eligible alerts. Invalid prices remain failures. Historical pending reviews are preserved, and excluded observations retain an audit trail. The details page shows status without a per-row action column.
+Each source check records `Success` when it retrieves a valid price and `Failed` otherwise. A large price change can be genuine, so its size has no effect on the result.
 
 ### Separate databases and first launch
 

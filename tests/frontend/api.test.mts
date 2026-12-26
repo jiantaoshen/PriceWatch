@@ -67,19 +67,42 @@ test("demo deletion removes only the selected product, its alerts and its run de
   assert.deepEqual((await alerts()).items, notifications.items.filter(({ id }) => id !== "coffee-alert"));
 });
 
-test("demo chart keeps all eligible prices beyond 80 observations in chronological order", async (t) => {
+test("demo counts large price drops as successes and keeps failed attempts out of history", async (t) => {
+  const { api } = await loadApis(t, "demo");
+  const run = (id: number) => api<import("../../features/runs/types.ts").RunsData>(`/api/runs?id=sample-run-${id}`);
+  const history = (id: string) => api<{ items: import("../../features/products/types.ts").PriceEntry[] }>(
+    `/api/items/${id}/history`,
+  );
+  const latest = await run(1);
+  assert.deepEqual(latest.stats, { total: 3, successful: 5, failed: 0 });
+  assert.equal(latest.results?.items.find((result) => result.id === "keyboard-result-0")?.result_status, "Success");
+  const keyboard = await history("keyboard");
+  assert.equal(keyboard.items[0].price, 99);
+  assert.equal(keyboard.items[0].result_status, "Success");
+
+  const mixed = await run(3);
+  const summary = mixed.runs.items.find((row) => row.id === mixed.selectedId);
+  assert.equal(summary?.status, "Partial");
+  assert.equal(summary.successful, 4);
+  assert.equal(summary.failed, 1);
+  const failure = mixed.results?.items.find((result) => result.result_status === "Failed");
+  assert.equal(failure?.error, "Product page timed out.");
+  assert.ok(!(await history("monitor")).items.some((entry) => entry.recorded_at === failure.observed_at));
+});
+
+test("demo chart keeps all prices beyond 80 observations in chronological order", async (t) => {
   const { api, vite } = await loadApis(t, "demo");
   const { products } = await vite.ssrLoadModule("/lib/demo/data.ts") as typeof import("../../lib/demo/data.ts");
   const { history } = products.get("coffee")!;
   const [sample] = history;
   history.splice(0, history.length, ...Array.from({ length: 83 }, (_, index) => ({
     ...sample, id: String(index), recorded_at: new Date(Date.UTC(2026, 9, 1 - index)).toISOString(),
-    price: 100 + index, excluded: index === 81 ? 1 : 0,
+    price: 100 + index,
   })));
   const { bestHistory } = await api<import("../../features/products/types.ts").ItemDetails>("/api/items/coffee");
-  assert.equal(bestHistory.length, 82);
+  assert.equal(bestHistory.length, 83);
   assert.equal(bestHistory[0].price, 182);
-  assert.equal(bestHistory[1].price, 180);
+  assert.equal(bestHistory[1].price, 181);
   assert.equal(bestHistory.at(-1)?.price, 100);
   assert.equal(history[0].price, 100);
 });

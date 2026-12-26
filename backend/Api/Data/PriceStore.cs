@@ -6,14 +6,13 @@ internal sealed class PriceStore(SqliteStore db)
 {
     private const decimal Maximum = 10_000_000_000m;
 
-    public string Save(string runId, ScrapeJob job, ScrapeResult? result)
+    public (string Status, long? BestStateId) Save(string runId, ScrapeJob job, ScrapeResult? result)
     {
         var when = string.IsNullOrEmpty(result?.ObservedAt) ? SqliteStore.Now() : result.ObservedAt;
         var source = ("$source", job.SourceId);
         var item = ("$item", job.ItemId);
         var observed = ("$when", when);
         string? error = null;
-        string? suspicious = null;
         decimal? price = null;
         if (result?.Ok != true)
             error = result is null ? ScrapeErrors.NoResult
@@ -27,60 +26,40 @@ internal sealed class PriceStore(SqliteStore db)
             if (price <= 0) error = ScrapeErrors.NonPositivePrice;
         }
 
-        if (error is null && price is decimal amount)
-        {
-            var prior = (string?)db.Scalar("""
-                SELECT p.price FROM price_history p
-                LEFT JOIN scrape_results r ON r.id=p.scrape_result_id
-                WHERE p.source_id=$source AND COALESCE(r.review_status, '') != 'Rejected'
-                ORDER BY p.recorded_at DESC,p.id DESC LIMIT 1
-                """, source);
-            var baseline = prior is null ? 0m : Parse(prior);
-            if (baseline > 0)
-            {
-                var ratio = Math.Abs(amount / baseline - 1);
-                if (ratio > 0.80m)
-                    suspicious = $"Price changed by {Format(ratio * 100, 0)}%; saved as suspicious";
-            }
-        }
-
-        var status = error is not null ? "Failed" : suspicious is not null ? "Suspicious" : "Success";
-        var storedPrice = ("$price", price is decimal quote ? Format(quote, 4) : null);
+        var status = error is null ? "Success" : "Failed";
+        var storedPrice = ("$price", price?.ToString("F4", CultureInfo.InvariantCulture));
         // The item or its source may have been archived while the browser was running.
         var resultId = db.Scalar("""
             INSERT INTO scrape_results(run_id,item_id,source_id,scraped_price,
-               result_status,error,suspicious_reason,review_status,observed_at,created_at)
-            SELECT $run,$item,$source,$price,$status,$error,$reason,'NotRequired',$when,$now
+               result_status,error,observed_at,created_at)
+            SELECT $run,$item,$source,$price,$status,$error,$when,$now
             FROM tracked_items i JOIN item_sources s ON s.item_id=i.id
             WHERE i.id=$item AND s.id=$source AND i.archived_at IS NULL AND s.archived_at IS NULL
             RETURNING id
             """, ("$run", runId), item, source, storedPrice, ("$status", status),
-            ("$error", error), ("$reason", suspicious),
-            observed, ("$now", SqliteStore.Now()));
-        if (resultId is null) return "Skipped";
+            ("$error", error), observed, ("$now", SqliteStore.Now()));
+        if (resultId is null) return ("Skipped", null);
+        long? bestStateId = null;
         if (error is null)
         {
             db.Execute("""
-                INSERT INTO price_history(item_id,source_id,scrape_result_id,price,origin,recorded_at)
-                VALUES ($item,$source,$result,$price,'Scrape',$when)
+                INSERT INTO price_history(item_id,source_id,scrape_result_id,price,recorded_at)
+                VALUES ($item,$source,$result,$price,$when)
                 """, item, source, ("$result", resultId), storedPrice, observed);
-            BestPrices.Refresh(db, job.ItemId, when, "Automatic");
+            bestStateId = BestPrices.Refresh(db, job.ItemId, when);
         }
         db.Execute("UPDATE tracked_items SET last_checked_at=$when,updated_at=$now WHERE id=$item",
             observed, ("$now", SqliteStore.Now()), item);
-        return status;
+        return (status, bestStateId);
     }
 
     private static bool TryNumber(string text, out decimal result) =>
         decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
-    private static decimal Parse(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
-    private static string Format(decimal number, int places) =>
-        decimal.Round(number, places).ToString($"F{places}", CultureInfo.InvariantCulture);
 }
 
 internal static class BestPrices
 {
-    public static void Refresh(SqliteStore db, string itemId, string when, string cause)
+    public static long? Refresh(SqliteStore db, string itemId, string when)
     {
         var item = ("$item", itemId);
         var time = ("$when", when);
@@ -89,8 +68,7 @@ internal static class BestPrices
         var offers = db.Query("""
             SELECT s.id,p.price FROM item_sources s
             JOIN price_history p ON p.id=(
-              SELECT h.id FROM price_history h LEFT JOIN scrape_results r ON r.id=h.scrape_result_id
-              WHERE h.source_id=s.id AND COALESCE(r.review_status, '') != 'Rejected'
+              SELECT h.id FROM price_history h WHERE h.source_id=s.id
               ORDER BY h.recorded_at DESC,h.id DESC LIMIT 1)
             WHERE s.item_id=$item AND s.archived_at IS NULL
             ORDER BY s.id
@@ -100,7 +78,7 @@ internal static class BestPrices
             db.Execute("""
                 UPDATE tracked_items SET current_price=NULL,updated_at=$when WHERE id=$item
                 """, time, item);
-            return;
+            return null;
         }
 
         var sample = offers.MinBy(offer => offer.Price)!;
@@ -111,11 +89,9 @@ internal static class BestPrices
                 """, time, item);
         }
         db.Execute("""
-            UPDATE tracked_items SET current_price=$price,
-               last_successful_price_at=CASE WHEN $cause='PriceExcluded' THEN last_successful_price_at ELSE $when END,
-               updated_at=$when WHERE id=$item
-            """, ("$price", sample.PriceText),
-            ("$cause", cause), time, item);
+            UPDATE tracked_items SET current_price=$price,last_successful_price_at=$when,updated_at=$when
+            WHERE id=$item
+            """, ("$price", sample.PriceText), time, item);
 
         var prior = db.Query("""
             SELECT id,price FROM best_price_states WHERE item_id=$item ORDER BY recorded_at DESC,id DESC LIMIT 1
@@ -127,19 +103,19 @@ internal static class BestPrices
                 SELECT source_id FROM best_price_state_sources WHERE best_price_state_id=$state ORDER BY source_id
                 """, row => row.GetInt64(0), ("$state", prior.Id));
             if (priorSources.SequenceEqual(sources))
-                return;
+                return null;
         }
-        var state = db.Scalar("""
-            INSERT INTO best_price_states(item_id,price,cause,recorded_at)
-            VALUES ($item,$price,$cause,$when) RETURNING id
-            """, item, ("$price", sample.PriceText),
-            ("$cause", cause), time);
+        var state = (long)db.Scalar("""
+            INSERT INTO best_price_states(item_id,price,recorded_at)
+            VALUES ($item,$price,$when) RETURNING id
+            """, item, ("$price", sample.PriceText), time)!;
         foreach (var sourceId in sources)
         {
             db.Execute("""
                 INSERT INTO best_price_state_sources(item_id,best_price_state_id,source_id) VALUES ($item,$state,$source)
                 """, item, ("$state", state), ("$source", sourceId));
         }
+        return state;
     }
 
     private static decimal Parse(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);

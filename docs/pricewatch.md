@@ -11,7 +11,7 @@ Use **Products** to record what you want to buy, where to check it, and how much
 3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL archives the previous source and keeps its history.
 4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to compare its **Lowest Price History** chart with the individual observations under **Recent Price History**.
 
-**Lowest Price History** shows the complete history of eligible lowest prices. The line steps when the price changes. If the last recorded price is still current, the line continues horizontally to **Today**. The dot marks the last actual record. Hover over the endpoint to see when that price was recorded. Archived items and items without a current price end at the last record. The dashed line marks your current target price.
+**Lowest Price History** shows the complete history of lowest prices. The line steps when the price changes. If the last recorded price is still current, the line continues horizontally to **Today**. The dot marks the last actual record. Hover over the endpoint to see when that price was recorded. Archived items and items without a current price end at the last record. The dashed line marks your current target price.
 
 ### Track a package price
 
@@ -23,7 +23,9 @@ The editor manages one current source per product. Archived sources retain histo
 
 To permanently remove an active or archived product, open **Item Settings**, choose **Delete**, then confirm with **Delete Product**. This removes the product, its active and archived sources, scrape results, price history, lowest price records and alerts in one transaction. Shared scrape runs keep their original totals, so a run may show fewer details than its totals indicate. **Cancel** leaves the product unchanged.
 
-The local API also supports restoring a source, replacing the current source with an archived one, recording a manual price, and excluding a suspicious price. These operations remain in [PriceMutations](../backend/Api/Data/PriceMutations.cs). The current item page has no buttons for them. Restoring a source leaves the item's archive status unchanged. Manual prices do not send desktop alerts.
+The local API also supports restoring a source and replacing the current source with an archived one. The current item page has no buttons for these operations. Restoring a source leaves the item's archive status unchanged.
+
+Only successful scrapes add new observations to price history. The Status column shows a dash for historical prices without a linked scrape result. You can still edit the product's target price.
 
 ## Schedule a check
 
@@ -66,15 +68,14 @@ The following example registers or updates a daily 09:00 task. The parser requir
 
 | Source result | What PriceWatch records |
 | --- | --- |
-| `Success` | A valid price enters history and updates the best-price calculation. |
-| `Suspicious` | A valid price changed by **more than 80%** from that source's latest eligible price. PriceWatch saves it immediately and includes it in price calculations and possible alerts. Exactly 80% does not trigger this flag. |
+| `Success` | A valid price enters history, updates the best-price calculation and can trigger a target-price alert regardless of the size of the change. |
 | `Failed` | The request failed, extraction failed, or the price was invalid or nonpositive. The result records the failure without adding a history price. |
 
-A completed run with accepted and failed prices ends as `Partial`. Suspicious prices count as accepted. A run with only failures ends as `Failed`. If the worker fails or times out, each source records the batch failure. `Worker returned no result` means a valid worker response omitted that source.
+A completed run with successful and failed checks ends as `Partial`. A run with only failures ends as `Failed`. If the worker fails or times out, each source records the batch failure. `Worker returned no result` means a valid worker response omitted that source.
 
 If processing stops before the summary is saved, PriceWatch tries to mark the run as `Failed` and record its finish time. It keeps committed prices and counts unfinished sources as failed, even when their individual results could not be saved. If SQLite also rejects the summary update, the run may still show `Running`. Check the scrape stderr log for both errors. Notification or logging failures after the summary is saved leave the recorded run status unchanged.
 
-[PriceStore](../backend/Api/Data/PriceStore.cs) compares prices against each source's latest non-excluded observation. A historical exclusion uses `scrape_results.review_status = 'Rejected'` and `reviewed_at`. The **Excluded** row stays visible for audit. The current price and lowest-price chart use eligible records. Exclusion preserves earlier alerts.
+[PriceStore](../backend/Api/Data/PriceStore.cs) compares the latest recorded price from each active source to find the lowest price. Failed checks leave the last recorded price unchanged.
 
 ## Desktop notifications
 

@@ -41,7 +41,7 @@ public class PriceDatabaseTests : IDisposable
         var path = Path.Combine(folder.FullName, "custom", "tracker.sqlite3");
         PriceDatabase.EnsureCreated(path);
         using (var db = new SqliteStore(path))
-            db.Execute("INSERT INTO scrape_runs(id,started_at,status,total_items,successful,failed,suspicious) VALUES ('old','now','Success',0,0,0,0)");
+            db.Execute("INSERT INTO scrape_runs(id,started_at,status,total_items,successful,failed) VALUES ('old','now','Success',0,0,0)");
         var original = File.ReadAllBytes(path);
         PriceDatabase.EnsureCreated(path);
         Assert.Equal(original, File.ReadAllBytes(path));

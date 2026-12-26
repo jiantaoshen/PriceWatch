@@ -5,3 +5,4 @@ export type Capabilities = { scheduler: boolean };
 // SQLite returns decimal text. Demo fixtures use numeric values.
 export type DecimalValue = string | number;
 export type RecordId = string | number;
+export type ScrapeStatus = "Success" | "Failed";

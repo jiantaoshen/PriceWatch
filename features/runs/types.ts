@@ -1,9 +1,8 @@
-import type { DecimalValue, Page, RecordId } from "@/lib/contracts";
+import type { DecimalValue, Page, RecordId, ScrapeStatus } from "@/lib/contracts";
 
 interface RunCounts {
   successful: number;
   failed: number;
-  suspicious: number;
 }
 
 export interface ScrapeRun extends RunCounts {
@@ -19,10 +18,9 @@ export interface ScrapeResult {
   name: string;
   store: string;
   observed_at: string;
-  result_status: string;
+  result_status: ScrapeStatus;
   scraped_price: DecimalValue | null;
   error: string | null;
-  suspicious_reason: string | null;
 }
 
 export interface RunsData {

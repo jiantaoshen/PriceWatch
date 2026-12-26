@@ -22,8 +22,7 @@ function findProduct(id: string) {
 
 function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSummary } {
   const sources = product.sources.filter((source) => !source.archived_at);
-  const valid = product.history.filter((price) => !price.excluded);
-  const active = valid.filter((price) => price.source_id === sources[0]?.id);
+  const active = product.history.filter((price) => price.source_id === sources[0]?.id);
   const current = active[0];
   const previous = active.find((price) => price.price !== current?.price);
   return {
@@ -36,7 +35,7 @@ function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSum
     },
     sources,
     archivedSources: product.sources.filter((source) => Boolean(source.archived_at)),
-    bestHistory: valid.reverse(),
+    bestHistory: [...product.history].reverse(),
   };
 }
 
@@ -89,7 +88,7 @@ function runList(params: URLSearchParams): RunsData {
   const selected = runs.find(({ run }) => run.id === params.get("id"));
   return {
     runs: paginate(runs.map(({ run }) => run), params.get("page")),
-    stats: { total: runs.length, successful: runs[0].run.successful, failed: runs[0].run.failed, suspicious: runs[0].run.suspicious },
+    stats: { total: runs.length, successful: runs[0].run.successful, failed: runs[0].run.failed },
     selectedId: selected?.run.id,
     results: selected && paginate([...selected.results.values()], params.get("resultsPage")),
   };
@@ -155,18 +154,6 @@ function mutate(operation: string, form: URLSearchParams): string {
       const { item } = findProduct(form.get("id") ?? "");
       item.archived_at = operation === "archive-item" ? new Date().toISOString() : null;
       return "/product";
-    }
-    case "exclude-price": {
-      const id = form.get("item_id") ?? "";
-      const { history } = findProduct(id);
-      const price = history.find((row) => row.id === form.get("price_id"));
-      if (!price || price.result_status !== "Suspicious" || price.excluded) {
-        throw new Error("Active suspicious price not found.");
-      }
-      price.excluded = 1;
-      price.excluded_at = new Date().toISOString();
-      const { page } = paginate(history, form.get("page"));
-      return `/items/${id}${page > 1 ? `?page=${page}` : ""}`;
     }
     default:
       throw new Error("This action requires the local app.");

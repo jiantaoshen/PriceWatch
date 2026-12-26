@@ -1,4 +1,4 @@
-import type { DecimalValue, Page, RecordId } from "@/lib/contracts";
+import type { DecimalValue, Page, RecordId, ScrapeStatus } from "@/lib/contracts";
 
 export interface ProductSettings {
   id: string;
@@ -36,11 +36,7 @@ export interface PricePoint {
 export interface PriceEntry extends PricePoint {
   id: RecordId;
   store: string;
-  origin: string;
-  result_status: string | null;
-  suspicious_reason: string | null;
-  excluded: number;
-  excluded_at: string | null;
+  result_status: ScrapeStatus | null;
 }
 
 export type ProductListData = Page<{

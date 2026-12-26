@@ -13,7 +13,7 @@ public class ScrapeRunnerTests
         """);
 
     [Fact]
-    public async Task SuspiciousOnlyScanSucceedsAndDelivers()
+    public async Task LargeDropCountsAsSuccessAndDelivers()
     {
         using var fixture = new TestDatabase();
         fixture.SetBaseline();
@@ -33,7 +33,7 @@ public class ScrapeRunnerTests
 
         Assert.Equal(0, await runner.RunAsync(fixture.Path, output, TextWriter.Null));
         Assert.Equal(1, delivered);
-        Assert.Contains("success=0, failed=0, suspicious=1", output.ToString());
+        Assert.Contains("success=1, failed=0", output.ToString());
         Assert.Equal("10.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
         Assert.Equal("100.0000", fixture.Db.Scalar("SELECT previous_price FROM tracked_items"));
         Assert.Equal("Sent", fixture.Db.Scalar("SELECT status FROM price_alert_events"));
@@ -47,7 +47,12 @@ public class ScrapeRunnerTests
         var runner = new ScrapeRunner((_, _) =>
             Completed(new ScrapeResult("item1", 1, true, 50, null, null)), _ => Task.CompletedTask);
         Assert.Equal(1, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
-        Assert.Equal("Partial", fixture.Db.Scalar("SELECT status FROM scrape_runs WHERE id!='run1'"));
+        var run = Assert.Single(fixture.Db.Rows("SELECT * FROM scrape_runs WHERE id!='run1'"));
+        Assert.Equal("Partial", run["status"]);
+        Assert.Equal(1L, run["successful"]);
+        Assert.Equal(1L, run["failed"]);
+        Assert.Equal(2L, run["total_items"]);
+        Assert.Single(fixture.Db.Rows("SELECT id FROM price_history"));
         Assert.Equal("Worker returned no result", fixture.Db.Scalar("SELECT error FROM scrape_results WHERE source_id=2"));
         Assert.Equal("50.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
     }

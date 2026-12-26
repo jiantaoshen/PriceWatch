@@ -131,7 +131,7 @@ dotnet run --project backend/AiAvatar.Backend.Tests -c Release
 After the first local startup on Windows, both npm commands run the [C# database verifier](../backend/Api/Data/DatabaseVerifier.cs) from the repository root and open the tracker database read-only.
 
 - `npm run check:db` runs `ScheduleManager.exe check-db` to check integrity, foreign keys, and row counts for the eight tracker tables.
-- `npm run smoke:db` runs `ScheduleManager.exe smoke-db` to create a temporary SQLite backup including committed WAL changes. It saves a test product, source, and price on that copy, checks the result and foreign keys, then removes the copy.
+- `npm run smoke:db` runs `ScheduleManager.exe smoke-db` to create a temporary SQLite backup including committed WAL changes. It creates a test product and source, saves a simulated scrape on that copy, checks the result and foreign keys, then removes the copy.
 
 For an integrated Windows check, stop the local app and ensure the tracker database and Firefox are present.
 

@@ -24,16 +24,24 @@ internal sealed class TestDatabase : IDisposable
     }
 
     public void RegisterRun(string id) => Db.Execute("""
-        INSERT INTO scrape_runs(id,started_at,status,total_items,successful,failed,suspicious)
-        VALUES ($id,'now','Running',1,0,0,0)
+        INSERT INTO scrape_runs(id,started_at,status,total_items,successful,failed)
+        VALUES ($id,'now','Running',1,0,0)
         """, ("$id", id));
 
-    public string Save(double? price, string id = "run1", string when = Observed, string? error = null) =>
-        Db.InTransaction(() => new PriceStore(Db).Save(id, Job, new("item1", 1, error is null, price, error, when)));
+    public HashSet<(string ItemId, long StateId)> NewStates { get; } = [];
+
+    public string Save(double? price, string id = "run1", string when = Observed, string? error = null)
+    {
+        var (status, stateId) = Db.InTransaction(() =>
+            new PriceStore(Db).Save(id, Job, new("item1", 1, error is null, price, error, when)));
+        NewStates.Clear();
+        if (stateId is long created) NewStates.Add((Job.ItemId, created));
+        return status;
+    }
 
     public void SetBaseline() => Db.Execute("""
-        INSERT INTO price_history(item_id,source_id,price,origin,recorded_at)
-        VALUES ('item1',1,'100.0000','Manual','2026-01-01T00:00:00+00:00')
+        INSERT INTO price_history(item_id,source_id,price,recorded_at)
+        VALUES ('item1',1,'100.0000','2026-01-01T00:00:00+00:00')
         """);
 
     public void Dispose()

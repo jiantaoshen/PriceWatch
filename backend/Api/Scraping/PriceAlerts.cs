@@ -5,18 +5,23 @@ internal static class PriceAlerts
     public const string DeliveryError = "Windows notification failed. Check your desktop session and notification settings.";
 
     public static async Task<int> SendAsync(SqliteStore db, string started,
+        IReadOnlySet<(string ItemId, long StateId)> newStates,
         Func<IReadOnlyList<NotificationItem>, Task> deliver, TextWriter errors)
     {
+        if (newStates.Count == 0) return 0;
+
         var candidates = db.Query("""
             SELECT b.id,b.item_id,i.name,b.price,i.target_price,i.currency
             FROM best_price_states b JOIN tracked_items i ON i.id=b.item_id
-            WHERE b.recorded_at >= $started AND b.cause='Automatic'
+            WHERE b.recorded_at >= $started
               AND i.archived_at IS NULL AND i.current_price IS NOT NULL
               AND CAST(i.current_price AS REAL)=CAST(b.price AS REAL)
               AND i.target_price IS NOT NULL AND CAST(b.price AS REAL)<=CAST(i.target_price AS REAL)
               AND b.id=(SELECT MAX(id) FROM best_price_states WHERE item_id=i.id)
             """, row => new Candidate(row.GetInt64(0), row.GetString(1),
                 new(row.GetString(2), row.GetString(3), row.GetString(4), row.GetString(5))), ("$started", started));
+        // Source changes may also create states while the scraper is running.
+        candidates.RemoveAll(candidate => !newStates.Contains((candidate.ItemId, candidate.Id)));
         if (candidates.Count == 0)
             return 0;
 

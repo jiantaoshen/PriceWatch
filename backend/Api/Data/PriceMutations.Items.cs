@@ -97,7 +97,7 @@ internal sealed partial class PriceMutations
             VALUES ($item,$store,$url,$note,$now,$now)
             """, ("$item", item), ("$store", source.Store), ("$url", source.Url),
             ("$note", source.Note), ("$now", now));
-        if (expected is not null) BestPrices.Refresh(db, item, now, "SourceChange");
+        if (expected is not null) BestPrices.Refresh(db, item, now);
         return Detail(item);
     }
 
@@ -135,7 +135,7 @@ internal sealed partial class PriceMutations
                 """, ("$now", now), ("$source", source), ("$item", item)) == 0)
                 return new MutationNotFound("Archived source not found.");
         }
-        BestPrices.Refresh(db, item, now, "SourceChange");
+        BestPrices.Refresh(db, item, now);
         return Detail(item);
     }
 
