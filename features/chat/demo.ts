@@ -7,12 +7,9 @@ type Draft = NonNullable<ProductAction["draft"]>;
 type Listing = (typeof catalog)[keyof typeof catalog];
 
 function draft(listing: Listing, target = listing.target): Draft {
-  const quantity = "quantity" in listing ? listing.quantity : 1;
   return {
     id: listing.id, name: listing.name, store: listing.store, url: productUrl(listing),
-    targetPrice: target, currency: "SEK", quantity,
-    unit: "unit" in listing ? listing.unit : "item",
-    unitPrice: target / quantity,
+    targetPrice: target, currency: "SEK",
   };
 }
 
@@ -31,7 +28,7 @@ function example(title: string, date: string, product: Draft, steps: ChatMessage
       ...steps,
       reply("preview", product, "Review the details and reply ok to create the product."),
       user("ok"),
-      reply("created", product, `Created ${product.name}. Tracking is on.`),
+      reply("created", product, `Created ${product.name}.`),
     ],
   };
 }
@@ -47,7 +44,7 @@ export function createSampleConversations() {
       user(`newitem: ${lamp.url} ${lamp.name} target price is ${lamp.targetPrice} kr`),
     ]),
     example("Fill in a missing name", "2026-12-16T09:30:00Z", coffee, [
-      user(`newitem: ${coffee.url} target price ${coffee.targetPrice} kr qty ${coffee.quantity} ${coffee.unit}`),
+      user(`newitem: ${coffee.url} target price ${coffee.targetPrice} kr`),
       reply("incomplete", { ...coffee, name: null }, "What is the product name?"),
       user(catalog.coffee.name),
     ]),

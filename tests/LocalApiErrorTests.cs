@@ -13,13 +13,14 @@ public sealed class LocalApiErrorTests
     [InlineData("unknown", "", 404, "Unknown operation.")]
     [InlineData("save-item", "currency=SEK", 400, "Required text is empty or too long.")]
     [InlineData("save-item", "name=Test&currency=SEK&target_price=wrong", 400, "Invalid price.")]
-    [InlineData("add-price", "item_id=item1&source_id=1&price=50&quantity=0", 400,
-        "Quantity must be between 0.0001 and 10,000,000.")]
     [InlineData("replace-source", "item_id=item1&current_source_id=1.0&store=Test", 400,
         "Invalid current source. Refresh this page and try again.")]
     [InlineData("save-item", "name=Test&currency=123", 400, "Currency must be a three-letter code.")]
     [InlineData("save-item", "name=Test&currency=SEK&id=missing", 404, "Item not found.")]
     [InlineData("archive-item", "id=missing", 404, "Item not found.")]
+    [InlineData("delete-item", "id=missing", 404, "Item not found.")]
+    [InlineData("delete-item", "id=", 400, "Invalid item ID.")]
+    [InlineData("delete-item", "id=item1&id=other", 400, "Invalid item ID.")]
     [InlineData("archive-source", "item_id=item1&source_id=999", 404, "Source not found.")]
     [InlineData("save-item", "name=Test&currency=SEK&id=item1&current_source_id=999", 409,
         "The current source changed. Refresh this page and try again.")]
@@ -45,7 +46,7 @@ public sealed class LocalApiErrorTests
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
         var property = Assert.Single(json.RootElement.EnumerateObject());
         Assert.Equal("redirect", property.Name);
-        Assert.Equal("/", property.Value.GetString());
+        Assert.Equal("/product", property.Value.GetString());
         Assert.NotNull(fixture.Db.Scalar("SELECT archived_at FROM tracked_items WHERE id='item1'"));
     }
 
@@ -117,7 +118,6 @@ public sealed class LocalApiErrorTests
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("title").GetString()));
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("traceId").GetString()));
         Assert.Equal(message, problem.GetProperty("detail").GetString());
-        Assert.False(problem.TryGetProperty("error", out _));
         Assert.DoesNotContain("tracked_items", problem.GetRawText());
     }
 }

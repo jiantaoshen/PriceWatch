@@ -29,7 +29,6 @@ public sealed class AvatarDbContext(DbContextOptions<AvatarDbContext> options)
 
         modelBuilder.Entity<MessageEntity>(entity =>
         {
-            // Legacy nullable avatar columns stay in SQLite, unmapped, to preserve existing data.
             entity.ToTable("Messages");
             entity.HasKey(item => item.Id);
 

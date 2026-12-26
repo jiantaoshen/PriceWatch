@@ -30,6 +30,8 @@ public class PriceStoreTests
 
     [Theory]
     [InlineData(null, "timeout")]
+    [InlineData(null, null)]
+    [InlineData(double.NaN, null)]
     [InlineData(0d, null)]
     [InlineData(-1d, null)]
     [InlineData(1e11, null)]
@@ -42,20 +44,33 @@ public class PriceStoreTests
         Assert.NotNull(fixture.Db.Scalar("SELECT error FROM scrape_results"));
     }
 
-    [Fact]
-    public void SuspiciousQuoteRemainsAcceptedAndRejectedQuoteDoesNotBecomeBaseline()
+    [Theory]
+    [InlineData(10, "10.0000")]
+    [InlineData(200, "200.0000")]
+    public void LargePriceChangesAreSuccessful(double price, string expected)
     {
         using var fixture = new TestDatabase();
         fixture.SetBaseline();
-        Assert.Equal("Suspicious", fixture.Save(10));
-        Assert.Equal("NotRequired", fixture.Db.Scalar("SELECT review_status FROM scrape_results"));
-        Assert.Equal("10.000000", fixture.Db.Scalar("SELECT current_unit_price FROM tracked_items"));
-        Assert.NotNull(fixture.Db.Scalar("SELECT suspicious_reason FROM scrape_results"));
-        fixture.Db.Execute("UPDATE scrape_results SET review_status='Rejected',reviewed_at='now'");
+        Assert.Equal("Success", fixture.Save(price));
+        Assert.Equal("Success", fixture.Db.Scalar("SELECT result_status FROM scrape_results"));
+        Assert.Null(fixture.Db.Scalar("SELECT error FROM scrape_results"));
+        Assert.Equal(expected, fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
+        Assert.Equal(expected, fixture.Db.Scalar("SELECT price FROM best_price_states"));
+        Assert.Equal(expected, fixture.Db.Scalar("SELECT price FROM price_history WHERE scrape_result_id IS NOT NULL"));
+    }
+
+    [Fact]
+    public void FailedExtractionPreservesTheLastSuccessfulPrice()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Save(99);
         fixture.RegisterRun("run2");
-        Assert.Equal("Success", fixture.Save(95, "run2", "2026-11-02T12:00:00+00:00"));
-        Assert.Equal(3L, fixture.Db.Scalar("SELECT COUNT(*) FROM price_history"));
-        Assert.Equal("95.000000", fixture.Db.Scalar("SELECT current_unit_price FROM tracked_items"));
-        Assert.Equal("Rejected", fixture.Db.Scalar("SELECT review_status FROM scrape_results WHERE run_id='run1'"));
+        const string reason = "Could not extract product price";
+        Assert.Equal("Failed", fixture.Save(null, "run2", error: reason));
+        var result = Assert.Single(new PriceQueries(fixture.Db).Runs("run2", null, null).Results!.Items);
+        Assert.Equal("Failed", result["result_status"]);
+        Assert.Equal(reason, result["error"]);
+        Assert.Equal("99.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
+        Assert.Single(fixture.Db.Rows("SELECT id FROM price_history"));
     }
 }

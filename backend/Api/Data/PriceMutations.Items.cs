@@ -25,27 +25,22 @@ internal sealed partial class PriceMutations
         var currency = code.ToUpperInvariant();
         if (currency.Length != 3 || currency.Any(letter => letter is < 'A' or > 'Z'))
             return new InvalidMutation("Currency must be a three-letter code.");
-        var unit = Text(form, "unit");
-        if (unit is { Length: > 80 }) return new InvalidMutation("Unit is too long.");
-        if (Quantity(Value(form, "comparison_quantity")) is not decimal quantity) return InvalidQuantity;
         if (!TryPrice(Value(form, "target_price"), out var target)) return InvalidPrice;
-        var enabled = Value(form, "tracking_enabled") == "on" ? 1 : 0;
         var now = Now();
         var fields = new (string Name, object? Value)[] {
-            ("$id", id), ("$name", name), ("$currency", currency), ("$unit", unit),
-            ("$target", target?.ToString("F4", Invariant)), ("$quantity", quantity.ToString("F4", Invariant)),
-            ("$targetUnit", (target / quantity)?.ToString("F6", Invariant)), ("$enabled", enabled), ("$now", now),
+            ("$id", id), ("$name", name), ("$currency", currency),
+            ("$target", target?.ToString("F4", Invariant)),
+            ("$now", now),
         };
         if (string.IsNullOrEmpty(existingId))
         {
             db.Execute("""
                 INSERT INTO tracked_items
-                  (id,item_type,name,currency,unit,target_price,comparison_quantity,target_unit_price,
-                   tracking_enabled,created_at,updated_at)
-                VALUES ($id,'Product',$name,$currency,$unit,$target,$quantity,$targetUnit,$enabled,$now,$now)
+                  (id,item_type,name,currency,target_price,created_at,updated_at)
+                VALUES ($id,'Product',$name,$currency,$target,$now,$now)
                 """, fields);
             if (!HasSourceFields(form)) return Detail(id);
-            return ReadSource(form, quantity.ToString("F4", Invariant), enabled) switch
+            return ReadSource(form) switch
             {
                 InvalidMutation invalid => invalid,
                 Source source => InsertSource(id, source, null, now),
@@ -53,8 +48,7 @@ internal sealed partial class PriceMutations
         }
 
         if (db.Execute("""
-            UPDATE tracked_items SET name=$name,currency=$currency,unit=$unit,target_price=$target,
-              comparison_quantity=$quantity,target_unit_price=$targetUnit,tracking_enabled=$enabled,updated_at=$now
+            UPDATE tracked_items SET name=$name,currency=$currency,target_price=$target,updated_at=$now
             WHERE id=$id AND archived_at IS NULL
             """, fields) == 0) return new MutationNotFound("Item not found.");
         if (!form.ContainsKey("current_source_id")) return Detail(id);
@@ -63,7 +57,7 @@ internal sealed partial class PriceMutations
         if (expected is null && Value(form, "current_source_id") != "") return InvalidCurrentSource;
         if (CheckCurrentSource(id, expected, out var current) is { } conflict) return conflict;
         if (current is null && !HasSourceFields(form)) return Detail(id);
-        return ReadSource(form, quantity.ToString("F4", Invariant), enabled) switch
+        return ReadSource(form) switch
         {
             InvalidMutation invalid => invalid,
             Source source when expected is long sourceId && current is not null
@@ -76,20 +70,18 @@ internal sealed partial class PriceMutations
     private MutationResult UpdateSource(string item, Source source, long sourceId, string now)
     {
         db.Execute("""
-            UPDATE item_sources SET scraping_enabled=$enabled,default_quantity=$quantity,note=$note,updated_at=$now
+            UPDATE item_sources SET note=$note,updated_at=$now
             WHERE id=$source AND item_id=$item
-            """, ("$enabled", source.Enabled), ("$quantity", source.Quantity), ("$note", source.Note),
-            ("$now", now), ("$source", sourceId), ("$item", item));
+            """, ("$note", source.Note), ("$now", now), ("$source", sourceId), ("$item", item));
         return Detail(item);
     }
 
     private MutationResult AddSource(IFormCollection form, long? expected)
     {
         if (Required(form, "item_id", 40) is not { } item) return InvalidText;
-        var tracking = db.Row("SELECT comparison_quantity,tracking_enabled FROM tracked_items WHERE id=$item", ("$item", item));
-        if (tracking is null) return new MutationNotFound("Item not found.");
-        var enabled = Convert.ToInt32(tracking["tracking_enabled"], Invariant);
-        return ReadSource(form, (string)tracking["comparison_quantity"]!, enabled) switch
+        if (db.Scalar("SELECT 1 FROM tracked_items WHERE id=$item", ("$item", item)) is null)
+            return new MutationNotFound("Item not found.");
+        return ReadSource(form) switch
         {
             InvalidMutation invalid => invalid,
             Source when CheckCurrentSource(item, expected, out _) is { } conflict => conflict,
@@ -101,11 +93,11 @@ internal sealed partial class PriceMutations
     {
         if (expected is long old && !TryArchiveSource(old, item, now)) return new MutationNotFound("Source not found.");
         db.Execute("""
-            INSERT INTO item_sources (item_id,store,url,scraping_enabled,default_quantity,note,created_at,updated_at)
-            VALUES ($item,$store,$url,$enabled,$quantity,$note,$now,$now)
-            """, ("$item", item), ("$store", source.Store), ("$url", source.Url), ("$enabled", source.Enabled),
-            ("$quantity", source.Quantity), ("$note", source.Note), ("$now", now));
-        if (expected is not null) BestPrices.Refresh(db, item, now, "SourceChange");
+            INSERT INTO item_sources (item_id,store,url,note,created_at,updated_at)
+            VALUES ($item,$store,$url,$note,$now,$now)
+            """, ("$item", item), ("$store", source.Store), ("$url", source.Url),
+            ("$note", source.Note), ("$now", now));
+        if (expected is not null) BestPrices.Refresh(db, item, now);
         return Detail(item);
     }
 
@@ -138,14 +130,33 @@ internal sealed partial class PriceMutations
             if (CheckCurrentSource(item, expected, out _) is { } conflict) return conflict;
             if (expected is long old && !TryArchiveSource(old, item, now)) return new MutationNotFound("Source not found.");
             if (db.Execute("""
-                UPDATE item_sources SET archived_at=NULL,scraping_enabled=0,updated_at=$now
+                UPDATE item_sources SET archived_at=NULL,updated_at=$now
                 WHERE id=$source AND item_id=$item AND archived_at IS NOT NULL
                 """, ("$now", now), ("$source", source), ("$item", item)) == 0)
                 return new MutationNotFound("Archived source not found.");
-            db.Execute("UPDATE tracked_items SET tracking_enabled=0 WHERE id=$item", ("$item", item));
         }
-        BestPrices.Refresh(db, item, now, "SourceChange");
+        BestPrices.Refresh(db, item, now);
         return Detail(item);
+    }
+
+    private MutationResult DeleteItem(IFormCollection form)
+    {
+        if (form["id"].Count != 1 || Required(form, "id") is not { } id || id != Value(form, "id"))
+            return new InvalidMutation("Invalid item ID.");
+
+        var item = ("$item", id);
+        // Runs are shared. Delete only this item's records, children first, inside Mutate's transaction.
+        db.Execute("""
+            DELETE FROM price_alert_events WHERE item_id=$item;
+            DELETE FROM best_price_state_sources WHERE item_id=$item;
+            DELETE FROM best_price_states WHERE item_id=$item;
+            DELETE FROM price_history WHERE item_id=$item;
+            DELETE FROM scrape_results WHERE item_id=$item;
+            DELETE FROM item_sources WHERE item_id=$item;
+            """, item);
+        if (db.Execute("DELETE FROM tracked_items WHERE id=$item", item) == 0)
+            return new MutationNotFound("Item not found.");
+        return new MutationSucceeded(id, "/product");
     }
 
     private MutationResult SetArchived(IFormCollection form, bool archived)
@@ -153,19 +164,19 @@ internal sealed partial class PriceMutations
         if (Required(form, "id") is not { } id) return InvalidText;
         var now = Now();
         if (db.Execute("""
-            UPDATE tracked_items SET archived_at=$archived,tracking_enabled=0,updated_at=$now WHERE id=$item
+            UPDATE tracked_items SET archived_at=$archived,updated_at=$now WHERE id=$item
             """, ("$archived", archived ? now : null), ("$now", now), ("$item", id)) == 0)
             return new MutationNotFound("Item not found.");
-        return new MutationSucceeded(id, "/");
+        return new MutationSucceeded(id, "/product");
     }
 
     private bool TryArchiveSource(long source, string item, string now) => db.Execute("""
-        UPDATE item_sources SET archived_at=$now,scraping_enabled=0,updated_at=$now WHERE id=$source AND item_id=$item
+        UPDATE item_sources SET archived_at=$now,updated_at=$now WHERE id=$source AND item_id=$item
         """, ("$now", now), ("$source", source), ("$item", item)) != 0;
 
     private union SourceResult(Source, InvalidMutation);
 
-    private static SourceResult ReadSource(IFormCollection form, string quantity, int enabled)
+    private static SourceResult ReadSource(IFormCollection form)
     {
         if (Required(form, "store", 200) is not { } store) return InvalidText;
         var url = Text(form, "url");
@@ -179,6 +190,6 @@ internal sealed partial class PriceMutations
         }
         var note = Text(form, "note");
         if (note is { Length: > 2000 }) return new InvalidMutation("Source note is too long.");
-        return new Source(store, url, url is null ? 0 : enabled, quantity, note);
+        return new Source(store, url, note);
     }
 }

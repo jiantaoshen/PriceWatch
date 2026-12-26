@@ -14,8 +14,98 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
   const chat = await vite.ssrLoadModule("/features/chat/api.ts") as typeof import("../../features/chat/api.ts");
   const schedule = await vite.ssrLoadModule("/features/schedule/api.ts") as typeof import("../../features/schedule/api.ts");
   const { api } = await vite.ssrLoadModule("/lib/api.ts") as typeof import("../../lib/api.ts");
-  return { chat, schedule, api };
+  return { chat, schedule, api, vite };
 }
+
+test("demo saves, edits and replaces a source using only the listed price", async (t) => {
+  const { api } = await loadApis(t, "demo");
+  const body = new URLSearchParams({
+    name: "Coffee", currency: "SEK", target_price: "120", store: "Shop", url: "https://shop.example/coffee",
+  });
+  const save = () => api<{ redirect: string }>("/api/mutations/save-item", { method: "POST", body });
+  const { redirect } = await save();
+  const read = () => api<import("../../features/products/types.ts").ItemDetails>(`/api${redirect}`);
+  const { item, sources: [source] } = await read();
+  assert.equal(item.target_price, 120);
+  assert.equal(item.archived_at, null);
+  body.set("id", item.id);
+  body.set("current_source_id", String(source.id));
+  body.set("note", "Updated");
+  await save();
+  assert.deepEqual((await read()).sources, [{ ...source, note: "Updated" }]);
+  body.set("url", "https://shop.example/coffee-large");
+  await save();
+  const replaced = await read();
+  assert.equal(replaced.archivedSources[0].id, source.id);
+  assert.notEqual(replaced.sources[0].id, source.id);
+  assert.equal(replaced.item.target_price, 120);
+
+  const options = { method: "POST", body: new URLSearchParams({ id: item.id }) };
+  assert.deepEqual(await api("/api/mutations/archive-item", options), { redirect: "/product" });
+  assert.ok((await read()).item.archived_at);
+  assert.deepEqual(await api("/api/mutations/restore-item", options), { redirect: "/product" });
+  const restored = await read();
+  assert.equal(restored.item.archived_at, null);
+  assert.equal(restored.sources[0].id, replaced.sources[0].id);
+});
+
+test("demo deletion removes only the selected product, its alerts and its run details", async (t) => {
+  const { api } = await loadApis(t, "demo");
+  const run = () => api<import("../../features/runs/types.ts").RunsData>("/api/runs?id=sample-run-1");
+  const alerts = () => api<{ items: { id: string }[] }>("/api/notifications");
+  const before = await run();
+  const notifications = await alerts();
+  const options = { method: "POST", body: new URLSearchParams({ id: "coffee" }) };
+  await api("/api/mutations/archive-item", options);
+  assert.deepEqual(await api("/api/mutations/delete-item", options), { redirect: "/product" });
+  await assert.rejects(api("/api/items/coffee"), /Item not found/);
+  await assert.rejects(api("/api/items/coffee/history"), /Item not found/);
+  await assert.rejects(api("/api/mutations/delete-item", options), /Item not found/);
+  const after = await run();
+  assert.deepEqual(after.runs, before.runs);
+  assert.deepEqual(after.results?.items, before.results!.items.filter(({ id }) => id !== "coffee-result-0"));
+  assert.deepEqual((await alerts()).items, notifications.items.filter(({ id }) => id !== "coffee-alert"));
+});
+
+test("demo counts large price drops as successes and keeps failed attempts out of history", async (t) => {
+  const { api } = await loadApis(t, "demo");
+  const run = (id: number) => api<import("../../features/runs/types.ts").RunsData>(`/api/runs?id=sample-run-${id}`);
+  const history = (id: string) => api<{ items: import("../../features/products/types.ts").PriceEntry[] }>(
+    `/api/items/${id}/history`,
+  );
+  const latest = await run(1);
+  assert.deepEqual(latest.stats, { total: 3, successful: 5, failed: 0 });
+  assert.equal(latest.results?.items.find((result) => result.id === "keyboard-result-0")?.result_status, "Success");
+  const keyboard = await history("keyboard");
+  assert.equal(keyboard.items[0].price, 99);
+  assert.equal(keyboard.items[0].result_status, "Success");
+
+  const mixed = await run(3);
+  const summary = mixed.runs.items.find((row) => row.id === mixed.selectedId);
+  assert.equal(summary?.status, "Partial");
+  assert.equal(summary.successful, 4);
+  assert.equal(summary.failed, 1);
+  const failure = mixed.results?.items.find((result) => result.result_status === "Failed");
+  assert.equal(failure?.error, "Product page timed out.");
+  assert.ok(!(await history("monitor")).items.some((entry) => entry.recorded_at === failure.observed_at));
+});
+
+test("demo chart keeps all prices beyond 80 observations in chronological order", async (t) => {
+  const { api, vite } = await loadApis(t, "demo");
+  const { products } = await vite.ssrLoadModule("/lib/demo/data.ts") as typeof import("../../lib/demo/data.ts");
+  const { history } = products.get("coffee")!;
+  const [sample] = history;
+  history.splice(0, history.length, ...Array.from({ length: 83 }, (_, index) => ({
+    ...sample, id: String(index), recorded_at: new Date(Date.UTC(2026, 9, 1 - index)).toISOString(),
+    price: 100 + index,
+  })));
+  const { bestHistory } = await api<import("../../features/products/types.ts").ItemDetails>("/api/items/coffee");
+  assert.equal(bestHistory.length, 83);
+  assert.equal(bestHistory[0].price, 182);
+  assert.equal(bestHistory[1].price, 181);
+  assert.equal(bestHistory.at(-1)?.price, 100);
+  assert.equal(history[0].price, 100);
+});
 
 test("demo chat and schedule are read-only and make no HTTP requests", async (t) => {
   const { chat, schedule, api } = await loadApis(t, "demo");
@@ -36,14 +126,12 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
     const result = messages.at(-1)?.productAction;
     assert.equal(result?.status, "created");
     assert.ok(result.draft);
-    const { id, name, url, store, targetPrice, quantity, unitPrice } = result.draft;
+    const { id, name, url, store, targetPrice } = result.draft;
     const product = await api<import("../../features/products/types.ts").ItemDetails>(`/api/items/${id}`);
     assert.equal(product.item.name, name);
     assert.equal(product.sources[0].url, url);
     assert.equal(product.sources[0].store, store);
     assert.equal(Number(product.item.target_price), targetPrice);
-    assert.equal(Number(product.item.comparison_quantity), quantity);
-    assert.equal(Number(product.item.target_unit_price), unitPrice);
   }
 
   const other = await chat.getConversation(archive[1].id);

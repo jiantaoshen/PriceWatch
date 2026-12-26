@@ -1,6 +1,6 @@
 # PriceWatch Local
 
-PriceWatch tracks product prices on Windows and includes a local AI chat. You can compare prices per unit, schedule checks in Firefox, and get a desktop alert when a new best price meets your target. Chat runs a GGUF model on your computer and keeps conversations in a separate SQLite database.
+PriceWatch tracks product prices on Windows and includes a local AI chat. You can compare listed prices, schedule checks in Firefox, and get a desktop alert when a new best price meets your target. Chat runs a GGUF model on your computer and keeps conversations in a separate SQLite database.
 
 Use [`newitem:`](docs/newitem.md) in Chat to preview a product and confirm it before saving. Chat cannot query your tracked products or run the scraper.
 
@@ -50,7 +50,7 @@ The launcher starts Vite and both APIs. Open [Chat](http://127.0.0.1:3000/) or [
 | --- | --- |
 | [Setup and troubleshooting](docs/setup.md) | Install dependencies, choose a model, configure storage, run tests, and deploy the demo |
 | [System architecture](docs/architecture.md) | Service boundaries, routes, data flow, and where to change the code |
-| [Price tracking](docs/pricewatch.md) | Unit prices, sources, suspicious records, alerts, and scheduled checks |
+| [Price tracking](docs/pricewatch.md) | Prices, sources, scrape results, alerts, and scheduled checks |
 | [Local AI chat](docs/ai-chat.md) | API contract, conversation history, retries, prompt caching, and regression tests |
 | [Create a product from chat](docs/newitem.md) | Use `newitem:`, review a draft, confirm a save, or retry safely |
 | [Engineering decisions](docs/decisions.md) | Why the stack changed and which trade-offs shaped the current design |

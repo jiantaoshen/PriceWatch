@@ -69,7 +69,7 @@ The CLI and HTTP API share [schedule validation](../backend/Api/Scheduling/Sched
 | Scraping | [Scraping](../backend/Api/Scraping) locks a run, selects sources, launches the worker, records results, and evaluates alerts. The [worker](../backend/PlaywrightWorker) owns Firefox, request filtering, and extraction. |
 | AI API | [Program.cs](../backend/AiAvatar.Backend/Program.cs) registers services and migrations. [Endpoints](../backend/AiAvatar.Backend/Endpoints) handle HTTP. [Services](../backend/AiAvatar.Backend/Services) own validation, context selection, concurrency, generation, and persistence. |
 
-### Storage and compatibility
+### Storage and API errors
 
 PriceWatch uses `Microsoft.Data.Sqlite` with parameterized values, foreign keys, short write transactions, and a 15-second default timeout. A separate lock file prevents overlapping scrapes of the same database. The tracker does not enable WAL. The AI service uses EF Core migrations and enables WAL for its own database.
 
@@ -81,11 +81,9 @@ Both APIs return `application/problem+json` for HTTP errors. Use `status`, `titl
 | --- | --- |
 | `tracked_items`, `item_sources` | Product settings, targets, current and archived sources |
 | `scrape_runs`, `scrape_results` | Execution summaries and individual attempts, including failed checks |
-| `price_history` | Recorded prices, quantities, units, and observation times |
-| `best_price_states`, `best_price_state_sources` | Best unit prices and the sources behind each state |
+| `price_history` | Recorded prices and observation times |
+| `best_price_states`, `best_price_state_sources` | Best prices and the sources behind each state |
 | `price_alert_events` | Notification claims and delivery outcomes |
-
-Migrated databases can also contain `local_email_settings` and `migration_audit`. The app leaves legacy email settings alone. The migration audit describes the original export and does not track later edits.
 
 ### Local access and worker limits
 

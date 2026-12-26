@@ -36,10 +36,7 @@ public sealed class PriceWatchClient(HttpClient http, IConfiguration configurati
             ["url"] = draft.Url!,
             ["store"] = draft.Store!,
             ["currency"] = draft.Currency,
-            ["unit"] = draft.Unit,
-            ["comparison_quantity"] = draft.Quantity!.Value.ToString(CultureInfo.InvariantCulture),
             ["target_price"] = draft.TargetPrice!.Value.ToString(CultureInfo.InvariantCulture),
-            ["tracking_enabled"] = "on",
         });
         try
         {

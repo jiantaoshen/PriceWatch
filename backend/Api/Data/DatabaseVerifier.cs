@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using FormCollection = Microsoft.AspNetCore.Http.FormCollection;
 
@@ -29,7 +28,7 @@ internal static class DatabaseVerifier
         foreach (var (table, count) in RequiredTables)
         {
             if (db.Scalar("SELECT name FROM sqlite_master WHERE type='table' AND name=$name", ("$name", table)) is null)
-                throw new InvalidOperationException($"Missing migrated table: {table}");
+                throw new InvalidOperationException($"Missing table: {table}");
             report.AppendLine($"{table}: {db.Scalar(count)}");
         }
         return report.Append("SQLite integrity and schema OK (read-only)").ToString();
@@ -72,21 +71,31 @@ internal static class DatabaseVerifier
         var name = $"Local smoke test {Guid.NewGuid():N}";
         var saved = mutations.Apply("save-item", new FormCollection(new()
         {
-            ["name"] = name, ["currency"] = "SEK", ["store"] = "Test source", ["tracking_enabled"] = "on",
+            ["name"] = name, ["currency"] = "SEK", ["store"] = "Test source",
         }));
-        if (saved is not MutationSucceeded)
+        if (saved is not MutationSucceeded created)
             throw new InvalidOperationException("Smoke test product was rejected.");
-        var source = db.Row("""
-            SELECT s.item_id, s.id FROM item_sources s JOIN tracked_items i ON i.id=s.item_id WHERE i.name=$name
-            """, ("$name", name)) ?? throw new InvalidOperationException("Smoke test product insert/read failed.");
-        var item = (string)source["item_id"]!;
-        var added = mutations.Apply("add-price", new FormCollection(new()
+        var item = created.ItemId;
+        if (db.Scalar("SELECT id FROM item_sources WHERE item_id=$item", ("$item", item)) is not long source)
+            throw new InvalidOperationException("Smoke test product insert/read failed.");
+
+        // Exercise the real scrape persistence path on the copy, without a network request or notification.
+        var run = Guid.NewGuid().ToString();
+        var now = SqliteStore.Now();
+        var job = new ScrapeJob(item, source, name, "Test source", "https://example.invalid/");
+        var result = new ScrapeResult(item, source, true, 12.50, null, now);
+        db.InTransaction(() =>
         {
-            ["item_id"] = item, ["source_id"] = Convert.ToString(source["id"], CultureInfo.InvariantCulture),
-            ["price"] = "12.50", ["quantity"] = "1",
-        }));
-        if (added is not MutationSucceeded ||
-            db.Scalar("SELECT COUNT(*) FROM price_history WHERE item_id=$item", ("$item", item)) is not 1L)
-            throw new InvalidOperationException("Smoke test price insert/read failed.");
+            db.Execute("""
+                INSERT INTO scrape_runs(id,started_at,finished_at,status,total_items,successful,failed)
+                VALUES ($run,$now,$now,'Success',1,1,0)
+                """, ("$run", run), ("$now", now));
+            return new PriceStore(db).Save(run, job, result);
+        });
+        if (db.Scalar("""
+            SELECT p.price FROM price_history p JOIN scrape_results r ON r.id=p.scrape_result_id
+            WHERE p.item_id=$item AND r.run_id=$run AND r.result_status='Success'
+            """, ("$item", item), ("$run", run)) is not "12.5000")
+            throw new InvalidOperationException("Smoke test scrape insert/read failed.");
     }
 }

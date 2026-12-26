@@ -150,16 +150,16 @@ internal static class LocalApi
 
         IResult Read<T>(HttpRequest request, Func<PriceQueries, T?> query) where T : class
         {
-            using var db = OpenDatabase(request);
+            using var db = OpenDatabase(request, readOnly: true);
             var result = query(new PriceQueries(db));
             return result is null ? Error("Item not found.", 404) : Results.Json(result);
         }
 
-        SqliteStore OpenDatabase(HttpRequest request)
+        SqliteStore OpenDatabase(HttpRequest request, bool readOnly = false)
         {
             if (!File.Exists(database))
                 throw new FileNotFoundException($"SQLite database not found: {database}. See README.md.", database);
-            return new(database, request.HttpContext.RequestAborted);
+            return new(database, request.HttpContext.RequestAborted, readOnly);
         }
     }
 

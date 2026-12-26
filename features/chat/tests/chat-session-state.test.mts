@@ -102,7 +102,7 @@ test("product previews survive a reload and preserve the connected model", () =>
     status: "preview" as const,
     draft: {
       id: "draft", name: "Notebook", url: "https://example.se", store: "example",
-      targetPrice: 20, currency: "SEK", quantity: 1, unit: "item", unitPrice: 20,
+      targetPrice: 20, currency: "SEK",
     },
   };
   const replied = chatSessionReducer(ready, {

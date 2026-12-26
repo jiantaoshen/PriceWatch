@@ -73,6 +73,8 @@ LLamaSharp loads the weights on the first chat request. The [health endpoint](ht
 | `data/pricewatch.sqlite3` | The PriceWatch web API creates a missing database from the [embedded schema](../backend/Api/Data/SqliteSchema.sql). Initialization leaves any existing file untouched. |
 | `data/ai-avatar.sqlite3` | The AI API creates its database and applies pending EF Core migrations. |
 
+Existing trackers must match the [current schema](../backend/Api/Data/SqliteSchema.sql) before you start the app or run the scraper.
+
 To reuse an existing tracker, stop the app and scraper before copying a consistent backup to the default location, or configure the original file path **before starting the app**. A typo in a missing path can cause the API to create an empty database there. Standalone and scheduled scrapes fail if their configured file is missing.
 
 Keep the two files separate. Back them up before upgrades. Stop writers and use a SQLite-aware backup when journal or WAL files are present. Keep databases, models, and local configuration out of Git.
@@ -129,7 +131,7 @@ dotnet run --project backend/AiAvatar.Backend.Tests -c Release
 After the first local startup on Windows, both npm commands run the [C# database verifier](../backend/Api/Data/DatabaseVerifier.cs) from the repository root and open the tracker database read-only.
 
 - `npm run check:db` runs `ScheduleManager.exe check-db` to check integrity, foreign keys, and row counts for the eight tracker tables.
-- `npm run smoke:db` runs `ScheduleManager.exe smoke-db` to create a temporary SQLite backup including committed WAL changes. It saves a test product, source, and price on that copy, checks the result and foreign keys, then removes the copy.
+- `npm run smoke:db` runs `ScheduleManager.exe smoke-db` to create a temporary SQLite backup including committed WAL changes. It creates a test product and source, saves a simulated scrape on that copy, checks the result and foreign keys, then removes the copy.
 
 For an integrated Windows check, stop the local app and ensure the tracker database and Firefox are present.
 

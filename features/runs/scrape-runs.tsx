@@ -49,12 +49,12 @@ function RunResults({ id, resultsPage }: { id: string; resultsPage: string }) {
                 </StatusBadge>
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-muted-foreground">
-                <p className="min-w-0 wrap-anywhere">{result.store || "-"}</p>
+                <p className="min-w-0 wrap-anywhere">{result.store}</p>
                 <p className="tabular-nums">{money(result.scraped_price)}</p>
               </div>
-              {(result.error || result.suspicious_reason) && (
+              {result.error && (
                 <p className="text-xs wrap-anywhere text-muted-foreground">
-                  {result.error || result.suspicious_reason}
+                  {result.error}
                 </p>
               )}
             </li>
@@ -101,7 +101,6 @@ export function ScrapeRuns() {
                 <TableHead scope="col">Status</TableHead>
                 <TableHead scope="col">Successful</TableHead>
                 <TableHead scope="col">Failed</TableHead>
-                <TableHead scope="col">Suspicious</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -128,7 +127,6 @@ export function ScrapeRuns() {
                     </TableCell>
                     <TableCell>{run.successful}</TableCell>
                     <TableCell>{run.failed}</TableCell>
-                    <TableCell>{run.suspicious}</TableCell>
                   </TableRow>
                 );
               })}

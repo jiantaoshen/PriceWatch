@@ -22,22 +22,20 @@ function findProduct(id: string) {
 
 function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSummary } {
   const sources = product.sources.filter((source) => !source.archived_at);
-  const valid = product.history.filter((price) => !price.excluded);
-  const active = valid.filter((price) => price.source_id === sources[0]?.id);
+  const active = product.history.filter((price) => price.source_id === sources[0]?.id);
   const current = active[0];
-  const previous = active.find((price) => price.unit_price !== current?.unit_price);
+  const previous = active.find((price) => price.price !== current?.price);
   return {
     item: {
       ...product.item,
       sources: sources.length,
       current_stores: current?.store ?? null,
       current_price: current?.price ?? null,
-      current_unit_price: current?.unit_price ?? null,
-      previous_unit_price: previous?.unit_price ?? null,
+      previous_price: previous?.price ?? null,
     },
     sources,
     archivedSources: product.sources.filter((source) => Boolean(source.archived_at)),
-    bestHistory: valid.slice(0, 80).reverse(),
+    bestHistory: [...product.history].reverse(),
   };
 }
 
@@ -51,9 +49,9 @@ function productList(params: URLSearchParams): ProductListData {
   for (const product of products.values()) {
     const { item, sources } = describeProduct(product);
     const archived = Boolean(item.archived_at);
-    const current = item.current_unit_price === null ? null : Number(item.current_unit_price);
-    const previous = item.previous_unit_price === null ? null : Number(item.previous_unit_price);
-    const target = item.target_unit_price === null ? null : Number(item.target_unit_price);
+    const current = item.current_price === null ? null : Number(item.current_price);
+    const previous = item.previous_price === null ? null : Number(item.previous_price);
+    const target = item.target_price === null ? null : Number(item.target_price);
     const belowTarget = current !== null && target !== null && current <= target;
     const drop = current !== null && previous !== null && current < previous;
     const increase = current !== null && previous !== null && current > previous;
@@ -75,8 +73,8 @@ function productList(params: URLSearchParams): ProductListData {
   }
 
   function sortValue(item: ProductSummary) {
-    if (item.current_unit_price === null) return Infinity;
-    return Number(item.current_unit_price) - (sort === "gap" ? Number(item.target_unit_price) : 0);
+    if (item.current_price === null) return Infinity;
+    return Number(item.current_price) - (sort === "gap" ? Number(item.target_price) : 0);
   }
 
   items.sort(({ item: a }, { item: b }) => {
@@ -90,9 +88,9 @@ function runList(params: URLSearchParams): RunsData {
   const selected = runs.find(({ run }) => run.id === params.get("id"));
   return {
     runs: paginate(runs.map(({ run }) => run), params.get("page")),
-    stats: { total: runs.length, successful: runs[0].run.successful, failed: runs[0].run.failed, suspicious: runs[0].run.suspicious },
+    stats: { total: runs.length, successful: runs[0].run.successful, failed: runs[0].run.failed },
     selectedId: selected?.run.id,
-    results: selected && paginate(selected.results, params.get("resultsPage")),
+    results: selected && paginate([...selected.results.values()], params.get("resultsPage")),
   };
 }
 
@@ -103,14 +101,10 @@ function saveItem(form: URLSearchParams) {
 
   const name = form.get("name")?.trim();
   const currency = form.get("currency")?.trim().toUpperCase() ?? "";
-  const quantity = Number(form.get("comparison_quantity"));
   const targetText = form.get("target_price")?.trim();
   const target = targetText ? Number(targetText) : null;
   if (!name || name.length > 500) throw new Error("Enter a product name.");
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Enter a three-letter currency code.");
-  if (!Number.isFinite(quantity) || quantity < 0.0001 || quantity > 10_000_000) {
-    throw new Error("Quantity must be between 0.0001 and 10,000,000.");
-  }
   if (target !== null && (!Number.isFinite(target) || target < 0 || target > 10_000_000_000)) {
     throw new Error("Enter a valid target price.");
   }
@@ -138,9 +132,7 @@ function saveItem(form: URLSearchParams) {
     }
   }
   const item = {
-    id, name, currency, comparison_quantity: quantity, unit: form.get("unit")?.trim() || null,
-    target_price: target, target_unit_price: target === null ? null : target / quantity,
-    tracking_enabled: Number(form.get("tracking_enabled") === "on"), archived_at: null,
+    id, name, currency, target_price: target, archived_at: null,
   };
   products.set(id, { item, sources, history: product?.history ?? [] });
   return `/items/${id}`;
@@ -150,24 +142,18 @@ function mutate(operation: string, form: URLSearchParams): string {
   switch (operation) {
     case "save-item":
       return saveItem(form);
+    case "delete-item": {
+      const { item } = findProduct(form.get("id") ?? "");
+      products.delete(item.id);
+      alerts.delete(item.id);
+      for (const { results } of runs) results.delete(item.id);
+      return "/product";
+    }
     case "archive-item":
     case "restore-item": {
       const { item } = findProduct(form.get("id") ?? "");
       item.archived_at = operation === "archive-item" ? new Date().toISOString() : null;
-      item.tracking_enabled = 0;
-      return "/";
-    }
-    case "exclude-price": {
-      const id = form.get("item_id") ?? "";
-      const { history } = findProduct(id);
-      const price = history.find((row) => row.id === form.get("price_id"));
-      if (!price || price.result_status !== "Suspicious" || price.excluded) {
-        throw new Error("Active suspicious price not found.");
-      }
-      price.excluded = 1;
-      price.excluded_at = new Date().toISOString();
-      const { page } = paginate(history, form.get("page"));
-      return `/items/${id}${page > 1 ? `?page=${page}` : ""}`;
+      return "/product";
     }
     default:
       throw new Error("This action requires the local app.");
@@ -200,7 +186,7 @@ export function demoRequest(url: string, options?: RequestInit): unknown {
     case "runs":
       return runList(searchParams);
     case "notifications":
-      return paginate(alerts, searchParams.get("page"));
+      return paginate([...alerts.values()], searchParams.get("page"));
     default:
       throw new Error("Unknown demo request.");
   }

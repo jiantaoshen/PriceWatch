@@ -19,31 +19,32 @@ internal sealed class ScrapeRunner(
             using var runLock = OpenLock(database);
             using var db = new SqliteStore(database);
             var jobs = db.Query("""
-                SELECT i.id,i.name,s.id,s.store,s.url,i.comparison_quantity FROM tracked_items i
+                SELECT i.id,i.name,s.id,s.store,s.url FROM tracked_items i
                 JOIN item_sources s ON s.item_id=i.id
-                WHERE i.archived_at IS NULL AND i.tracking_enabled=1 AND s.archived_at IS NULL
+                WHERE i.archived_at IS NULL AND s.archived_at IS NULL
                   AND s.url IS NOT NULL AND TRIM(s.url)!=''
                 ORDER BY i.name,s.id
                 """, row => new ScrapeJob(row.GetString(0), row.GetInt64(2), row.GetString(1),
-                    row.GetString(3), row.GetString(4), row.GetString(5)));
+                    row.GetString(3), row.GetString(4)));
             if (jobs.Count == 0)
             {
-                await output.WriteLineAsync("No active sources with scraping enabled; nothing to do");
+                await output.WriteLineAsync("No active items with a source URL; nothing to do");
                 return 0;
             }
 
             var id = Guid.NewGuid().ToString();
             var started = SqliteStore.Now();
             db.Execute("""
-                INSERT INTO scrape_runs(id,started_at,status,total_items,successful,failed,suspicious)
-                VALUES ($id,$started,'Running',$total,0,0,0)
+                INSERT INTO scrape_runs(id,started_at,status,total_items,successful,failed)
+                VALUES ($id,$started,'Running',$total,0,0)
                 """, ("$id", id), ("$started", started), ("$total", jobs.Count));
 
-            var (state, successful, failed, suspicious) = await RecordResultsAsync(db, id, jobs, errors);
-            var notified = await PriceAlerts.SendAsync(db, started, deliver, errors);
+            var newStates = new HashSet<(string ItemId, long StateId)>();
+            var (state, successful, failed) = await RecordResultsAsync(db, id, jobs, newStates, errors);
+            var notified = await PriceAlerts.SendAsync(db, started, newStates, deliver, errors);
             if (notified > 0)
                 await output.WriteLineAsync($"Submitted Windows notifications for {notified} price alerts");
-            await output.WriteLineAsync($"Run {id}: {state}, success={successful}, failed={failed}, suspicious={suspicious}");
+            await output.WriteLineAsync($"Run {id}: {state}, success={successful}, failed={failed}");
             return failed == 0 ? 0 : 1;
         }
         catch (Exception error) when (error is SqliteException or IOException or InvalidOperationException
@@ -55,11 +56,12 @@ internal sealed class ScrapeRunner(
     }
 
     private async Task<RunSummary> RecordResultsAsync(
-        SqliteStore db, string id, IReadOnlyList<ScrapeJob> jobs, TextWriter errors)
+        SqliteStore db, string id, IReadOnlyList<ScrapeJob> jobs,
+        HashSet<(string ItemId, long StateId)> newStates, TextWriter errors)
     {
         var successful = 0;
         var failed = 0;
-        var suspicious = 0;
+        var skipped = 0;
         try
         {
             var batch = await fetch(jobs, errors);
@@ -75,22 +77,24 @@ internal sealed class ScrapeRunner(
             foreach (var job in jobs)
             {
                 bySource.TryGetValue((job.ItemId, job.SourceId), out var result);
-                switch (db.InTransaction(() => store.Save(id, job, result)))
+                var (status, stateId) = db.InTransaction(() => store.Save(id, job, result));
+                if (stateId is long created) newStates.Add((job.ItemId, created));
+                switch (status)
                 {
                     case "Success": successful++; break;
                     case "Failed": failed++; break;
-                    case "Suspicious": suspicious++; break;
+                    case "Skipped": skipped++; break;
                 }
             }
-            var state = failed == 0 ? "Success" : successful + suspicious == 0 ? "Failed" : "Partial";
-            var summary = new RunSummary(state, successful, failed, suspicious);
+            var state = failed == 0 ? "Success" : successful == 0 ? "Failed" : "Partial";
+            var summary = new RunSummary(state, successful, failed);
             Finish(db, id, summary);
             return summary;
         }
         catch
         {
             // Each source commits independently. Count unfinished sources as failed.
-            var aborted = new RunSummary("Failed", successful, jobs.Count - successful - suspicious, suspicious);
+            var aborted = new RunSummary("Failed", successful, jobs.Count - skipped - successful);
             await TryRecordAbortAsync(db, id, aborted, errors);
             throw;
         }
@@ -111,14 +115,14 @@ internal sealed class ScrapeRunner(
         }
     }
 
-    private sealed record RunSummary(string State, int Successful, int Failed, int Suspicious);
+    private sealed record RunSummary(string State, int Successful, int Failed);
 
     private static void Finish(SqliteStore db, string id, RunSummary summary) =>
         db.Execute("""
             UPDATE scrape_runs SET finished_at=$now,status=$state,successful=$success,failed=$failed,
-                suspicious=$suspicious WHERE id=$id AND status='Running'
+                total_items=$success+$failed WHERE id=$id AND status='Running'
             """, ("$now", SqliteStore.Now()), ("$state", summary.State), ("$success", summary.Successful),
-            ("$failed", summary.Failed), ("$suspicious", summary.Suspicious), ("$id", id));
+            ("$failed", summary.Failed), ("$id", id));
 
     private static FileStream OpenLock(string database)
     {

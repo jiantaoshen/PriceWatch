@@ -16,10 +16,4 @@ public sealed record ProductDraft(
     string? Url = null,
     string? Store = null,
     decimal? TargetPrice = null,
-    string Currency = "SEK",
-    decimal? Quantity = 1,
-    string Unit = "item")
-{
-    public decimal? UnitPrice => Quantity > 0 && TargetPrice.HasValue
-        ? decimal.Round(TargetPrice.Value / Quantity.Value, 6) : null;
-}
+    string Currency = "SEK");

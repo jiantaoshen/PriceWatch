@@ -19,7 +19,6 @@ public sealed class ProductIntentTests
         Assert.Equal("Notebook", draft?.Name);
         var changed = await ProductParser.ParseAsync("target price换成40kr", draft, model, Token);
         Assert.Equal(40m, changed?.TargetPrice);
-        Assert.Equal(2m, (await ProductParser.ParseAsync("qty 2", changed, model, Token))?.Quantity);
         Assert.Empty(model.Calls);
     }
 
@@ -38,11 +37,10 @@ public sealed class ProductIntentTests
     [Fact]
     public async Task NaturalEditsApplyOnlyRequestedValues()
     {
-        var model = new Extractor(new(Name: "Drop It", TargetPrice: new("set", "25"), Quantity: new("set", "两个")));
-        var result = await ProductParser.ParseAsync("这个太贵了，改成25吧，名字也顺便换成 Drop It，买两个", Notebook, model, Token);
+        var model = new Extractor(new(Name: "Drop It", TargetPrice: new("set", "25")));
+        var result = await ProductParser.ParseAsync("这个太贵了，改成25吧，名字也顺便换成 Drop It", Notebook, model, Token);
         Assert.Single(model.Calls);
-        Assert.Equal(Notebook with { Name = "Drop It", TargetPrice = 25, Quantity = 2 }, result);
-        Assert.Equal(12.5m, result?.UnitPrice);
+        Assert.Equal(Notebook with { Name = "Drop It", TargetPrice = 25 }, result);
     }
 
     [Fact]
@@ -60,9 +58,9 @@ public sealed class ProductIntentTests
     [Fact]
     public async Task RelativeChangesAreComputedByTheServer()
     {
-        var model = new Extractor(new(TargetPrice: new("double"), Quantity: new("double")));
-        var result = await ProductParser.ParseAsync("价格和数量都翻倍", Notebook, model, Token);
-        Assert.Equal(Notebook with { TargetPrice = 40, Quantity = 2 }, result);
+        var model = new Extractor(new(TargetPrice: new("double")));
+        var result = await ProductParser.ParseAsync("价格翻倍", Notebook, model, Token);
+        Assert.Equal(Notebook with { TargetPrice = 40 }, result);
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("double")), "别动", Notebook));
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("double")), "翻倍", Notebook with { TargetPrice = 9_000_000_000m }));
     }
@@ -73,9 +71,7 @@ public sealed class ProductIntentTests
         Assert.Null(ProductIntentValidation.Apply(new(Name: "Other"), "买两个", Notebook));
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("set", "25")), "改成125吧", Notebook));
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("set", "-1")), "改成-1", Notebook));
-        Assert.Null(ProductIntentValidation.Apply(new(Quantity: new("set", "0")), "数量 0", Notebook));
         Assert.Null(ProductIntentValidation.Apply(new(Currency: "USD"), "改成25吧", Notebook));
-        Assert.Null(ProductIntentValidation.Apply(new(Unit: "kg"), "改成25吧", Notebook));
         var model = new Extractor(new(TargetPrice: new("set", "5"), Name: "invented"));
         var draft = await ProductParser.ParseAsync(MixedEdit, Notebook, model, Token);
         Assert.Equal(Notebook with { Url = Apotea, Store = "apotea", TargetPrice = 40 }, draft);
@@ -84,60 +80,51 @@ public sealed class ProductIntentTests
     [Fact]
     public async Task EnglishConjunctionIsNotACurrency()
     {
-        var draft = await ProductParser.ParseAsync("Change the target price to 50 and quantity to 3.", Notebook, null, Token);
-        Assert.Equal(Notebook with { TargetPrice = 50, Quantity = 3 }, draft);
+        var draft = await ProductParser.ParseAsync("Change the target price to 50 and show it.", Notebook, null, Token);
+        Assert.Equal(Notebook with { TargetPrice = 50 }, draft);
     }
 
     [Theory]
-    [InlineData("price -20%", 80, 3)]
-    [InlineData("target price +12,5%", 112.5, 3)]
-    [InlineData("价格-10％", 90, 3)]
-    [InlineData("qty +2", 100, 5)]
-    [InlineData("qty-1", 100, 2)]
-    [InlineData("数量 + 0.5", 100, 3.5)]
-    [InlineData("qty 2", 100, 2)]
-    public async Task UnambiguousEditsSkipTheModel(string input, double price, double quantity)
+    [InlineData("price -20%", 80)]
+    [InlineData("target price +12,5%", 112.5)]
+    [InlineData("价格-10％", 90)]
+    public async Task UnambiguousEditsSkipTheModel(string input, double price)
     {
         var model = new Extractor(null);
-        var draft = Notebook with { TargetPrice = 100, Quantity = 3 };
+        var draft = Notebook with { TargetPrice = 100 };
         var updated = await ProductParser.ParseAsync(input, draft, model, Token);
         Assert.Empty(model.Calls);
-        Assert.Equal(draft with { TargetPrice = (decimal)price, Quantity = (decimal)quantity }, updated);
+        Assert.Equal(draft with { TargetPrice = (decimal)price }, updated);
     }
 
     [Fact]
-    public async Task ConversationalEditsApplyToTheLatestDraftAndRecalculateUnitPrice()
+    public async Task ConversationalEditsApplyToTheLatestDraft()
     {
         var draft = Notebook with { TargetPrice = 100 };
-        var lower = new Extractor(new(TargetPrice: new("decrease_percentage", "20"), Quantity: new("increase", "两")));
-        var updated = await ProductParser.ParseAsync("这个价格有点贵，降低20%，数量增加两个，其他不变。", draft, lower, Token);
+        var lower = new Extractor(new(TargetPrice: new("decrease_percentage", "20")));
+        var updated = await ProductParser.ParseAsync("这个价格有点贵，降低20%，其他不变。", draft, lower, Token);
         Assert.Single(lower.Calls);
-        Assert.Equal(draft with { TargetPrice = 80, Quantity = 3 }, updated);
-        Assert.Equal(26.666667m, updated?.UnitPrice);
+        Assert.Equal(draft with { TargetPrice = 80 }, updated);
 
-        var raise = new Extractor(new(TargetPrice: new("increase_percentage", "12.5"), Quantity: new("decrease", "1")));
-        var next = await ProductParser.ParseAsync("Raise the price by 12.5 percent and remove one item", updated, raise, Token);
+        var raise = new Extractor(new(TargetPrice: new("increase_percentage", "12.5")));
+        var next = await ProductParser.ParseAsync("Raise the price by 12.5 percent", updated, raise, Token);
         Assert.Single(raise.Calls);
-        Assert.Equal(draft with { TargetPrice = 90, Quantity = 2 }, next);
-        Assert.Equal(45m, next?.UnitPrice);
+        Assert.Equal(draft with { TargetPrice = 90 }, next);
     }
 
     [Fact]
     public async Task ARelativeEditCannotPartiallyApplyOrFallBackToAnAbsoluteValue()
     {
-        var invalid = new Extractor(new(TargetPrice: new("decrease_percentage", "20"), Quantity: new("decrease", "1")));
-        var text = "把价格降低20%，数量减少1个";
+        var invalid = new Extractor(new(Name: "Other", TargetPrice: new("decrease_percentage", "20")));
+        var text = "把价格降低20%";
         Assert.Equal(Notebook, await ProductParser.ParseAsync(text, Notebook, invalid, Token));
         Assert.Equal(Notebook, await ProductParser.ParseAsync(text, Notebook, null, Token));
         Assert.Equal(Notebook, await ProductParser.ParseAsync("price -100%", Notebook, null, Token));
-        Assert.Equal(Notebook, await ProductParser.ParseAsync("qty -2", Notebook, null, Token));
         var missing = Notebook with { TargetPrice = null };
         Assert.Equal(missing, await ProductParser.ParseAsync("price +10%", missing, null, Token));
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("set", "20")), "降低20%", Notebook));
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("increase_percentage", "10")), "price -10%", Notebook));
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("increase_percentage", "12")), "上涨10%", Notebook));
-        Assert.Null(ProductIntentValidation.Apply(new(Quantity: new("increase", "1")), "加1个", Notebook with { Quantity = 10_000_000 }));
-        Assert.Null(ProductIntentValidation.Apply(new(Quantity: new("set", "2")), "qty +2", Notebook));
     }
 
     [Fact]

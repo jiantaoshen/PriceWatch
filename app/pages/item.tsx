@@ -1,15 +1,19 @@
+import { lazy, Suspense } from "react";
 import { Link, useParams } from "react-router";
 import { useProduct } from "@/features/products/api";
 import { ItemPriceHistory } from "@/features/products/components/item-price-history";
 import { ItemForm } from "@/features/products/components/item-form";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
-import { PriceChart } from "@/features/products/components/price-chart";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/feedback";
-import { PageHeading, SectionTitle } from "@/components/ui/typography";
+import { PageHeading } from "@/components/ui/typography";
 import { money, text } from "@/lib/format";
+
+const PriceChart = lazy(async () => ({
+  default: (await import("@/features/products/components/price-chart")).PriceChart,
+}));
 
 export function ItemPage() {
   const { id = "" } = useParams();
@@ -36,10 +40,10 @@ export function ItemPage() {
           render={<MutationForm endpoint="/api/mutations/restore-item" />}
           className="flex flex-wrap items-center justify-between gap-3"
         >
-          <span>This item is archived.</span>
+          <span>This item is archived. Automatic checks are paused.</span>
           <input type="hidden" name="id" value={id} />
           <Button type="submit" variant="brand" size="compact">
-            Restore item (tracking remains off)
+            Restore item
           </Button>
         </Alert>
       )}
@@ -47,12 +51,14 @@ export function ItemPage() {
       <ItemForm id={id} item={item} sources={sources} />
 
       <Card variant="panel" render={<section />}>
-        <SectionTitle>Lowest Price History</SectionTitle>
-        <PriceChart
-          points={bestHistory}
-          target={item.target_unit_price}
-          currency={currency}
-        />
+        <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-soft" aria-label="Loading chart" />}>
+          <PriceChart
+            points={bestHistory}
+            currentPrice={item.archived_at ? null : item.current_price}
+            target={item.target_price}
+            currency={currency}
+          />
+        </Suspense>
       </Card>
 
       <ItemPriceHistory id={id} currency={currency} />

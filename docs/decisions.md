@@ -16,7 +16,7 @@ Chat and PriceWatch initially had separate frontend setups. A single Vite projec
 
 As the app grew, feature-specific hooks and types ended up in different parts of the tree. Grouping them under `features/` makes a change to one domain easier to follow. The Schedule refactor separated task state and requests from the status panel and form. Files have focused responsibilities without a fixed line-count limit.
 
-Both APIs use Problem Details. The HTTP helpers also accept the legacy `error` field and hide raw proxy diagnostics. Explicit domain types replaced the frontend's generic `Row` dictionary so TypeScript can catch misspelled fields. Shared types still account for decimal text returned by SQLite and numbers used by the demo.
+Both APIs use Problem Details. The HTTP helpers display the detail or title and hide raw proxy diagnostics. Explicit domain types replaced the frontend's generic `Row` dictionary so TypeScript can catch misspelled fields. Shared types still account for decimal text returned by SQLite and numbers used by the demo.
 
 ### Custom controls to shadcn/ui and Tailwind CSS
 
@@ -44,9 +44,9 @@ Price checks run on the user's own Windows machine. Desktop notifications remove
 
 The original event table remains in use. A unique claim for each best-price state covers historical email events as well as desktop submissions. This prevents duplicate alerts for a previously processed state, including one whose desktop submission failed.
 
-### Immediate recording of suspicious prices
+### Scrape outcomes
 
-An earlier workflow held suspicious observations for review. A large discount can be genuine and short-lived. The current rule records a valid price immediately, flags a unit-price change greater than 80%, and allows eligible alerts. Invalid prices remain failures. Historical pending reviews are preserved, and excluded observations retain an audit trail. The details page shows status without a per-row action column.
+Each source check records `Success` when it retrieves a valid price and `Failed` otherwise. A large price change can be genuine, so its size has no effect on the result.
 
 ### Separate databases and first launch
 
