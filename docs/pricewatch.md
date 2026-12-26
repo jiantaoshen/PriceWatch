@@ -7,7 +7,7 @@ Use **Products** to record what you want to buy, where to check it, and how much
 ## Track a product
 
 1. Open **Products** and expand **Add Item**. Enter the product name, currency and optional target price.
-2. Enter a store and product URL for automatic checks. Select **Enable Tracking**, then **Add**.
+2. Enter a store and product URL for automatic checks. Select **Add**. New items with a source URL are eligible for the next check.
 3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL archives the previous source and keeps its history.
 4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to compare its **Lowest Price History** chart with the individual observations under **Recent Price History**.
 
@@ -19,9 +19,9 @@ Enter the target for the entire listing. For example, a 500 g bag of coffee list
 
 ### Archive and restore
 
-The editor manages one current source per product. Archived sources retain history and no longer contribute to the current best price. **Archive Item** pauses tracking. To bring an item back, open **Archived**, select the item, and choose **Restore item**. Re-enable tracking explicitly when ready.
+The editor manages one current source per product. Archived sources retain history and no longer contribute to the current best price. **Archive Item** pauses automatic checks and alerts. If a browser check is already in progress, PriceWatch discards the result while the item is archived. To resume checks, open **Archived**, select the item, and choose **Restore item**. The next run includes it if its active source has a URL.
 
-The local API also supports restoring a source, replacing the current source with an archived one, recording a manual price, and excluding a suspicious price. These operations remain in [PriceMutations](../backend/Api/Data/PriceMutations.cs). The current item page has no buttons for them. Restoring a source leaves tracking off. Manual prices do not send desktop alerts.
+The local API also supports restoring a source, replacing the current source with an archived one, recording a manual price, and excluding a suspicious price. These operations remain in [PriceMutations](../backend/Api/Data/PriceMutations.cs). The current item page has no buttons for them. Restoring a source leaves the item's archive status unchanged. Manual prices do not send desktop alerts.
 
 ## Schedule a check
 
@@ -60,7 +60,7 @@ The following example registers or updates a daily 09:00 task. The parser requir
 
 ## Understand scrape results
 
-[ScrapeRunner](../backend/Api/Scraping/ScrapeRunner.cs) selects unarchived, tracked products with active source URLs. With no eligible sources it exits without adding a run. Otherwise, open **Scrape runs** and select a run to see outcomes by source.
+[ScrapeRunner](../backend/Api/Scraping/ScrapeRunner.cs) selects products and sources that are both unarchived and have a source URL. With no eligible sources it exits without adding a run. Otherwise, open **Scrape runs** and select a run to see outcomes by source.
 
 | Source result | What PriceWatch records |
 | --- | --- |
@@ -76,7 +76,7 @@ If processing stops before the summary is saved, PriceWatch tries to mark the ru
 
 ## Desktop notifications
 
-After a scrape, [PriceAlerts](../backend/Api/Scraping/PriceAlerts.cs) checks the latest automatic best-price state created during that run. The item must still be active and tracked, its current price must match the state, and that price must be **at or below** its target price.
+After a scrape, [PriceAlerts](../backend/Api/Scraping/PriceAlerts.cs) checks the latest automatic best-price state created during that run. The item must still be unarchived, its current price must match the state, and that price must be **at or below** its target price.
 
 PriceWatch claims each eligible `best_price_state_id` once with `INSERT OR IGNORE`. A new claim starts as `Pending`. Existing claims, including historical email events and failed submissions, prevent duplicate alerts for that state.
 

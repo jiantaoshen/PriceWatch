@@ -77,16 +77,6 @@ function ItemFields({ item }: { item?: Product }) {
           />
         </Field>
       </div>
-
-      <Field orientation="horizontal">
-        <Input
-          id="item-tracking-enabled"
-          name="tracking_enabled"
-          type="checkbox"
-          defaultChecked={item ? Boolean(item.tracking_enabled) : true}
-        />
-        <FieldLabel htmlFor="item-tracking-enabled">Enable Tracking</FieldLabel>
-      </Field>
     </>
   );
 }
@@ -119,7 +109,7 @@ function SourceFields({ currentSource }: { currentSource?: ItemSource }) {
         <FieldDescription id="item-source-help">
           {currentSource
             ? "Changing the store or URL archives this source and keeps its price history."
-            : "Enter a store name to add a source."}
+            : "Enter a store name to add a source. Include a URL for automatic checks."}
         </FieldDescription>
       </Field>
       <Field>

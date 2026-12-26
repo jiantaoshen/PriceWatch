@@ -14,10 +14,10 @@ internal sealed partial class PriceMutations(SqliteStore db)
     private static readonly InvalidMutation InvalidText = new("Required text is empty or too long.");
     private static readonly InvalidMutation InvalidPrice = new("Invalid price.");
     private static readonly InvalidMutation InvalidCurrentSource = new("Invalid current source. Refresh this page and try again.");
-    private sealed record Source(string Store, string? Url, int Enabled, string? Note);
+    private sealed record Source(string Store, string? Url, string? Note);
 
     private MutationResult Mutate(Func<MutationResult> work) =>
-        PriceDatabase.HasPriceSnapshots(db)
+        PriceDatabase.CanWrite(db)
             ? db.InTransaction(work, static result => result is MutationSucceeded)
             : new MutationConflict(PriceDatabase.ReadOnlyMessage);
 

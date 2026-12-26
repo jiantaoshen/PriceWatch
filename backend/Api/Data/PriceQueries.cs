@@ -66,7 +66,7 @@ internal sealed class PriceQueries(SqliteStore db)
         var products = QueryPage(page, $"""
             SELECT * FROM (
               SELECT i.id,i.name,i.currency,i.current_price,
-                i.previous_price,i.target_price,i.tracking_enabled,i.archived_at,
+                i.previous_price,i.target_price,i.archived_at,
                 (SELECT COUNT(*) FROM item_sources s WHERE s.item_id=i.id AND s.archived_at IS NULL) AS sources,
                 (SELECT GROUP_CONCAT(s.store, ', ') FROM item_sources s
                  JOIN price_history p ON p.id=(
@@ -98,13 +98,13 @@ internal sealed class PriceQueries(SqliteStore db)
         var parameter = ("$id", id);
         var item = db.Row("""
             SELECT id,item_type,name,currency,target_price,current_price,previous_price,check_interval_minutes,
-              tracking_enabled,last_checked_at,last_successful_price_at,last_price_changed_at,archived_at,created_at,updated_at
+              last_checked_at,last_successful_price_at,last_price_changed_at,archived_at,created_at,updated_at
             FROM tracked_items WHERE id=$id
             """, parameter);
         if (item is null) return null;
 
         var sources = db.Rows("""
-            SELECT s.id,s.item_id,s.store,s.url,s.scraping_enabled,s.note,s.created_at,s.updated_at,s.archived_at,
+            SELECT s.id,s.item_id,s.store,s.url,s.note,s.created_at,s.updated_at,s.archived_at,
               (SELECT p.price FROM price_history p
               LEFT JOIN scrape_results r ON r.id=p.scrape_result_id
               WHERE p.source_id=s.id AND COALESCE(r.review_status,'')!='Rejected'
@@ -116,7 +116,7 @@ internal sealed class PriceQueries(SqliteStore db)
             FROM item_sources s WHERE s.item_id=$id AND s.archived_at IS NULL ORDER BY s.store
             """, parameter);
         var archived = db.Rows("""
-            SELECT id,store,url,archived_at,scraping_enabled
+            SELECT id,store,url,archived_at
             FROM item_sources WHERE item_id=$id AND archived_at IS NOT NULL
             ORDER BY archived_at DESC,id DESC
             """, parameter);

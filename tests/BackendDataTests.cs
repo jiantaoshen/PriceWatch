@@ -34,7 +34,7 @@ public class BackendDataTests
         var fields = new Dictionary<string, StringValues>
         {
             ["draft_id"] = id, ["name"] = "Notebook", ["currency"] = "SEK",
-            ["target_price"] = "20", ["tracking_enabled"] = "on",
+            ["target_price"] = "20",
             ["store"] = "example", ["url"] = "https://example.se/product?variant=1",
         };
         Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.CreateFromChat(new FormCollection(fields)).Value).ItemId);
@@ -43,7 +43,8 @@ public class BackendDataTests
         var details = new PriceQueries(fixture.Db).Item(id)!;
         Assert.Equal("Notebook", details.Item["name"]);
         Assert.Equal("20.0000", details.Item["target_price"]);
-        Assert.Equal(1L, details.Item["tracking_enabled"]);
+        Assert.Null(details.Item["archived_at"]);
+        Assert.DoesNotContain("tracking_enabled", details.Item.Keys);
         var source = Assert.Single(details.Sources);
         Assert.Equal("example", source["store"]);
         Assert.Equal("https://example.se/product?variant=1", source["url"]);
@@ -108,7 +109,7 @@ public class BackendDataTests
         }));
 
         Assert.IsType<MutationNotFound>(result.Value);
-        Assert.Equal(1L, fixture.Db.Scalar("SELECT id FROM item_sources WHERE archived_at IS NULL AND scraping_enabled=1"));
+        Assert.Equal(1L, fixture.Db.Scalar("SELECT id FROM item_sources WHERE archived_at IS NULL"));
     }
 
     [Fact]
@@ -126,7 +127,7 @@ public class BackendDataTests
         });
         var mutations = new PriceMutations(db);
         Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => mutations.Apply("replace-source", form));
-        Assert.Equal(1L, db.Scalar("SELECT id FROM item_sources WHERE archived_at IS NULL AND scraping_enabled=1"));
+        Assert.Equal(1L, db.Scalar("SELECT id FROM item_sources WHERE archived_at IS NULL"));
     }
 
     [Fact]
@@ -138,13 +139,14 @@ public class BackendDataTests
         var queries = new PriceQueries(db);
 
         var redirect = Apply("save-item", ("name", "Åpples"), ("currency", "sek"),
-            ("target_price", "30"), ("tracking_enabled", "on"), ("store", "First Shop"), ("url", "https://example.com/product"));
+            ("target_price", "30"), ("store", "First Shop"), ("url", "https://example.com/product"));
         Assert.StartsWith("/items/", redirect);
         var item = redirect["/items/".Length..];
         var source = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
         Assert.Equal(redirect, Apply("add-price", ("item_id", item), ("source_id", source), ("price", "24")));
         var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
         Assert.True(product.BelowTarget);
+        Assert.DoesNotContain("tracking_enabled", product.Item.Keys);
         Assert.Equal("24.0000", product.Item["current_price"]);
         Assert.Equal("Manual", Assert.Single(queries.ItemHistory(item, null)!.Items)["origin"]);
 
@@ -165,8 +167,10 @@ public class BackendDataTests
         Apply("restore-source", ("item_id", item), ("source_id", source), ("current_source_id", newSource));
         var restored = queries.Item(item)!;
         Assert.Equal("24.0000", restored.Item["current_price"]);
-        Assert.Equal(0L, restored.Item["tracking_enabled"]);
-        Assert.Equal(0L, Assert.Single(restored.Sources)["scraping_enabled"]);
+        Assert.Null(restored.Item["archived_at"]);
+        Assert.Null(Assert.Single(restored.Sources)["archived_at"]);
+        Assert.DoesNotContain("scraping_enabled", restored.Sources[0].Keys);
+        Assert.DoesNotContain("scraping_enabled", Assert.Single(restored.ArchivedSources).Keys);
         Assert.Single(queries.ItemHistory(item, null)!.Items);
 
         string Apply(string operation, params (string Key, string Value)[] input)

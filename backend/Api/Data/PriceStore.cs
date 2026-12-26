@@ -46,14 +46,18 @@ internal sealed class PriceStore(SqliteStore db)
 
         var status = error is not null ? "Failed" : suspicious is not null ? "Suspicious" : "Success";
         var storedPrice = ("$price", price is decimal quote ? Format(quote, 4) : null);
+        // The item or its source may have been archived while the browser was running.
         var resultId = db.Scalar("""
             INSERT INTO scrape_results(run_id,item_id,source_id,scraped_price,
                result_status,error,suspicious_reason,review_status,observed_at,created_at)
-            VALUES ($run,$item,$source,$price,$status,$error,$reason,'NotRequired',$when,$now)
+            SELECT $run,$item,$source,$price,$status,$error,$reason,'NotRequired',$when,$now
+            FROM tracked_items i JOIN item_sources s ON s.item_id=i.id
+            WHERE i.id=$item AND s.id=$source AND i.archived_at IS NULL AND s.archived_at IS NULL
             RETURNING id
             """, ("$run", runId), item, source, storedPrice, ("$status", status),
             ("$error", error), ("$reason", suspicious),
             observed, ("$now", SqliteStore.Now()));
+        if (resultId is null) return "Skipped";
         if (error is null)
         {
             db.Execute("""

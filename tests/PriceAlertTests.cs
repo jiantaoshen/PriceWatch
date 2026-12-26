@@ -6,7 +6,6 @@ public class PriceAlertTests
     [InlineData("UPDATE tracked_items SET target_price='11'", TestDatabase.Start)]
     [InlineData("UPDATE tracked_items SET target_price=NULL", TestDatabase.Start)]
     [InlineData("UPDATE tracked_items SET archived_at='now'", TestDatabase.Start)]
-    [InlineData("UPDATE tracked_items SET tracking_enabled=0", TestDatabase.Start)]
     [InlineData("UPDATE tracked_items SET current_price=NULL", TestDatabase.Start)]
     [InlineData("UPDATE best_price_states SET cause='PriceExcluded'", TestDatabase.Start)]
     [InlineData("SELECT 1", "2026-11-02T00:00:00+00:00")]

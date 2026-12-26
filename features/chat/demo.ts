@@ -28,7 +28,7 @@ function example(title: string, date: string, product: Draft, steps: ChatMessage
       ...steps,
       reply("preview", product, "Review the details and reply ok to create the product."),
       user("ok"),
-      reply("created", product, `Created ${product.name}. Tracking is on.`),
+      reply("created", product, `Created ${product.name}.`),
     ],
   };
 }

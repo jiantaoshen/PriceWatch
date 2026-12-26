@@ -11,7 +11,7 @@ internal static class PriceAlerts
             SELECT b.id,b.item_id,i.name,b.price,i.target_price,i.currency
             FROM best_price_states b JOIN tracked_items i ON i.id=b.item_id
             WHERE b.recorded_at >= $started AND b.cause='Automatic'
-              AND i.archived_at IS NULL AND i.tracking_enabled=1 AND i.current_price IS NOT NULL
+              AND i.archived_at IS NULL AND i.current_price IS NOT NULL
               AND CAST(i.current_price AS REAL)=CAST(b.price AS REAL)
               AND i.target_price IS NOT NULL AND CAST(b.price AS REAL)<=CAST(i.target_price AS REAL)
               AND b.id=(SELECT MAX(id) FROM best_price_states WHERE item_id=i.id)

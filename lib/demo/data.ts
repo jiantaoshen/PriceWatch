@@ -45,7 +45,7 @@ export const products = new Map<string, DemoProduct>(samples.map((sample) => {
   const item: ProductSettings = {
     id, name, currency: "SEK",
     target_price: target,
-    tracking_enabled: archived ? 0 : 1, archived_at: archived ? sampleTime(10) : null,
+    archived_at: archived ? sampleTime(10) : null,
   };
   const source: ItemSource = { id: sourceId, store, url: productUrl(sample), archived_at: null };
   const history: DemoPrice[] = prices.flatMap((price, index) => {

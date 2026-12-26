@@ -40,10 +40,10 @@ export function ItemPage() {
           render={<MutationForm endpoint="/api/mutations/restore-item" />}
           className="flex flex-wrap items-center justify-between gap-3"
         >
-          <span>This item is archived.</span>
+          <span>This item is archived. Automatic checks are paused.</span>
           <input type="hidden" name="id" value={id} />
           <Button type="submit" variant="brand" size="compact">
-            Restore item (tracking remains off)
+            Restore item
           </Button>
         </Alert>
       )}

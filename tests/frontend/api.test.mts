@@ -29,6 +29,9 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   assert.equal(item.target_price, 120);
   assert.equal("comparison_quantity" in item, false);
   assert.equal("unit" in item, false);
+  assert.equal("tracking_enabled" in item, false);
+  assert.equal("scraping_enabled" in source, false);
+  assert.equal(item.archived_at, null);
   assert.equal("default_quantity" in source, false);
   body.set("id", item.id);
   body.set("current_source_id", String(source.id));
@@ -41,6 +44,15 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   assert.equal(replaced.archivedSources[0].id, source.id);
   assert.notEqual(replaced.sources[0].id, source.id);
   assert.equal(replaced.item.target_price, 120);
+
+  const options = { method: "POST", body: new URLSearchParams({ id: item.id }) };
+  await api("/api/mutations/archive-item", options);
+  assert.ok((await read()).item.archived_at);
+  await api("/api/mutations/restore-item", options);
+  const restored = await read();
+  assert.equal(restored.item.archived_at, null);
+  assert.equal("tracking_enabled" in restored.item, false);
+  assert.equal(restored.sources[0].id, replaced.sources[0].id);
 });
 
 test("demo chart keeps all eligible prices beyond 80 observations in chronological order", async (t) => {

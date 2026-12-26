@@ -12,7 +12,7 @@ Start a message with `newitem:` and include one HTTP or HTTPS link, a name and a
 newitem: https://paperbay.example/products/notebook Notebook target price is 100
 ```
 
-The preview shows **Notebook**, store **paperbay**, the full URL, a target of **100 kr** and tracking **on**. The store comes from the domain. Currency defaults to SEK. Nothing has been saved to Products yet.
+The preview shows **Notebook**, store **paperbay**, the full URL and a target of **100 kr**. The store comes from the domain. Currency defaults to SEK. Nothing has been saved to Products yet.
 
 Answer any missing-field question in the same conversation. For example, reply `Notebook` when asked for a name. A new `newitem:` replaces the pending draft. With no draft, other messages go to normal chat.
 
@@ -50,7 +50,7 @@ If the model is unavailable, use one short command per message, such as `price -
 
 ## Storage and retries
 
-Chat keeps previews in the AI database. Reopen the conversation to continue. After confirmation, the local PriceWatch API saves the product and source together. This does not start a scrape or change the schedule.
+Chat keeps previews in the AI database. Reopen the conversation to continue. After confirmation, the local PriceWatch API saves the product and source together. The new item is eligible for the next check. Creating it does not start a scrape or change the schedule.
 
 If PriceWatch rejects the product details, correct the draft and confirm the revised preview. Repeating `ok` alone will not submit the rejected draft again. If the service is unavailable or access is denied, the preview stays open. Start both backends with `npm run dev` so they share the temporary key, then confirm again.
 

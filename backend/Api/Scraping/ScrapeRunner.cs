@@ -18,7 +18,7 @@ internal sealed class ScrapeRunner(
 
             using var runLock = OpenLock(database);
             using var db = new SqliteStore(database);
-            if (!PriceDatabase.HasPriceSnapshots(db))
+            if (!PriceDatabase.CanWrite(db))
             {
                 await errors.WriteLineAsync(PriceDatabase.ReadOnlyMessage);
                 return 2;
@@ -26,14 +26,14 @@ internal sealed class ScrapeRunner(
             var jobs = db.Query("""
                 SELECT i.id,i.name,s.id,s.store,s.url FROM tracked_items i
                 JOIN item_sources s ON s.item_id=i.id
-                WHERE i.archived_at IS NULL AND i.tracking_enabled=1 AND s.archived_at IS NULL
+                WHERE i.archived_at IS NULL AND s.archived_at IS NULL
                   AND s.url IS NOT NULL AND TRIM(s.url)!=''
                 ORDER BY i.name,s.id
                 """, row => new ScrapeJob(row.GetString(0), row.GetInt64(2), row.GetString(1),
                     row.GetString(3), row.GetString(4)));
             if (jobs.Count == 0)
             {
-                await output.WriteLineAsync("No active sources with scraping enabled; nothing to do");
+                await output.WriteLineAsync("No active items with a source URL; nothing to do");
                 return 0;
             }
 
@@ -65,6 +65,7 @@ internal sealed class ScrapeRunner(
         var successful = 0;
         var failed = 0;
         var suspicious = 0;
+        var skipped = 0;
         try
         {
             var batch = await fetch(jobs, errors);
@@ -85,6 +86,7 @@ internal sealed class ScrapeRunner(
                     case "Success": successful++; break;
                     case "Failed": failed++; break;
                     case "Suspicious": suspicious++; break;
+                    case "Skipped": skipped++; break;
                 }
             }
             var state = failed == 0 ? "Success" : successful + suspicious == 0 ? "Failed" : "Partial";
@@ -95,7 +97,7 @@ internal sealed class ScrapeRunner(
         catch
         {
             // Each source commits independently. Count unfinished sources as failed.
-            var aborted = new RunSummary("Failed", successful, jobs.Count - successful - suspicious, suspicious);
+            var aborted = new RunSummary("Failed", successful, jobs.Count - skipped - successful - suspicious, suspicious);
             await TryRecordAbortAsync(db, id, aborted, errors);
             throw;
         }
@@ -121,7 +123,7 @@ internal sealed class ScrapeRunner(
     private static void Finish(SqliteStore db, string id, RunSummary summary) =>
         db.Execute("""
             UPDATE scrape_runs SET finished_at=$now,status=$state,successful=$success,failed=$failed,
-                suspicious=$suspicious WHERE id=$id AND status='Running'
+                suspicious=$suspicious,total_items=$success+$failed+$suspicious WHERE id=$id AND status='Running'
             """, ("$now", SqliteStore.Now()), ("$state", summary.State), ("$success", summary.Successful),
             ("$failed", summary.Failed), ("$suspicious", summary.Suspicious), ("$id", id));
 

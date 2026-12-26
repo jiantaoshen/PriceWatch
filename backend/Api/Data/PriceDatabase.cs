@@ -7,6 +7,13 @@ internal static class PriceDatabase
     public static bool HasPriceSnapshots(SqliteStore db) =>
         db.Scalar("SELECT 1 FROM pragma_table_info('best_price_states') WHERE name='price'") is not null;
 
+    // Keep older trackers readable, but never start a scrape before disabled items are archived.
+    public static bool CanWrite(SqliteStore db) => HasPriceSnapshots(db) && db.Scalar("""
+        SELECT 1 FROM pragma_table_info('tracked_items') WHERE name='tracking_enabled'
+        UNION ALL
+        SELECT 1 FROM pragma_table_info('item_sources') WHERE name='scraping_enabled'
+        """) is null;
+
     // Only the web API bootstraps a missing database. Scheduled jobs still fail on a missing file.
     public static void EnsureCreated(string path)
     {

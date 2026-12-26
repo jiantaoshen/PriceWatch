@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace PriceWatch.Scheduler.Tests;
 
 public class ScrapeRunnerTests
@@ -6,8 +8,8 @@ public class ScrapeRunnerTests
         Task.FromResult<WorkerRunResult>(new WorkerCompleted(results));
 
     private static void AddSecondSource(SqliteStore db) => db.Execute("""
-        INSERT INTO item_sources(id,item_id,store,url,scraping_enabled,created_at,updated_at)
-        VALUES (2,'item1','Shop Two','https://shop.example',1,'now','now')
+        INSERT INTO item_sources(id,item_id,store,url,created_at,updated_at)
+        VALUES (2,'item1','Shop Two','https://shop.example','now','now')
         """);
 
     [Fact]
@@ -136,7 +138,7 @@ public class ScrapeRunnerTests
     }
 
     [Theory]
-    [InlineData("UPDATE tracked_items SET tracking_enabled=0")]
+    [InlineData("UPDATE tracked_items SET archived_at='now'")]
     [InlineData("UPDATE item_sources SET archived_at='now'")]
     [InlineData("UPDATE item_sources SET url=NULL")]
     [InlineData("UPDATE item_sources SET url='  '")]
@@ -151,19 +153,48 @@ public class ScrapeRunnerTests
     }
 
     [Fact]
-    public async Task TrackingComesFromTheItemAndTheQuoteIsStoredUnchanged()
+    public async Task ArchivingPausesChecksAndRestoringResumesThemWithTheSameSource()
     {
         using var fixture = new TestDatabase();
-        fixture.Db.Execute("UPDATE item_sources SET scraping_enabled=0");
+        var mutations = new PriceMutations(fixture.Db);
+        var form = new FormCollection(new() { ["id"] = "item1" });
+        var checks = 0;
         var runner = new ScrapeRunner((jobs, _) =>
         {
+            checks++;
             Assert.Equal(fixture.Job, Assert.Single(jobs));
             return Completed(new ScrapeResult("item1", 1, true, 50, null, null));
         }, _ => Task.CompletedTask);
 
+        Assert.IsType<MutationSucceeded>(mutations.Apply("archive-item", form).Value);
         Assert.Equal(0, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
+        Assert.Equal(0, checks);
+        Assert.Equal(1L, fixture.Db.Scalar("SELECT COUNT(*) FROM scrape_runs"));
+
+        Assert.IsType<MutationSucceeded>(mutations.Apply("restore-item", form).Value);
+        Assert.Equal(0, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
+        Assert.Equal(1, checks);
         Assert.Equal("50.0000", fixture.Db.Scalar("SELECT price FROM price_history"));
         Assert.Equal("50.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
+    }
+
+    [Fact]
+    public async Task ArchivingDuringFetchDiscardsTheQuoteAndSuppressesAlerts()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Db.Execute("UPDATE tracked_items SET target_price='100'");
+        var runner = new ScrapeRunner((_, _) =>
+        {
+            var form = new FormCollection(new() { ["id"] = "item1" });
+            Assert.IsType<MutationSucceeded>(new PriceMutations(fixture.Db).Apply("archive-item", form).Value);
+            return Completed(new ScrapeResult("item1", 1, true, 50, null, null));
+        }, _ => throw new InvalidOperationException("Unexpected notification"));
+
+        Assert.Equal(0, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
+        Assert.Equal(0L, fixture.Db.Scalar("SELECT total_items FROM scrape_runs WHERE id!='run1'"));
+        Assert.Empty(fixture.Db.Rows("SELECT id FROM scrape_results"));
+        Assert.Empty(fixture.Db.Rows("SELECT id FROM price_history"));
+        Assert.Null(fixture.Db.Scalar("SELECT last_checked_at FROM tracked_items"));
     }
 
     [Fact]

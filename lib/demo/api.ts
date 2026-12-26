@@ -133,8 +133,7 @@ function saveItem(form: URLSearchParams) {
     }
   }
   const item = {
-    id, name, currency, target_price: target,
-    tracking_enabled: Number(form.get("tracking_enabled") === "on"), archived_at: null,
+    id, name, currency, target_price: target, archived_at: null,
   };
   products.set(id, { item, sources, history: product?.history ?? [] });
   return `/items/${id}`;
@@ -148,7 +147,6 @@ function mutate(operation: string, form: URLSearchParams): string {
     case "restore-item": {
       const { item } = findProduct(form.get("id") ?? "");
       item.archived_at = operation === "archive-item" ? new Date().toISOString() : null;
-      item.tracking_enabled = 0;
       return "/";
     }
     case "exclude-price": {

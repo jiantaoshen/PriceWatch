@@ -73,7 +73,7 @@ LLamaSharp loads the weights on the first chat request. The [health endpoint](ht
 | `data/pricewatch.sqlite3` | The PriceWatch web API creates a missing database from the [embedded schema](../backend/Api/Data/SqliteSchema.sql). Initialization leaves any existing file untouched. |
 | `data/ai-avatar.sqlite3` | The AI API creates its database and applies pending EF Core migrations. |
 
-Older trackers open for viewing without schema changes. The chart and alerts use the recorded listing prices. Historical alert targets are unavailable on those trackers. Writes and scraping require a manual schema update to match the embedded schema, including the price fields in `best_price_states` and `price_alert_events`. Back up the database before making changes.
+Older trackers open for viewing without schema changes. The app blocks writes and scraping until the database matches the [current schema](../backend/Api/Data/SqliteSchema.sql). When upgrading manually, preserve listing prices in `best_price_states` and `price_alert_events`. Archive previously disabled items before removing the tracking flags so they stay paused.
 
 To reuse an existing tracker, stop the app and scraper before copying a consistent backup to the default location, or configure the original file path **before starting the app**. A typo in a missing path can cause the API to create an empty database there. Standalone and scheduled scrapes fail if their configured file is missing.
 

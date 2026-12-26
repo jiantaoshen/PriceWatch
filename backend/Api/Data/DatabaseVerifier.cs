@@ -46,7 +46,7 @@ internal static class DatabaseVerifier
             using var db = new SqliteStore(copy);
             // SQLite includes committed WAL pages that a plain file copy could miss.
             source.BackupTo(db);
-            if (!PriceDatabase.HasPriceSnapshots(db)) throw new InvalidOperationException(PriceDatabase.ReadOnlyMessage);
+            if (!PriceDatabase.CanWrite(db)) throw new InvalidOperationException(PriceDatabase.ReadOnlyMessage);
             ExerciseWrites(db);
             CheckForeignKeys(db);
             return "CRUD smoke test OK — all writes were on a temporary copy";
@@ -73,7 +73,7 @@ internal static class DatabaseVerifier
         var name = $"Local smoke test {Guid.NewGuid():N}";
         var saved = mutations.Apply("save-item", new FormCollection(new()
         {
-            ["name"] = name, ["currency"] = "SEK", ["store"] = "Test source", ["tracking_enabled"] = "on",
+            ["name"] = name, ["currency"] = "SEK", ["store"] = "Test source",
         }));
         if (saved is not MutationSucceeded)
             throw new InvalidOperationException("Smoke test product was rejected.");

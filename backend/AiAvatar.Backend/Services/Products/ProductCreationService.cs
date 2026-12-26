@@ -84,7 +84,6 @@ public sealed class ProductCreationService(
             URL: {draft.Url}
             Store: {draft.Store}
             Target price: {draft.TargetPrice:0.####} {currency}
-            Tracking: On
             """);
         return Reply("preview", WithNotice(preview) + "\n回复 yes、ok 或「可以」确认，或回复「取消」。", draft, notice);
     }

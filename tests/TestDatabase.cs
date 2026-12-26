@@ -15,10 +15,10 @@ internal sealed class TestDatabase : IDisposable
         PriceDatabase.EnsureCreated(Path);
         Db = new(Path);
         Db.Execute("""
-            INSERT INTO tracked_items(id,item_type,name,currency,tracking_enabled,created_at,updated_at)
-            VALUES ('item1','Product','Test','SEK',1,'now','now');
-            INSERT INTO item_sources(id,item_id,store,url,scraping_enabled,created_at,updated_at)
-            VALUES (1,'item1','Test Shop','https://example.com',1,'now','now');
+            INSERT INTO tracked_items(id,item_type,name,currency,created_at,updated_at)
+            VALUES ('item1','Product','Test','SEK','now','now');
+            INSERT INTO item_sources(id,item_id,store,url,created_at,updated_at)
+            VALUES (1,'item1','Test Shop','https://example.com','now','now');
             """);
         RegisterRun("run1");
     }

@@ -5,7 +5,6 @@ export interface ProductSettings {
   name: string;
   currency: string;
   target_price: DecimalValue | null;
-  tracking_enabled: number;
   archived_at: string | null;
 }
 
