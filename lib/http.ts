@@ -9,7 +9,7 @@ async function errorMessage(response: Response) {
   if (!isJson(response)) return fallback;
 
   const body = await response.json().catch(() => null);
-  for (const message of [body?.detail, body?.error, body?.title]) {
+  for (const message of [body?.detail, body?.title]) {
     if (typeof message === "string" && message.trim()) return message;
   }
   return fallback;

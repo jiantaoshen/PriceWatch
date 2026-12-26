@@ -36,50 +36,6 @@ public sealed class LocalApiErrorTests
     }
 
     [Fact]
-    public async Task OlderTrackerServesOriginalPricesWithoutChangingTheDatabase()
-    {
-        using var fixture = new TestDatabase();
-        fixture.Save(119);
-        fixture.Db.Execute("""
-            ALTER TABLE tracked_items ADD COLUMN unit TEXT DEFAULT 'kg';
-            ALTER TABLE tracked_items ADD COLUMN comparison_quantity TEXT DEFAULT '0.5';
-            ALTER TABLE tracked_items ADD COLUMN current_unit_price TEXT DEFAULT '238';
-            ALTER TABLE item_sources ADD COLUMN default_quantity TEXT DEFAULT '0.5';
-            ALTER TABLE price_history ADD COLUMN quantity TEXT DEFAULT '0.5';
-            ALTER TABLE price_history ADD COLUMN unit_price TEXT DEFAULT '238';
-            ALTER TABLE best_price_states RENAME COLUMN price TO unit_price;
-            ALTER TABLE price_alert_events RENAME COLUMN price TO unit_price;
-            ALTER TABLE price_alert_events RENAME COLUMN target_price TO target_unit_price;
-            UPDATE tracked_items SET target_price='120.0000';
-            UPDATE best_price_states SET unit_price='238';
-            INSERT INTO price_alert_events(item_id,best_price_state_id,unit_price,target_unit_price,status,created_at)
-            SELECT item_id,id,unit_price,'240','Sent','now' FROM best_price_states;
-            """);
-        fixture.Db.Dispose();
-        var original = await File.ReadAllBytesAsync(fixture.Path, Token);
-        await using var app = CreateApp(fixture);
-        using var client = await StartAsync(app);
-        using var item = JsonDocument.Parse(await client.GetStringAsync("/api/items/item1", Token));
-        var details = item.RootElement;
-        Assert.False(details.GetProperty("item").TryGetProperty("comparison_quantity", out _));
-        Assert.False(details.GetProperty("item").TryGetProperty("unit", out _));
-        Assert.False(details.GetProperty("item").TryGetProperty("current_unit_price", out _));
-        Assert.False(details.GetProperty("sources")[0].TryGetProperty("default_quantity", out _));
-        Assert.Equal("119.0000", details.GetProperty("bestHistory")[0].GetProperty("price").GetString());
-        using var alerts = JsonDocument.Parse(await client.GetStringAsync("/api/notifications", Token));
-        var alert = alerts.RootElement.GetProperty("items")[0];
-        Assert.Equal("119.0000", alert.GetProperty("price").GetString());
-        Assert.Equal(JsonValueKind.Null, alert.GetProperty("target_price").ValueKind);
-        using var body = new FormUrlEncodedContent(new Dictionary<string, string> { ["id"] = "item1" });
-        using var write = await client.PostAsync("/api/mutations/archive-item", body, Token);
-        await AssertErrorAsync(write, HttpStatusCode.Conflict, PriceDatabase.ReadOnlyMessage);
-        var runner = new ScrapeRunner((_, _) => throw new InvalidOperationException("Unexpected fetch"),
-            _ => throw new InvalidOperationException("Unexpected notification"));
-        Assert.Equal(2, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
-        Assert.Equal(original, await File.ReadAllBytesAsync(fixture.Path, Token));
-    }
-
-    [Fact]
     public async Task SuccessfulMutationReturnsOnlyRedirect()
     {
         using var fixture = new TestDatabase();
@@ -91,7 +47,7 @@ public sealed class LocalApiErrorTests
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
         var property = Assert.Single(json.RootElement.EnumerateObject());
         Assert.Equal("redirect", property.Name);
-        Assert.Equal("/", property.Value.GetString());
+        Assert.Equal("/product", property.Value.GetString());
         Assert.NotNull(fixture.Db.Scalar("SELECT archived_at FROM tracked_items WHERE id='item1'"));
     }
 
@@ -163,7 +119,6 @@ public sealed class LocalApiErrorTests
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("title").GetString()));
         Assert.False(string.IsNullOrWhiteSpace(problem.GetProperty("traceId").GetString()));
         Assert.Equal(message, problem.GetProperty("detail").GetString());
-        Assert.False(problem.TryGetProperty("error", out _));
         Assert.DoesNotContain("tracked_items", problem.GetRawText());
     }
 }

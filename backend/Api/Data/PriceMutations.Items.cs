@@ -167,7 +167,7 @@ internal sealed partial class PriceMutations
             UPDATE tracked_items SET archived_at=$archived,updated_at=$now WHERE id=$item
             """, ("$archived", archived ? now : null), ("$now", now), ("$item", id)) == 0)
             return new MutationNotFound("Item not found.");
-        return new MutationSucceeded(id, "/");
+        return new MutationSucceeded(id, "/product");
     }
 
     private bool TryArchiveSource(long source, string item, string now) => db.Execute("""

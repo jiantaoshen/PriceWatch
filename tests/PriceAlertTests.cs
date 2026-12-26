@@ -53,7 +53,14 @@ public class PriceAlertTests
         Assert.Equal(1, await PriceAlerts.SendAsync(fixture.Db, TestDatabase.Start, Deliver, TextWriter.Null));
         Assert.Equal(0, await PriceAlerts.SendAsync(fixture.Db, TestDatabase.Start, Deliver, TextWriter.Null));
         Assert.Equal(["12.0000", "1.5000"], delivered.Select(item => item.Price));
-        Assert.Equal(2L, fixture.Db.Scalar("SELECT COUNT(*) FROM price_alert_events WHERE status='Sent'"));
+        fixture.Db.Execute("UPDATE tracked_items SET target_price='30'");
+        var alerts = new PriceQueries(fixture.Db).Alerts(null).Items;
+        Assert.Equal(["1.5000", "12.0000"], alerts.Select(alert => (string)alert["price"]!));
+        Assert.All(alerts, alert =>
+        {
+            Assert.Equal("Sent", alert["status"]);
+            Assert.Equal("12", alert["target_price"]);
+        });
     }
 
     [Fact]
@@ -74,7 +81,7 @@ public class PriceAlertTests
         Assert.Equal(1, attempted);
         Assert.Equal("Failed", fixture.Db.Scalar("SELECT status FROM price_alert_events"));
         Assert.Equal(PriceAlerts.DeliveryError, fixture.Db.Scalar("SELECT error FROM price_alert_events"));
-        fixture.Db.Execute("UPDATE price_alert_events SET error='raw exception from legacy data'");
+        fixture.Db.Execute("UPDATE price_alert_events SET error='private notification diagnostics'");
         Assert.Equal(PriceAlerts.DeliveryError, Assert.Single(new PriceQueries(fixture.Db).Alerts(null).Items)["error"]);
     }
 

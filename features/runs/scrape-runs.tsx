@@ -49,7 +49,7 @@ function RunResults({ id, resultsPage }: { id: string; resultsPage: string }) {
                 </StatusBadge>
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-muted-foreground">
-                <p className="min-w-0 wrap-anywhere">{result.store || "-"}</p>
+                <p className="min-w-0 wrap-anywhere">{result.store}</p>
                 <p className="tabular-nums">{money(result.scraped_price)}</p>
               </div>
               {(result.error || result.suspicious_reason) && (

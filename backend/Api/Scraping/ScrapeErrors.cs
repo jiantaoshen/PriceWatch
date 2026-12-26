@@ -1,6 +1,6 @@
 namespace PriceWatch.Scheduler;
 
-// Old databases and older workers can contain raw browser exceptions. Only expose known messages.
+// Only expose known messages to keep browser diagnostics out of API responses.
 internal static class ScrapeErrors
 {
     public const string Missing = "Playwright worker is missing.";

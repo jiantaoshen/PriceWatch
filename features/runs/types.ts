@@ -17,7 +17,7 @@ export interface ScrapeRun extends RunCounts {
 export interface ScrapeResult {
   id: RecordId;
   name: string;
-  store: string | null;
+  store: string;
   observed_at: string;
   result_status: string;
   scraped_price: DecimalValue | null;

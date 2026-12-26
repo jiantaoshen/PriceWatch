@@ -74,7 +74,7 @@ A completed run with accepted and failed prices ends as `Partial`. Suspicious pr
 
 If processing stops before the summary is saved, PriceWatch tries to mark the run as `Failed` and record its finish time. It keeps committed prices and counts unfinished sources as failed, even when their individual results could not be saved. If SQLite also rejects the summary update, the run may still show `Running`. Check the scrape stderr log for both errors. Notification or logging failures after the summary is saved leave the recorded run status unchanged.
 
-[PriceStore](../backend/Api/Data/PriceStore.cs) compares prices against each source's latest non-excluded observation. A historical exclusion uses `scrape_results.review_status = 'Rejected'` and `reviewed_at`. The **Excluded** row stays visible for audit. The current price and lowest-price chart use eligible records. Exclusion preserves earlier alerts. Legacy pending reviews stay in scrape results without retroactive approval.
+[PriceStore](../backend/Api/Data/PriceStore.cs) compares prices against each source's latest non-excluded observation. A historical exclusion uses `scrape_results.review_status = 'Rejected'` and `reviewed_at`. The **Excluded** row stays visible for audit. The current price and lowest-price chart use eligible records. Exclusion preserves earlier alerts.
 
 ## Desktop notifications
 
@@ -86,4 +86,4 @@ Windows receives at most one summary per run. It lists up to three products with
 
 Open **Notifications** to inspect history or choose **Send test notification**. The test uses the same desktop mechanism without adding a database event. The equivalent CLI command is `.\backend\Api\bin\Release\net11.0\ScheduleManager.exe notification-test`.
 
-The notification form displays a delivery failure inline. Scrape and notification history show public messages, including for older records that contain raw exceptions. For diagnostics, check the terminal or the scheduled run's stderr log. Existing database records are left unchanged.
+The notification form displays a delivery failure inline. Scrape and notification history show public error messages. For diagnostics, check the terminal or the scheduled run's stderr log. Existing database records are left unchanged.

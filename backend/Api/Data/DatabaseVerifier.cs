@@ -29,7 +29,7 @@ internal static class DatabaseVerifier
         foreach (var (table, count) in RequiredTables)
         {
             if (db.Scalar("SELECT name FROM sqlite_master WHERE type='table' AND name=$name", ("$name", table)) is null)
-                throw new InvalidOperationException($"Missing migrated table: {table}");
+                throw new InvalidOperationException($"Missing table: {table}");
             report.AppendLine($"{table}: {db.Scalar(count)}");
         }
         return report.Append("SQLite integrity and schema OK (read-only)").ToString();
@@ -46,7 +46,6 @@ internal static class DatabaseVerifier
             using var db = new SqliteStore(copy);
             // SQLite includes committed WAL pages that a plain file copy could miss.
             source.BackupTo(db);
-            if (!PriceDatabase.CanWrite(db)) throw new InvalidOperationException(PriceDatabase.ReadOnlyMessage);
             ExerciseWrites(db);
             CheckForeignKeys(db);
             return "CRUD smoke test OK — all writes were on a temporary copy";

@@ -55,10 +55,10 @@ export function PriceAlerts() {
           </TableHeader>
           <TableBody>
             {events.map((event) => {
-              const currency = text(event.currency) || "SEK";
+              const { currency } = event;
               return (
                 <TableRow key={text(event.id)}>
-                  <TableCell>{event.name || "-"}</TableCell>
+                  <TableCell>{event.name}</TableCell>
                   <TableCell>
                     {money(event.price, currency)} / {money(event.target_price, currency)}
                   </TableCell>

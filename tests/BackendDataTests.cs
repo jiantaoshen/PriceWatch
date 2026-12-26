@@ -44,7 +44,6 @@ public class BackendDataTests
         Assert.Equal("Notebook", details.Item["name"]);
         Assert.Equal("20.0000", details.Item["target_price"]);
         Assert.Null(details.Item["archived_at"]);
-        Assert.DoesNotContain("tracking_enabled", details.Item.Keys);
         var source = Assert.Single(details.Sources);
         Assert.Equal("example", source["store"]);
         Assert.Equal("https://example.se/product?variant=1", source["url"]);
@@ -90,12 +89,9 @@ public class BackendDataTests
         Assert.Equal("/items/item1", Assert.IsType<MutationSucceeded>(saved.Value).Redirect);
         var item = new PriceQueries(db).Item("item1")!;
         Assert.Null(item.Item["target_price"]);
-        Assert.DoesNotContain("comparison_quantity", item.Item.Keys);
-        Assert.DoesNotContain("unit", item.Item.Keys);
         var source = Assert.Single(item.Sources);
         Assert.Equal(1L, source["id"]);
         Assert.Equal("Updated", source["note"]);
-        Assert.DoesNotContain("default_quantity", source.Keys);
         Assert.Empty(item.ArchivedSources);
     }
 
@@ -204,7 +200,6 @@ public class BackendDataTests
         Assert.Equal(redirect, Apply("add-price", ("item_id", item), ("source_id", source), ("price", "24")));
         var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
         Assert.True(product.BelowTarget);
-        Assert.DoesNotContain("tracking_enabled", product.Item.Keys);
         Assert.Equal("24.0000", product.Item["current_price"]);
         Assert.Equal("Manual", Assert.Single(queries.ItemHistory(item, null)!.Items)["origin"]);
 
@@ -227,8 +222,7 @@ public class BackendDataTests
         Assert.Equal("24.0000", restored.Item["current_price"]);
         Assert.Null(restored.Item["archived_at"]);
         Assert.Null(Assert.Single(restored.Sources)["archived_at"]);
-        Assert.DoesNotContain("scraping_enabled", restored.Sources[0].Keys);
-        Assert.DoesNotContain("scraping_enabled", Assert.Single(restored.ArchivedSources).Keys);
+        Assert.Equal(newSource, Assert.Single(restored.ArchivedSources)["id"]!.ToString());
         Assert.Single(queries.ItemHistory(item, null)!.Items);
 
         string Apply(string operation, params (string Key, string Value)[] input)

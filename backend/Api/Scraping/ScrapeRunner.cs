@@ -18,11 +18,6 @@ internal sealed class ScrapeRunner(
 
             using var runLock = OpenLock(database);
             using var db = new SqliteStore(database);
-            if (!PriceDatabase.CanWrite(db))
-            {
-                await errors.WriteLineAsync(PriceDatabase.ReadOnlyMessage);
-                return 2;
-            }
             var jobs = db.Query("""
                 SELECT i.id,i.name,s.id,s.store,s.url FROM tracked_items i
                 JOIN item_sources s ON s.item_id=i.id

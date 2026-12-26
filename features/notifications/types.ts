@@ -2,10 +2,10 @@ import type { DecimalValue, RecordId } from "@/lib/contracts";
 
 export interface PriceAlert {
   id: RecordId;
-  name: string | null;
-  currency: string | null;
-  price: DecimalValue | null;
-  target_price: DecimalValue | null;
+  name: string;
+  currency: string;
+  price: DecimalValue;
+  target_price: DecimalValue;
   status: string;
   error: string | null;
   created_at: string;

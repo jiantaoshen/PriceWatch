@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { jsonPost, request, requestJson } from "../../lib/http.ts";
 
-test("Problem Details take priority and legacy errors still work", async (t) => {
+test("HTTP errors use Problem Details and hide proxy diagnostics", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch");
-  fetch.mock.mockImplementationOnce(async () => Response.json({ error: "Invalid item" }, { status: 400 }));
+  fetch.mock.mockImplementationOnce(async () => Response.json({ title: "Invalid item" }, {
+    status: 400, headers: { "content-type": "application/problem+json" },
+  }));
   await assert.rejects(requestJson("/products"), /Invalid item/);
   fetch.mock.mockImplementationOnce(async () => Response.json({ detail: "Invalid turn", title: "Conflict", traceId: "test" }, {
     status: 409, headers: { "content-type": "application/problem+json" },

@@ -48,8 +48,6 @@ The API returns HTTP 400 for invalid input, 404 for a missing conversation, and 
 
 A later turn in the same conversation waits for the earlier turn to commit or fail. Different conversations have independent conversation locks. The single native inference context still processes one generation at a time.
 
-Existing SQLite conversations remain readable at the same path. The historical migrations retain the nullable fields from the former avatar interface. The current model reads and writes message text through `Messages.Content` and leaves those fields untouched.
-
 ## Context and cache behavior
 
 The [default settings](../backend/AiAvatar.Backend/appsettings.json) use a 4,096-token context, a 280-token output limit, a 128-token safety reserve, and temperature 0.55. The browser caps input at 2,000 characters. [Server validation](../backend/AiAvatar.Backend/Services/ChatRequestValidator.cs) enforces a 4,000-character ceiling and a context budget. These settings differ from the controlled [raw inference experiment](benchmarks.md#raw-inference).
@@ -74,5 +72,4 @@ Keep deterministic coverage for the following behaviors when changing the reques
 | Prompt ownership changes | Reuse requires a matching conversation and committed prefix. | [Prompt cache tests](../backend/AiAvatar.Backend.Tests/ConversationPromptCacheTests.cs) |
 | Text output | Preserve embedded braces, line breaks, and model metadata. Handle empty and overlong replies. | [Reply tests](../backend/AiAvatar.Backend.Tests/ChatReplyTests.cs) |
 | Chat response | Return text at the root, preserve product previews on retry, and report missing conversations and turn conflicts. | [Endpoint tests](../backend/AiAvatar.Backend.Tests/ChatEndpointsTests.cs) |
-| Existing database | Read and replay older messages, append text replies, and preserve the original data. | [Database compatibility test](../backend/AiAvatar.Backend.Tests/ChatDatabaseCompatibilityTests.cs) |
 | Demo isolation | Browsing the demo archive uses sample data. Writes are rejected without contacting a backend. | [Frontend API tests](../tests/frontend/api.test.mts) |

@@ -120,7 +120,6 @@ public sealed class ProductIntentTests
         Assert.Equal(Notebook, await ProductParser.ParseAsync(text, Notebook, invalid, Token));
         Assert.Equal(Notebook, await ProductParser.ParseAsync(text, Notebook, null, Token));
         Assert.Equal(Notebook, await ProductParser.ParseAsync("price -100%", Notebook, null, Token));
-        Assert.Equal(Notebook, await ProductParser.ParseAsync("qty -2", Notebook, null, Token));
         var missing = Notebook with { TargetPrice = null };
         Assert.Equal(missing, await ProductParser.ParseAsync("price +10%", missing, null, Token));
         Assert.Null(ProductIntentValidation.Apply(new(TargetPrice: new("set", "20")), "降低20%", Notebook));

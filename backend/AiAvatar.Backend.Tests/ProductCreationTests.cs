@@ -77,9 +77,6 @@ public sealed class ProductCreationTests
         var preview = await Send("Notebook");
         Assert.Null(preview.Telemetry);
         Assert.Contains("Target price: 20 kr", preview.Content);
-        Assert.DoesNotContain("Quantity", preview.Content);
-        Assert.DoesNotContain("Unit price", preview.Content);
-        Assert.DoesNotContain("Tracking", preview.Content);
         Assert.Null(await products.TryHandleAsync(new(Guid.NewGuid(), Guid.NewGuid(), "ok"), Token));
         fixture.Db.ChangeTracker.Clear();
         var archive = await new ConversationArchiveReader(fixture.Db).GetAsync(id, Token);
@@ -259,9 +256,7 @@ public sealed class ProductCreationTests
             var id = Guid.Parse(form["draft_id"].ToString());
             Ids.Add(id);
             Price = decimal.Parse(form["target_price"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
-            Assert.DoesNotContain("comparison_quantity", form.Keys);
-            Assert.DoesNotContain("unit", form.Keys);
-            Assert.DoesNotContain("tracking_enabled", form.Keys);
+            Assert.Equal(["currency", "draft_id", "name", "store", "target_price", "url"], form.Keys.Order(StringComparer.Ordinal));
             if (Fail) throw new HttpRequestException();
             return Respond?.Invoke() ?? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id }) };
         }

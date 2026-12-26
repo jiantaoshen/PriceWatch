@@ -27,12 +27,7 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   const read = () => api<import("../../features/products/types.ts").ItemDetails>(`/api${redirect}`);
   const { item, sources: [source] } = await read();
   assert.equal(item.target_price, 120);
-  assert.equal("comparison_quantity" in item, false);
-  assert.equal("unit" in item, false);
-  assert.equal("tracking_enabled" in item, false);
-  assert.equal("scraping_enabled" in source, false);
   assert.equal(item.archived_at, null);
-  assert.equal("default_quantity" in source, false);
   body.set("id", item.id);
   body.set("current_source_id", String(source.id));
   body.set("note", "Updated");
@@ -46,12 +41,11 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   assert.equal(replaced.item.target_price, 120);
 
   const options = { method: "POST", body: new URLSearchParams({ id: item.id }) };
-  await api("/api/mutations/archive-item", options);
+  assert.deepEqual(await api("/api/mutations/archive-item", options), { redirect: "/product" });
   assert.ok((await read()).item.archived_at);
-  await api("/api/mutations/restore-item", options);
+  assert.deepEqual(await api("/api/mutations/restore-item", options), { redirect: "/product" });
   const restored = await read();
   assert.equal(restored.item.archived_at, null);
-  assert.equal("tracking_enabled" in restored.item, false);
   assert.equal(restored.sources[0].id, replaced.sources[0].id);
 });
 

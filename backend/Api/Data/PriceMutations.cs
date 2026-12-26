@@ -17,9 +17,7 @@ internal sealed partial class PriceMutations(SqliteStore db)
     private sealed record Source(string Store, string? Url, string? Note);
 
     private MutationResult Mutate(Func<MutationResult> work) =>
-        PriceDatabase.CanWrite(db)
-            ? db.InTransaction(work, static result => result is MutationSucceeded)
-            : new MutationConflict(PriceDatabase.ReadOnlyMessage);
+        db.InTransaction(work, static result => result is MutationSucceeded);
 
     public MutationResult Apply(string operation, IFormCollection form) => Mutate(() => operation switch
     {

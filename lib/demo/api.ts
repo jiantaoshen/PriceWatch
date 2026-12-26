@@ -154,7 +154,7 @@ function mutate(operation: string, form: URLSearchParams): string {
     case "restore-item": {
       const { item } = findProduct(form.get("id") ?? "");
       item.archived_at = operation === "archive-item" ? new Date().toISOString() : null;
-      return "/";
+      return "/product";
     }
     case "exclude-price": {
       const id = form.get("item_id") ?? "";
