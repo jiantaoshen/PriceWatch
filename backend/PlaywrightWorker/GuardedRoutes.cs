@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Microsoft.Playwright;
 
 namespace PriceWatch.PlaywrightWorker;
@@ -19,6 +20,30 @@ internal sealed class GuardedRoutes(PublicNetworkGuard guard, IAPIRequestContext
     private volatile bool navigationBlocked;
 
     public bool NavigationBlocked => navigationBlocked;
+
+    internal async Task<string?> GetMarkdownAsync(string url)
+    {
+        Charge();
+        var target = await guard.ValidateAsync(url, useCache: false);
+        var response = await api.FetchAsync(target.AbsoluteUri, new()
+        {
+            Headers = new Dictionary<string, string> { ["Accept"] = "text/markdown", ["User-Agent"] = "PriceWatch/1.0" },
+            MaxRedirects = 0,
+            Timeout = 10000,
+        });
+        try
+        {
+            if (response.Status != 200 || !response.Headers.TryGetValue("content-type", out var type)
+                || !type.Split(';', 2)[0].Trim().Equals("text/markdown", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            return Encoding.UTF8.GetString(await ReadBodyAsync(response));
+        }
+        finally
+        {
+            await response.DisposeAsync();
+        }
+    }
 
     internal async Task HandleAsync(IRoute route)
     {
@@ -101,19 +126,12 @@ internal sealed class GuardedRoutes(PublicNetworkGuard guard, IAPIRequestContext
                     continue;
                 }
 
-                if (response.Headers.TryGetValue("content-length", out var declaredSize) &&
-                    long.TryParse(declaredSize, CultureInfo.InvariantCulture, out var size) && size > MaxResponseBytes)
-                    throw new UnsafeNetworkTargetException("Page resource exceeds size limit.");
-                var content = await response.BodyAsync();
-                if (content.Length > MaxResponseBytes)
-                    throw new UnsafeNetworkTargetException("Page resource exceeds size limit.");
-
                 // Fulfill with validated bytes and prevent a browser-initiated redirect.
                 await route.FulfillAsync(new()
                 {
                     Status = response.Status,
                     Headers = response.Headers.Where(header => !ExcludedResponseHeaders.Contains(header.Key)).ToDictionary(),
-                    BodyBytes = content,
+                    BodyBytes = await ReadBodyAsync(response),
                 });
                 return;
             }
@@ -122,6 +140,17 @@ internal sealed class GuardedRoutes(PublicNetworkGuard guard, IAPIRequestContext
                 await response.DisposeAsync();
             }
         }
+    }
+
+    private static async Task<byte[]> ReadBodyAsync(IAPIResponse response)
+    {
+        if (response.Headers.TryGetValue("content-length", out var declaredSize) &&
+            long.TryParse(declaredSize, CultureInfo.InvariantCulture, out var size) && size > MaxResponseBytes)
+            throw new UnsafeNetworkTargetException("Page resource exceeds size limit.");
+        var content = await response.BodyAsync();
+        if (content.Length > MaxResponseBytes)
+            throw new UnsafeNetworkTargetException("Page resource exceeds size limit.");
+        return content;
     }
 
     private void Charge()

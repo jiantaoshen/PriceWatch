@@ -60,7 +60,7 @@ internal static class BrowserScraper
         try
         {
             var guard = new PublicNetworkGuard();
-            await guard.ValidateAsync(job.Url, useCache: false);
+            var target = await guard.ValidateAsync(job.Url, useCache: false);
             await using var context = await browser.NewContextAsync(new()
             {
                 Locale = "sv-SE",
@@ -74,14 +74,19 @@ internal static class BrowserScraper
             await context.RouteAsync("**/*", routes.HandleAsync);
             var page = await context.NewPageAsync();
             page.Popup += ClosePopup;
-            await page.GotoAsync(job.Url, new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
+            var response = await page.GotoAsync(job.Url, new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
             await guard.ValidateAsync(page.Url, useCache: false);
 
+            // A 403 document is a challenge, not a product page. Only independent fallbacks can help.
+            var productPage = response?.Status == 403 ? null : page;
             for (var attempt = 0; attempt < 4 && !routes.NavigationBlocked; attempt++)
             {
-                var (price, method) = await PriceExtractor.ExtractAsync(page, job.Name, job.Url);
+                var (price, method) = await PriceExtractor.ExtractAsync(productPage, job.Name, target,
+                    attempt == 0 ? routes.GetMarkdownAsync : null);
                 if (price is double value && !routes.NavigationBlocked)
                     return ScrapeResult.Success(job, value, method);
+                if (productPage is null)
+                    break;
                 if (attempt < 3)
                     await Task.Delay(1000);
             }
