@@ -2,6 +2,11 @@ namespace PriceWatch.Scheduler;
 
 internal static class PriceDatabase
 {
+    public const string ReadOnlyMessage = "This tracker is read-only until its schema matches SqliteSchema.sql.";
+
+    public static bool HasPriceSnapshots(SqliteStore db) =>
+        db.Scalar("SELECT 1 FROM pragma_table_info('best_price_states') WHERE name='price'") is not null;
+
     // Only the web API bootstraps a missing database. Scheduled jobs still fail on a missing file.
     public static void EnsureCreated(string path)
     {

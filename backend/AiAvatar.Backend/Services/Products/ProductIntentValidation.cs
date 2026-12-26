@@ -33,15 +33,9 @@ internal static class ProductIntentValidation
         }
         if (intent.TargetPrice is { } price)
         {
-            var value = Resolve(price, text, basis.TargetPrice, price: true);
+            var value = Resolve(price, text, basis.TargetPrice);
             if (value is null) return null;
             draft = draft with { TargetPrice = value };
-        }
-        if (intent.Quantity is { } quantity)
-        {
-            var value = Resolve(quantity, text, basis.Quantity, price: false);
-            if (value is null) return null;
-            draft = draft with { Quantity = value };
         }
         if (intent.Currency is { } currency)
         {
@@ -50,12 +44,6 @@ internal static class ProductIntentValidation
                 return null;
             draft = draft with { Currency = code };
         }
-        if (intent.Unit is { } unit && unit != basis.Unit)
-        {
-            if (unit.Length is 0 or > 80 || !unit.All(char.IsLetter)
-                || !text.Contains(unit, StringComparison.OrdinalIgnoreCase)) return null;
-            draft = draft with { Unit = unit };
-        }
         return draft;
     }
 
@@ -63,42 +51,38 @@ internal static class ProductIntentValidation
         Regex.Matches(text, @"(?<![a-z])(?:[a-z]{3}|kr)(?![a-z])|[$€£]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
             .Any(token => ProductParser.NormalizeCurrency(token.Value) == code);
 
-    private static decimal? Resolve(ProductChange change, string text, decimal? current, bool price)
+    private static decimal? Resolve(ProductChange change, string text, decimal? current)
     {
-        var max = price ? 10_000_000_000m : 10_000_000m;
         if (change.Operation is "double" or "half")
         {
             var marker = change.Operation == "double" ? @"\bdouble\b|翻倍|加倍|两倍" : @"\b(?:half|halve)\b|减半|一半";
             if (current is null || !Regex.IsMatch(text, marker, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 return null;
-            return CheckedResult(change.Operation == "double" ? current.Value * 2 : current.Value / 2, max);
+            return CheckedResult(change.Operation == "double" ? current.Value * 2 : current.Value / 2);
         }
 
         if (string.IsNullOrWhiteSpace(change.Value)) return null;
         var percentage = change.Operation is "increase_percentage" or "decrease_percentage";
         var raw = change.Value.Trim();
         if (percentage) raw = raw.TrimEnd('%', '％');
-        if (!price) raw = raw.TrimEnd('个', '件');
-        var amount = ParseLiteral(raw, max);
+        var amount = ParseLiteral(raw);
         if (amount is not decimal value || !HasOperand(text, change.Operation, value, percentage)) return null;
         if (change.Operation == "set") return value;
         if (current is not decimal prior) return null;
 
         // Only these operations can change an existing amount. Never accept a model-computed total.
-        return (price, change.Operation) switch
+        return change.Operation switch
         {
-            (true, "increase_percentage") => CheckedResult(prior * (1 + value / 100m), max),
-            (true, "decrease_percentage") => CheckedResult(prior * (1 - value / 100m), max),
-            (false, "increase") => CheckedResult(prior + value, max),
-            (false, "decrease") => CheckedResult(prior - value, max),
+            "increase_percentage" => CheckedResult(prior * (1 + value / 100m)),
+            "decrease_percentage" => CheckedResult(prior * (1 - value / 100m)),
             _ => null,
         };
     }
 
-    private static decimal? CheckedResult(decimal value, decimal max)
+    private static decimal? CheckedResult(decimal value)
     {
         value = decimal.Round(value, 4, MidpointRounding.AwayFromZero);
-        return value is >= 0.0001m && value <= max ? value : null;
+        return value is >= 0.0001m && value <= 10_000_000_000m ? value : null;
     }
 
     private static bool HasOperand(string text, string operation, decimal value, bool percentage)
@@ -106,18 +90,18 @@ internal static class ProductIntentValidation
         foreach (Match match in Numbers.Matches(text))
         {
             if (match.Groups["percent"].Success != percentage ||
-                ParseLiteral(match.Groups["number"].Value, 10_000_000_000m) != value) continue;
+                ParseLiteral(match.Groups["number"].Value) != value) continue;
 
             // Bind the sign to this operand, not to a different edit elsewhere in the message.
             var sign = match.Groups["sign"].Value;
-            if (sign == "+" && operation is not ("increase" or "increase_percentage")) continue;
-            if (sign == "-" && operation is not ("decrease" or "decrease_percentage")) continue;
+            if (sign == "+" && operation != "increase_percentage") continue;
+            if (sign == "-" && operation != "decrease_percentage") continue;
             return true;
         }
         return false;
     }
 
-    private static decimal? ParseLiteral(string literal, decimal max) => literal.ToLowerInvariant() switch
+    private static decimal? ParseLiteral(string literal) => literal.ToLowerInvariant() switch
     {
         "one" or "一" => 1,
         "two" or "两" or "二" => 2,
@@ -129,6 +113,6 @@ internal static class ProductIntentValidation
         "eight" or "八" => 8,
         "nine" or "九" => 9,
         "ten" or "十" => 10,
-        _ => ProductParser.ReadNumber(literal, max),
+        _ => ProductParser.ReadNumber(literal),
     };
 }

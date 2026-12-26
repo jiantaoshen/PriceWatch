@@ -4,8 +4,8 @@ export interface PriceAlert {
   id: RecordId;
   name: string | null;
   currency: string | null;
-  unit_price: DecimalValue;
-  target_unit_price: DecimalValue;
+  price: DecimalValue | null;
+  target_price: DecimalValue | null;
   status: string;
   error: string | null;
   created_at: string;

@@ -6,8 +6,8 @@ public class ScrapeRunnerTests
         Task.FromResult<WorkerRunResult>(new WorkerCompleted(results));
 
     private static void AddSecondSource(SqliteStore db) => db.Execute("""
-        INSERT INTO item_sources(id,item_id,store,url,scraping_enabled,default_quantity,created_at,updated_at)
-        VALUES (2,'item1','Shop Two','https://shop.example',1,'1','now','now')
+        INSERT INTO item_sources(id,item_id,store,url,scraping_enabled,created_at,updated_at)
+        VALUES (2,'item1','Shop Two','https://shop.example',1,'now','now')
         """);
 
     [Fact]
@@ -15,7 +15,7 @@ public class ScrapeRunnerTests
     {
         using var fixture = new TestDatabase();
         fixture.SetBaseline();
-        fixture.Db.Execute("UPDATE tracked_items SET target_unit_price='20',current_unit_price='100.000000'");
+        fixture.Db.Execute("UPDATE tracked_items SET target_price='20',current_price='100.0000'");
         using var output = new StringWriter();
         var delivered = 0;
         var runner = new ScrapeRunner((jobs, _) =>
@@ -24,7 +24,7 @@ public class ScrapeRunnerTests
             return Completed(new ScrapeResult("item1", 1, true, 10, null, null));
         }, items =>
         {
-            Assert.Equal("10.000000", Assert.Single(items).Price);
+            Assert.Equal("10.0000", Assert.Single(items).Price);
             delivered++;
             return Task.CompletedTask;
         });
@@ -32,8 +32,8 @@ public class ScrapeRunnerTests
         Assert.Equal(0, await runner.RunAsync(fixture.Path, output, TextWriter.Null));
         Assert.Equal(1, delivered);
         Assert.Contains("success=0, failed=0, suspicious=1", output.ToString());
-        Assert.Equal("10.000000", fixture.Db.Scalar("SELECT current_unit_price FROM tracked_items"));
-        Assert.Equal("100.000000", fixture.Db.Scalar("SELECT previous_unit_price FROM tracked_items"));
+        Assert.Equal("10.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
+        Assert.Equal("100.0000", fixture.Db.Scalar("SELECT previous_price FROM tracked_items"));
         Assert.Equal("Sent", fixture.Db.Scalar("SELECT status FROM price_alert_events"));
     }
 
@@ -125,7 +125,7 @@ public class ScrapeRunnerTests
     public async Task AlertStorageFailureDoesNotReclassifyCompletedRun()
     {
         using var fixture = new TestDatabase();
-        fixture.Db.Execute("UPDATE tracked_items SET target_unit_price='100'; DROP TABLE price_alert_events;");
+        fixture.Db.Execute("UPDATE tracked_items SET target_price='100'; DROP TABLE price_alert_events;");
         var runner = new ScrapeRunner((_, _) => Completed(new ScrapeResult("item1", 1, true, 50, null, null)),
             _ => Task.CompletedTask);
         using var errors = new StringWriter();
@@ -151,22 +151,19 @@ public class ScrapeRunnerTests
     }
 
     [Fact]
-    public async Task TrackingAndComparisonQuantityComeFromTheItem()
+    public async Task TrackingComesFromTheItemAndTheQuoteIsStoredUnchanged()
     {
         using var fixture = new TestDatabase();
-        fixture.Db.Execute("""
-            UPDATE tracked_items SET comparison_quantity='2.5';
-            UPDATE item_sources SET scraping_enabled=0,default_quantity='10';
-            """);
+        fixture.Db.Execute("UPDATE item_sources SET scraping_enabled=0");
         var runner = new ScrapeRunner((jobs, _) =>
         {
-            Assert.Equal("2.5", Assert.Single(jobs).ComparisonQuantity);
+            Assert.Equal(fixture.Job, Assert.Single(jobs));
             return Completed(new ScrapeResult("item1", 1, true, 50, null, null));
         }, _ => Task.CompletedTask);
 
         Assert.Equal(0, await runner.RunAsync(fixture.Path, TextWriter.Null, TextWriter.Null));
-        Assert.Equal("2.5000", fixture.Db.Scalar("SELECT quantity FROM price_history"));
-        Assert.Equal("20.000000", fixture.Db.Scalar("SELECT current_unit_price FROM tracked_items"));
+        Assert.Equal("50.0000", fixture.Db.Scalar("SELECT price FROM price_history"));
+        Assert.Equal("50.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
     }
 
     [Fact]

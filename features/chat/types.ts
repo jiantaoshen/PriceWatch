@@ -10,9 +10,6 @@ export interface ProductAction {
     store: string | null;
     targetPrice: number | null;
     currency: string;
-    quantity: number | null;
-    unit: string;
-    unitPrice: number | null;
   } | null;
 }
 

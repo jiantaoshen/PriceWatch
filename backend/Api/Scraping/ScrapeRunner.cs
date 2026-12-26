@@ -18,14 +18,19 @@ internal sealed class ScrapeRunner(
 
             using var runLock = OpenLock(database);
             using var db = new SqliteStore(database);
+            if (!PriceDatabase.HasPriceSnapshots(db))
+            {
+                await errors.WriteLineAsync(PriceDatabase.ReadOnlyMessage);
+                return 2;
+            }
             var jobs = db.Query("""
-                SELECT i.id,i.name,s.id,s.store,s.url,i.comparison_quantity FROM tracked_items i
+                SELECT i.id,i.name,s.id,s.store,s.url FROM tracked_items i
                 JOIN item_sources s ON s.item_id=i.id
                 WHERE i.archived_at IS NULL AND i.tracking_enabled=1 AND s.archived_at IS NULL
                   AND s.url IS NOT NULL AND TRIM(s.url)!=''
                 ORDER BY i.name,s.id
                 """, row => new ScrapeJob(row.GetString(0), row.GetInt64(2), row.GetString(1),
-                    row.GetString(3), row.GetString(4), row.GetString(5)));
+                    row.GetString(3), row.GetString(4)));
             if (jobs.Count == 0)
             {
                 await output.WriteLineAsync("No active sources with scraping enabled; nothing to do");

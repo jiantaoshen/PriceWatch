@@ -16,15 +16,15 @@ public sealed class ProductCreationTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData("https://www.webhallen.se/p?id=12&x=3\u00a0Notebook target price is 20", "webhallen", "Notebook", "SEK", "20", "1")]
-    [InlineData("https://shop.example.co.uk Book 20,50 kr qty 2", "example", "Book", "SEK", "20.50", "2")]
-    [InlineData("https://shop.test.com 平板电脑 目标价格为30.5 USD 数量 3", "test", "平板电脑", "USD", "30.5", "3")]
-    [InlineData("http://example.se RTX 5070 Ti target: 599 EUR", "example", "RTX 5070 Ti", "EUR", "599", "1")]
-    [InlineData("https://example.se Please track my Lenovo ThinkPad X1 target price 150 USD", "example", "Lenovo ThinkPad X1", "USD", "150", "1")]
-    [InlineData("https://example.se Coffee target price 12.50 EUR 2 pcs", "example", "Coffee", "EUR", "12.50", "2")]
-    [InlineData("https://example.se Paper notebook 20", "example", "Paper notebook", "SEK", "20", "1")]
+    [InlineData("https://www.webhallen.se/p?id=12&x=3\u00a0Notebook target price is 20", "webhallen", "Notebook", "SEK", "20")]
+    [InlineData("https://shop.example.co.uk Book 20,50 kr", "example", "Book", "SEK", "20.50")]
+    [InlineData("https://shop.test.com 平板电脑 目标价格为30.5 USD", "test", "平板电脑", "USD", "30.5")]
+    [InlineData("http://example.se RTX 5070 Ti target: 599 EUR", "example", "RTX 5070 Ti", "EUR", "599")]
+    [InlineData("https://example.se Please track my Lenovo ThinkPad X1 target price 150 USD", "example", "Lenovo ThinkPad X1", "USD", "150")]
+    [InlineData("https://example.se Coffee 500g target price 12.50 EUR", "example", "Coffee 500g", "EUR", "12.50")]
+    [InlineData("https://example.se Paper notebook 20", "example", "Paper notebook", "SEK", "20")]
     public async Task ParsesStructuredInputWithoutModel(string text, string store, string name,
-        string currency, string price, string quantity)
+        string currency, string price)
     {
         var draft = await ProductParser.ParseAsync(text, null, null, Token);
         Assert.NotNull(draft);
@@ -32,7 +32,6 @@ public sealed class ProductCreationTests
         Assert.Equal(store, draft.Store);
         Assert.Equal(currency, draft.Currency);
         Assert.Equal(price, draft.TargetPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(quantity, draft.Quantity?.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Theory]
@@ -78,6 +77,8 @@ public sealed class ProductCreationTests
         var preview = await Send("Notebook");
         Assert.Null(preview.Telemetry);
         Assert.Contains("Target price: 20 kr", preview.Content);
+        Assert.DoesNotContain("Quantity", preview.Content);
+        Assert.DoesNotContain("Unit price", preview.Content);
         Assert.Null(await products.TryHandleAsync(new(Guid.NewGuid(), Guid.NewGuid(), "ok"), Token));
         fixture.Db.ChangeTracker.Clear();
         var archive = await new ConversationArchiveReader(fixture.Db).GetAsync(id, Token);
@@ -139,12 +140,10 @@ public sealed class ProductCreationTests
         var discount = new ChatRequest(id, Guid.NewGuid(), "price -20%");
         var discounted = await ExecuteOkAsync(turns, discount);
         Assert.Equal(discounted, await ExecuteOkAsync(turns, discount));
-        var increment = new ChatRequest(id, Guid.NewGuid(), "qty +2");
+        var increment = new ChatRequest(id, Guid.NewGuid(), "price +12.5%");
         var updated = await ExecuteOkAsync(turns, increment);
         Assert.Equal(updated, await ExecuteOkAsync(turns, increment));
-        Assert.Equal(80m, updated.ProductAction?.Draft?.TargetPrice);
-        Assert.Equal(3m, updated.ProductAction?.Draft?.Quantity);
-        Assert.Equal(26.666667m, updated.ProductAction?.Draft?.UnitPrice);
+        Assert.Equal(90m, updated.ProductAction?.Draft?.TargetPrice);
         Assert.NotEqual(discounted.ProductAction?.Draft?.Id, updated.ProductAction?.Draft?.Id);
         Assert.Empty(handler.Ids);
 
@@ -153,8 +152,7 @@ public sealed class ProductCreationTests
         Assert.Equal("created", saved.ProductAction?.Status);
         Assert.Equal(saved, await ExecuteOkAsync(turns, confirmation));
         Assert.Single(handler.Ids);
-        Assert.Equal(80m, handler.Price);
-        Assert.Equal(3m, handler.Quantity);
+        Assert.Equal(90m, handler.Price);
     }
 
     [Theory]
@@ -253,7 +251,6 @@ public sealed class ProductCreationTests
         public bool Fail { get; set; }
         public Func<HttpResponseMessage>? Respond { get; set; }
         public decimal Price { get; private set; }
-        public decimal Quantity { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal("test-key", request.Headers.GetValues("X-PriceWatch-Chat").Single());
@@ -261,7 +258,8 @@ public sealed class ProductCreationTests
             var id = Guid.Parse(form["draft_id"].ToString());
             Ids.Add(id);
             Price = decimal.Parse(form["target_price"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
-            Quantity = decimal.Parse(form["comparison_quantity"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.DoesNotContain("comparison_quantity", form.Keys);
+            Assert.DoesNotContain("unit", form.Keys);
             Assert.Equal("on", form["tracking_enabled"].ToString());
             if (Fail) throw new HttpRequestException();
             return Respond?.Invoke() ?? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id }) };

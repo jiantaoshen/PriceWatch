@@ -70,13 +70,12 @@ public sealed class ProductCreationService(
             { Url: null } => "请提供有效的商品链接（http 或 https）。",
             { Name: null } => "这个商品叫什么名字？",
             { TargetPrice: null } => "目标价格是多少？请提供正数，例如 20 kr。",
-            { Quantity: null } => "商品数量是多少？请提供正数，例如 qty 2。",
             _ => null,
         };
         if (question is not null) return Reply("incomplete", WithNotice(question), draft);
 
         if (!confirm && !command.Success && draft == pending)
-            notice = "预览没有变化。请确保价格和数量都大于 0。可以用 price -20% 或 qty +2 调整，用 price 40 kr 或 qty 2 直接设置。";
+            notice = "预览没有变化。目标价格必须大于 0。可以用 price -20% 调整，或用 price 40 kr 直接设置。";
 
         var currency = draft.Currency == "SEK" ? "kr" : draft.Currency;
         var preview = FormattableString.Invariant($"""
@@ -85,8 +84,6 @@ public sealed class ProductCreationService(
             URL: {draft.Url}
             Store: {draft.Store}
             Target price: {draft.TargetPrice:0.####} {currency}
-            Quantity: {draft.Quantity:0.####} {(draft.Quantity != 1 && draft.Unit == "item" ? "items" : draft.Unit)}
-            Unit price: {draft.UnitPrice:0.######} {currency}
             Tracking: On
             """);
         return Reply("preview", WithNotice(preview) + "\n回复 yes、ok 或「可以」确认，或回复「取消」。", draft, notice);

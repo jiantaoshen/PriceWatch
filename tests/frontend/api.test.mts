@@ -17,6 +17,32 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
   return { chat, schedule, api, vite };
 }
 
+test("demo saves, edits and replaces a source using only the listed price", async (t) => {
+  const { api } = await loadApis(t, "demo");
+  const body = new URLSearchParams({
+    name: "Coffee", currency: "SEK", target_price: "120", store: "Shop", url: "https://shop.example/coffee",
+  });
+  const save = () => api<{ redirect: string }>("/api/mutations/save-item", { method: "POST", body });
+  const { redirect } = await save();
+  const read = () => api<import("../../features/products/types.ts").ItemDetails>(`/api${redirect}`);
+  const { item, sources: [source] } = await read();
+  assert.equal(item.target_price, 120);
+  assert.equal("comparison_quantity" in item, false);
+  assert.equal("unit" in item, false);
+  assert.equal("default_quantity" in source, false);
+  body.set("id", item.id);
+  body.set("current_source_id", String(source.id));
+  body.set("note", "Updated");
+  await save();
+  assert.deepEqual((await read()).sources, [{ ...source, note: "Updated" }]);
+  body.set("url", "https://shop.example/coffee-large");
+  await save();
+  const replaced = await read();
+  assert.equal(replaced.archivedSources[0].id, source.id);
+  assert.notEqual(replaced.sources[0].id, source.id);
+  assert.equal(replaced.item.target_price, 120);
+});
+
 test("demo chart keeps all eligible prices beyond 80 observations in chronological order", async (t) => {
   const { api, vite } = await loadApis(t, "demo");
   const { products } = await vite.ssrLoadModule("/lib/demo/data.ts") as typeof import("../../lib/demo/data.ts");
@@ -24,14 +50,14 @@ test("demo chart keeps all eligible prices beyond 80 observations in chronologic
   const [sample] = history;
   history.splice(0, history.length, ...Array.from({ length: 83 }, (_, index) => ({
     ...sample, id: String(index), recorded_at: new Date(Date.UTC(2026, 9, 1 - index)).toISOString(),
-    unit_price: 100 + index, excluded: index === 81 ? 1 : 0,
+    price: 100 + index, excluded: index === 81 ? 1 : 0,
   })));
   const { bestHistory } = await api<import("../../features/products/types.ts").ItemDetails>("/api/items/coffee");
   assert.equal(bestHistory.length, 82);
-  assert.equal(bestHistory[0].unit_price, 182);
-  assert.equal(bestHistory[1].unit_price, 180);
-  assert.equal(bestHistory.at(-1)?.unit_price, 100);
-  assert.equal(history[0].unit_price, 100);
+  assert.equal(bestHistory[0].price, 182);
+  assert.equal(bestHistory[1].price, 180);
+  assert.equal(bestHistory.at(-1)?.price, 100);
+  assert.equal(history[0].price, 100);
 });
 
 test("demo chat and schedule are read-only and make no HTTP requests", async (t) => {
@@ -53,14 +79,12 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
     const result = messages.at(-1)?.productAction;
     assert.equal(result?.status, "created");
     assert.ok(result.draft);
-    const { id, name, url, store, targetPrice, quantity, unitPrice } = result.draft;
+    const { id, name, url, store, targetPrice } = result.draft;
     const product = await api<import("../../features/products/types.ts").ItemDetails>(`/api/items/${id}`);
     assert.equal(product.item.name, name);
     assert.equal(product.sources[0].url, url);
     assert.equal(product.sources[0].store, store);
     assert.equal(Number(product.item.target_price), targetPrice);
-    assert.equal(Number(product.item.comparison_quantity), quantity);
-    assert.equal(Number(product.item.target_unit_price), unitPrice);
   }
 
   const other = await chat.getConversation(archive[1].id);

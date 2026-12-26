@@ -46,6 +46,7 @@ internal static class DatabaseVerifier
             using var db = new SqliteStore(copy);
             // SQLite includes committed WAL pages that a plain file copy could miss.
             source.BackupTo(db);
+            if (!PriceDatabase.HasPriceSnapshots(db)) throw new InvalidOperationException(PriceDatabase.ReadOnlyMessage);
             ExerciseWrites(db);
             CheckForeignKeys(db);
             return "CRUD smoke test OK — all writes were on a temporary copy";
@@ -83,7 +84,7 @@ internal static class DatabaseVerifier
         var added = mutations.Apply("add-price", new FormCollection(new()
         {
             ["item_id"] = item, ["source_id"] = Convert.ToString(source["id"], CultureInfo.InvariantCulture),
-            ["price"] = "12.50", ["quantity"] = "1",
+            ["price"] = "12.50",
         }));
         if (added is not MutationSucceeded ||
             db.Scalar("SELECT COUNT(*) FROM price_history WHERE item_id=$item", ("$item", item)) is not 1L)

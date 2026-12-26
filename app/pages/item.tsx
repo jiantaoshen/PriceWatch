@@ -54,8 +54,8 @@ export function ItemPage() {
         <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-soft" aria-label="Loading chart" />}>
           <PriceChart
             points={bestHistory}
-            currentPrice={item.archived_at ? null : item.current_unit_price}
-            target={item.target_unit_price}
+            currentPrice={item.archived_at ? null : item.current_price}
+            target={item.target_price}
             currency={currency}
           />
         </Suspense>

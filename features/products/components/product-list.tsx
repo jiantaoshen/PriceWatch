@@ -87,7 +87,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
               <TableRow>
                 <TableHead scope="col" className="px-4">Product</TableHead>
                 <TableHead scope="col">Store</TableHead>
-                <TableHead scope="col" className="text-right">Current unit price</TableHead>
+                <TableHead scope="col" className="text-right">Current price</TableHead>
                 <TableHead scope="col" className="text-right">Target</TableHead>
                 <TableHead scope="col" className="text-right">Previous</TableHead>
               </TableRow>
@@ -116,13 +116,13 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
                       )}
                     </TableCell>
                     <TableCell className={cn("text-right font-semibold tabular-nums", belowTarget && "text-price-good")}>
-                      {money(item.current_unit_price, currency)}
+                      {money(item.current_price, currency)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {money(item.target_unit_price, currency)}
+                      {money(item.target_price, currency)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {money(item.previous_unit_price, currency)}
+                      {money(item.previous_price, currency)}
                       {changePercent !== null && <MutedText size="xs">{changePercent}%</MutedText>}
                     </TableCell>
                   </TableRow>

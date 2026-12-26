@@ -9,13 +9,13 @@ import { money, time } from "@/lib/format";
 
 type PriceChartProps = {
   points: PricePoint[];
-  currentPrice: Product["current_unit_price"];
-  target: Product["target_unit_price"];
+  currentPrice: Product["current_price"];
+  target: Product["target_price"];
   currency: string;
 };
 
 const config = {
-  price: { label: "Lowest unit price", color: "var(--color-brand)" },
+  price: { label: "Lowest price", color: "var(--color-brand)" },
   target: { label: "Target", color: "var(--color-amber-700)" },
 } satisfies ChartConfig;
 

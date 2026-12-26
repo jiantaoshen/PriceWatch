@@ -78,30 +78,6 @@ function ItemFields({ item }: { item?: Product }) {
         </Field>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="item-comparison-quantity">Comparison Quantity</FieldLabel>
-          <Input
-            id="item-comparison-quantity"
-            name="comparison_quantity"
-            type="number"
-            min="0.0001"
-            step="any"
-            defaultValue={item ? text(item.comparison_quantity) : "1"}
-            required
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="item-unit">Unit</FieldLabel>
-          <Input
-            id="item-unit"
-            name="unit"
-            defaultValue={text(item?.unit)}
-            placeholder={item ? undefined : "kg / L / item"}
-          />
-        </Field>
-      </div>
-
       <Field orientation="horizontal">
         <Input
           id="item-tracking-enabled"

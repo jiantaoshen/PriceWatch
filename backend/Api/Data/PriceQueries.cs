@@ -19,13 +19,24 @@ internal sealed class PriceQueries(SqliteStore db)
     private const int PageSize = 10;
     internal const long MaxSafeInteger = 9_007_199_254_740_991;
     private const string Active = "archived_at IS NULL";
-    private const string Current = "CAST(current_unit_price AS REAL)";
-    private const string Target = "CAST(target_unit_price AS REAL)";
-    private const string Previous = "CAST(previous_unit_price AS REAL)";
+    private const string Current = "CAST(current_price AS REAL)";
+    private const string Target = "CAST(target_price AS REAL)";
+    private const string Previous = "CAST(previous_price AS REAL)";
     private const string Below = Current + " <= " + Target;
     private const string Drops = Current + " < " + Previous;
     private const string Increases = Current + " > " + Previous;
     private const string NameOrder = "lowercase(name), name, id";
+
+    // Older trackers have no total on the snapshot. Use the listing observed at that time.
+    private const string RecordedPrice = """
+        (SELECT h.price FROM best_price_state_sources bs
+         JOIN price_history h ON h.id=(
+           SELECT p.id FROM price_history p
+           WHERE p.source_id=bs.source_id AND p.recorded_at<=b.recorded_at
+           ORDER BY p.recorded_at DESC,p.id DESC LIMIT 1)
+         WHERE bs.best_price_state_id=b.id
+         ORDER BY CAST(h.price AS REAL),h.id LIMIT 1)
+        """;
 
     public ProductPage Products(string? filter, string? search, string? sort, string? page)
     {
@@ -39,8 +50,8 @@ internal sealed class PriceQueries(SqliteStore db)
         };
         var order = sort switch
         {
-            "price" => $"current_unit_price IS NULL, {Current}, {NameOrder}",
-            "gap" => $"current_unit_price IS NULL, {Current} - COALESCE({Target}, 0), {NameOrder}",
+            "price" => $"current_price IS NULL, {Current}, {NameOrder}",
+            "gap" => $"current_price IS NULL, {Current} - COALESCE({Target}, 0), {NameOrder}",
             _ => NameOrder,
         };
         db.RegisterSearchFunction();
@@ -54,8 +65,8 @@ internal sealed class PriceQueries(SqliteStore db)
             """)!;
         var products = QueryPage(page, $"""
             SELECT * FROM (
-              SELECT i.id,i.name,i.currency,i.unit,i.current_price,i.current_unit_price,
-                i.previous_unit_price,i.target_price,i.target_unit_price,i.tracking_enabled,i.archived_at,
+              SELECT i.id,i.name,i.currency,i.current_price,
+                i.previous_price,i.target_price,i.tracking_enabled,i.archived_at,
                 (SELECT COUNT(*) FROM item_sources s WHERE s.item_id=i.id AND s.archived_at IS NULL) AS sources,
                 (SELECT GROUP_CONCAT(s.store, ', ') FROM item_sources s
                  JOIN price_history p ON p.id=(
@@ -64,7 +75,7 @@ internal sealed class PriceQueries(SqliteStore db)
                    WHERE h.source_id=s.id AND COALESCE(r.review_status,'')!='Rejected'
                    ORDER BY h.recorded_at DESC,h.id DESC LIMIT 1)
                  WHERE s.item_id=i.id AND s.archived_at IS NULL
-                   AND CAST(p.unit_price AS REAL)=CAST(i.current_unit_price AS REAL)) AS current_stores
+                   AND CAST(p.price AS REAL)=CAST(i.current_price AS REAL)) AS current_stores
               FROM tracked_items i WHERE {condition}
             )
             WHERE $search='' OR INSTR(lowercase(name || ' ' || COALESCE(current_stores, '')), $search)>0
@@ -72,9 +83,9 @@ internal sealed class PriceQueries(SqliteStore db)
             """, ("$search", search?.ToLowerInvariant() ?? ""));
         return new(products.Page, products.HasNext, products.Items.Select(item =>
         {
-            var current = Number(item["current_unit_price"]);
-            var previous = Number(item["previous_unit_price"]);
-            var target = Number(item["target_unit_price"]);
+            var current = Number(item["current_price"]);
+            var previous = Number(item["previous_price"]);
+            var target = Number(item["target_price"]);
             var change = current is double price && previous is > 0
                 ? ((price - previous.Value) / previous.Value * 100).ToString("F1", CultureInfo.InvariantCulture)
                 : null;
@@ -85,11 +96,16 @@ internal sealed class PriceQueries(SqliteStore db)
     public ItemDetails? Item(string id)
     {
         var parameter = ("$id", id);
-        var item = db.Row("SELECT * FROM tracked_items WHERE id=$id", parameter);
+        var item = db.Row("""
+            SELECT id,item_type,name,currency,target_price,current_price,previous_price,check_interval_minutes,
+              tracking_enabled,last_checked_at,last_successful_price_at,last_price_changed_at,archived_at,created_at,updated_at
+            FROM tracked_items WHERE id=$id
+            """, parameter);
         if (item is null) return null;
 
         var sources = db.Rows("""
-            SELECT s.*, (SELECT p.price FROM price_history p
+            SELECT s.id,s.item_id,s.store,s.url,s.scraping_enabled,s.note,s.created_at,s.updated_at,s.archived_at,
+              (SELECT p.price FROM price_history p
               LEFT JOIN scrape_results r ON r.id=p.scrape_result_id
               WHERE p.source_id=s.id AND COALESCE(r.review_status,'')!='Rejected'
               ORDER BY p.recorded_at DESC,p.id DESC LIMIT 1) AS last_price,
@@ -104,9 +120,13 @@ internal sealed class PriceQueries(SqliteStore db)
             FROM item_sources WHERE item_id=$id AND archived_at IS NOT NULL
             ORDER BY archived_at DESC,id DESC
             """, parameter);
-        var history = db.Rows("""
-            SELECT b.unit_price,b.recorded_at FROM best_price_states b
-            WHERE b.item_id=$id AND EXISTS (
+        var snapshotPrice = PriceDatabase.HasPriceSnapshots(db) ? "b.price" : RecordedPrice;
+        var history = db.Rows($"""
+            WITH snapshots AS (
+              SELECT b.id,{snapshotPrice} AS price,b.recorded_at FROM best_price_states b WHERE b.item_id=$id
+            )
+            SELECT b.price,b.recorded_at FROM snapshots b
+            WHERE EXISTS (
               SELECT 1 FROM best_price_state_sources bs
               JOIN price_history h ON h.id=(
                 SELECT h2.id FROM price_history h2
@@ -116,7 +136,7 @@ internal sealed class PriceQueries(SqliteStore db)
                   AND COALESCE(r2.review_status,'')!='Rejected'
                 ORDER BY h2.recorded_at DESC,h2.id DESC LIMIT 1)
               WHERE bs.best_price_state_id=b.id
-                AND ABS(CAST(h.unit_price AS REAL)-CAST(b.unit_price AS REAL))<0.000001
+                AND CAST(h.price AS REAL)=CAST(b.price AS REAL)
             )
             ORDER BY b.recorded_at,b.id
             """, parameter);
@@ -128,7 +148,7 @@ internal sealed class PriceQueries(SqliteStore db)
         var parameter = ("$id", id);
         if (db.Scalar("SELECT id FROM tracked_items WHERE id=$id", parameter) is null) return null;
         return QueryPage(page, """
-            SELECT p.id,p.price,p.quantity,p.unit_price,p.origin,p.recorded_at,s.store,
+            SELECT p.id,p.price,p.origin,p.recorded_at,s.store,
               r.result_status,r.suspicious_reason,
               CASE WHEN r.review_status='Rejected' THEN 1 ELSE 0 END AS excluded,
               r.reviewed_at AS excluded_at
@@ -165,12 +185,19 @@ internal sealed class PriceQueries(SqliteStore db)
         return new(runs, stats, id, results);
     }
 
-    public ResultPage<Row> Alerts(string? page) => QueryPage(page, """
-        SELECT e.id,e.unit_price,e.target_unit_price,e.status,CASE WHEN e.error IS NOT NULL THEN $message END AS error,
-          e.created_at,e.sent_at,i.name,i.currency
-        FROM price_alert_events e LEFT JOIN tracked_items i ON i.id=e.item_id
-        ORDER BY e.created_at DESC,e.id DESC
-        """, ("$message", PriceAlerts.DeliveryError));
+    public ResultPage<Row> Alerts(string? page)
+    {
+        var prices = PriceDatabase.HasPriceSnapshots(db)
+            ? "e.price,e.target_price"
+            : $"{RecordedPrice} AS price,NULL AS target_price";
+        return QueryPage(page, $"""
+            SELECT e.id,{prices},e.status,CASE WHEN e.error IS NOT NULL THEN $message END AS error,
+              e.created_at,e.sent_at,i.name,i.currency
+            FROM price_alert_events e LEFT JOIN tracked_items i ON i.id=e.item_id
+            LEFT JOIN best_price_states b ON b.id=e.best_price_state_id
+            ORDER BY e.created_at DESC,e.id DESC
+            """, ("$message", PriceAlerts.DeliveryError));
+    }
 
     internal static long ReadPage(string? value) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var page)

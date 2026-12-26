@@ -22,8 +22,6 @@ type Sample = {
   target: number;
   prices: (number | null)[];
   daysAgo?: number[];
-  quantity?: number;
-  unit?: string;
   archived?: boolean;
   suspicious?: boolean;
 };
@@ -42,11 +40,11 @@ const samples: Sample[] = [
 ];
 
 export const products = new Map<string, DemoProduct>(samples.map((sample) => {
-  const { id, name, store, target, prices, quantity = 1, unit = "item", archived, suspicious } = sample;
+  const { id, name, store, target, prices, archived, suspicious } = sample;
   const sourceId = `${id}-source`;
   const item: ProductSettings = {
-    id, name, currency: "SEK", unit, comparison_quantity: quantity,
-    target_price: target, target_unit_price: target / quantity,
+    id, name, currency: "SEK",
+    target_price: target,
     tracking_enabled: archived ? 0 : 1, archived_at: archived ? sampleTime(10) : null,
   };
   const source: ItemSource = { id: sourceId, store, url: productUrl(sample), archived_at: null };
@@ -54,8 +52,8 @@ export const products = new Map<string, DemoProduct>(samples.map((sample) => {
     if (price === null) return [];
     const flagged = suspicious && index === 0;
     return [{
-      id: `${id}-price-${index}`, source_id: sourceId, store, price, quantity,
-      unit_price: price / quantity, recorded_at: sampleTime(sample.daysAgo?.[index] ?? (archived ? 12 : 1) + index * 2),
+      id: `${id}-price-${index}`, source_id: sourceId, store, price,
+      recorded_at: sampleTime(sample.daysAgo?.[index] ?? (archived ? 12 : 1) + index * 2),
       origin: "Scraped", result_status: flagged ? "Suspicious" : "Success",
       suspicious_reason: flagged ? "Price dropped more than 80% from the previous observation." : null,
       excluded: 0, excluded_at: null,
@@ -91,10 +89,10 @@ export const runs = [0, 1, 2].map((index) => {
 
 export const alerts: PriceAlert[] = ["keyboard", "coffee", "lamp"].map((id) => {
   const { item, history } = products.get(id)!;
-  const { unit_price, recorded_at } = history[0];
+  const { price, recorded_at } = history[0];
   return {
     id: `${id}-alert`, name: item.name, currency: item.currency,
-    unit_price, target_unit_price: item.target_unit_price!, status: "Sent", error: null,
+    price, target_price: item.target_price!, status: "Sent", error: null,
     created_at: recorded_at, sent_at: recorded_at,
   };
 });

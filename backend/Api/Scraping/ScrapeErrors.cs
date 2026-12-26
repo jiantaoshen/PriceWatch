@@ -12,9 +12,7 @@ internal static class ScrapeErrors
     public const string NoResult = "Worker returned no result";
     public const string NoPrice = "Scraper returned no price";
     public const string InvalidPrice = "Price must be a finite, nonnegative number";
-    public const string InvalidQuantity = "Comparison quantity must be greater than zero and within the supported range.";
     public const string NonPositivePrice = "Scraped price must be greater than zero";
-    public const string InvalidUnitPrice = "Unit price is outside the supported range.";
     private const string ExitPrefix = "Playwright worker exited with code ";
 
     public static string Exited(int code) => $"{ExitPrefix}{code}.";
@@ -23,7 +21,7 @@ internal static class ScrapeErrors
     {
         null => null,
         Missing or Unavailable or Timeout or InvalidJson or InvalidResponse or WorkerFailure or NoResult or NoPrice
-            or InvalidPrice or InvalidQuantity or NonPositivePrice or InvalidUnitPrice
+            or InvalidPrice or NonPositivePrice
             or "Unsafe navigation blocked" or "Could not extract product price"
             or "Product page timed out." or "Could not read the product page." => error,
         _ when error.StartsWith(ExitPrefix, StringComparison.Ordinal) && error.EndsWith('.')

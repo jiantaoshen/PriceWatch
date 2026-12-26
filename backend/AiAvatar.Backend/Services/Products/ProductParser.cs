@@ -22,11 +22,6 @@ internal static class ProductParser
     private static readonly Regex Money = Pattern(
         @"(?<![a-z0-9.,+-])" + Amount + @"\s*(?<currency>" + Currency + @")(?![a-z])");
     private static readonly Regex LastNumber = Pattern(@"(?:^|\s)" + Amount + @"\s*$");
-    private static readonly Regex Quantity = Pattern(
-        @"(?:(?<![a-z])(?:qty|quantity)(?![a-z])|数量)" + Set + Amount + @"\s*(?<unit>kg|ml|pcs?|items?|packs?|g|l|个|件)?(?![a-z])");
-    private static readonly Regex Count = Pattern(
-        @"(?<![\w.,])(?:×\s*" + Amount + @"|" + Amount + @"\s*(?<unit>pcs?|items?|packs?|个|件))(?![a-z])");
-    private static readonly Regex Unit = Pattern(@"(?:\bunit\b|单位)" + Set + @"(?<unit>[\p{L}]+)");
     private static readonly Regex CurrencyField = Pattern(@"(?:\bcurrency\b|货币|币种)" + Set + @"(?<currency>[a-z]{3}\b|kr\b|[$€£])");
     private static readonly Regex Name = Pattern(@"(?:(?<![a-z])(?:product\s+)?name(?![a-z])|商品名(?:称|字)?|名称|名字|叫做?)" + Set + @"(.+)$");
     private static readonly Regex ModelNumber = Pattern(@"\b(?:rtx|gtx|rx|iphone|ipad|galaxy|pixel|model|series|pro)\s*$");
@@ -34,15 +29,13 @@ internal static class ProductParser
         @"^(?:(?:please\s+)?(?:track|add|watch)\s+(?:(?:my|this|the)\s+)?|(?:请)?(?:帮我)?(?:添加|跟踪|追踪))");
     private static readonly Regex Prose = Pattern(@"^(?:please\b|i (?:want|need|would)\b|can you\b|track\b|帮我|请帮|我想|我要|把|请|麻烦|这个|给我|想要|能否|希望|how about\b|could you\b)|翻倍|减半|太贵|改成|换成|不变|，|\b(?:double|halve|instead)\b");
     private static readonly Regex InvalidPrice = Pattern(@"(?<![a-z])(?:target(?:\s+price)?|price)(?![a-z])|目标价|价格");
-    private static readonly Regex InvalidQuantity = Pattern(@"(?<![a-z])(?:qty|quantity)(?![a-z])|数量");
 
     private static readonly Regex[] PricePatterns = [Target, Money, LastNumber];
     private static readonly Regex SimpleName = Pattern(@"^[\p{L}\d][\p{L}\d.'_-]*(?: [\p{L}\d.'_-]+){0,4}$");
     private static readonly Regex Adjustment = Pattern(
-        @"^(?:(?<price>target price|price|目标价|价格)\s*(?<sign>[+-])\s*(?<value>\d+(?:[.,]\d+)?)\s*[%％]"
-        + @"|(?:qty|quantity|数量)\s*(?<sign>[+-])\s*(?<value>\d+(?:[.,]\d+)?))$");
+        @"^(?:target price|price|目标价|价格)\s*(?<sign>[+-])\s*(?<value>\d+(?:[.,]\d+)?)\s*[%％]$");
     private static readonly Regex UnsafeFallback = Pattern(
-        @"[%％]|百分之|翻倍|减半|增加|减少|加上|减掉|多买|少买|不要|别改|不变|\b(?:not|never|don't|keep|without)\b|\b(?:percent|increase|decrease|add|remove|more|less|fewer|double|halve)\b|(?:数量|qty|quantity)\s*[+-]");
+        @"[%％]|百分之|翻倍|减半|增加|减少|加上|减掉|多买|少买|不要|别改|不变|\b(?:not|never|don't|keep|without)\b|\b(?:percent|increase|decrease|add|remove|more|less|fewer|double|halve)\b");
 
     internal static async Task<ProductDraft?> ParseAsync(string input, ProductDraft? previous,
         IProductIntentExtractor? extractor, CancellationToken token)
@@ -64,10 +57,8 @@ internal static class ProductParser
         if (adjustment.Success && links.Count == 0)
         {
             if (previous is null) return null;
-            var direction = adjustment.Groups["sign"].Value == "+" ? "increase" : "decrease";
-            var change = adjustment.Groups["price"].Success
-                ? new ProductIntent(TargetPrice: new(direction + "_percentage", adjustment.Groups["value"].Value))
-                : new ProductIntent(Quantity: new(direction, adjustment.Groups["value"].Value));
+            var operation = adjustment.Groups["sign"].Value == "+" ? "increase_percentage" : "decrease_percentage";
+            var change = new ProductIntent(TargetPrice: new(operation, adjustment.Groups["value"].Value));
             return ProductIntentValidation.Apply(change, fields, previous) ?? previous;
         }
 
@@ -75,14 +66,13 @@ internal static class ProductParser
         if (IsSimple(fields, previous, links.Count == 1))
             return ParseRules(fields, basis, previous is null);
 
-        // A conversational turn is interpreted as one request. Never commit a subset of a
-        // failed relative edit (e.g. interpreting "add 2" as "set quantity to 2").
+        // Never reinterpret a failed relative edit as an absolute price.
         var intent = extractor is null ? null :
             await extractor.ExtractAsync(Links.Replace(text, "[URL]"), previous, token);
         if (intent == new ProductIntent()) return previous;
         if (intent is not null)
         {
-            var relative = intent.TargetPrice is { Operation: not "set" } || intent.Quantity is { Operation: not "set" };
+            var relative = intent.TargetPrice is { Operation: not "set" };
             if (previous is null && relative) return null;
             var applied = ProductIntentValidation.Apply(intent, fields, basis);
             if (applied is not null) return applied;
@@ -100,8 +90,7 @@ internal static class ProductParser
 
         // A single complete field, or a short product name followed by one price.
         static bool Whole(Match match, string input) => match.Success && match.Length == input.Length;
-        if (Whole(Unit.Match(text), text) || Whole(CurrencyField.Match(text), text) ||
-            Whole(Quantity.Match(text), text) || Whole(Count.Match(text), text)) return true;
+        if (Whole(CurrencyField.Match(text), text)) return true;
         if (Whole(Target.Match(text), text)) return true;
         if (Prose.IsMatch(text)) return false;
         var name = Name.Match(text);
@@ -127,31 +116,21 @@ internal static class ProductParser
             return match;
         }
 
-        var unit = Take(Unit);
         var currency = Take(CurrencyField);
-        var quantity = Take(Quantity);
-        if (!quantity.Success) quantity = Take(Count);
-        if (quantity.Success)
-            draft = draft with { Quantity = ReadNumber(quantity, 10_000_000m) };
-        if (!quantity.Success && draft.Quantity is null && LastNumber.Match(text.Trim()) is { Success: true, Index: 0 })
-            draft = draft with { Quantity = ReadNumber(Take(LastNumber), 10_000_000m) };
-        var unitText = unit.Success ? unit.Groups["unit"].Value : quantity.Groups["unit"].Value;
-        if (unitText.Length is > 0 and <= 80) draft = draft with { Unit = unitText };
-
         var price = Take(Target);
         if (!price.Success) price = Take(Money);
         if (!price.Success && LastNumber.Match(text) is { Success: true } last
             && !ModelNumber.IsMatch(text[..last.Index]) && (!hadName || string.IsNullOrWhiteSpace(text[..last.Index])))
             price = Take(LastNumber);
         if (price.Success)
-            draft = draft with { TargetPrice = ReadNumber(price, 10_000_000_000m) };
+            draft = draft with { TargetPrice = ReadNumber(price.Groups["value"].Value) };
         var code = (currency.Success ? currency : price).Groups["currency"].Value.ToUpperInvariant();
         if (code.Length > 0) draft = draft with { Currency = NormalizeCurrency(code) };
 
         var name = Name.Match(text);
         var candidate = (name.Success ? name.Groups[1].Value : text).Trim(' ', ',', '，', ':', '：', ';', '"', '“', '”');
         candidate = RequestPrefix.Replace(candidate, "").Trim();
-        var prose = Prose.IsMatch(candidate) || InvalidPrice.IsMatch(candidate) || InvalidQuantity.IsMatch(candidate);
+        var prose = Prose.IsMatch(candidate) || InvalidPrice.IsMatch(candidate);
         var explicitName = name.Success && name.Index == 0;
         if (isNew && draft.Url is null && !price.Success && !name.Success && !prose)
         {
@@ -172,12 +151,10 @@ internal static class ProductParser
         "KR" => "SEK", "$" => "USD", "€" => "EUR", "£" => "GBP", "RMB" => "CNY", var code => code,
     };
 
-    private static decimal? ReadNumber(Match match, decimal max) => ReadNumber(match.Groups["value"].Value, max);
-
-    internal static decimal? ReadNumber(string raw, decimal max) =>
+    internal static decimal? ReadNumber(string raw) =>
         decimal.TryParse(raw.Replace(',', '.'), NumberStyles.AllowDecimalPoint |
             NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
-        && value >= 0.0001m && value <= max && decimal.Round(value, 4) == value ? value : null;
+        && value >= 0.0001m && value <= 10_000_000_000m && decimal.Round(value, 4) == value ? value : null;
 
     private static string? StoreName(string url)
     {

@@ -60,7 +60,7 @@ export function PriceAlerts() {
                 <TableRow key={text(event.id)}>
                   <TableCell>{event.name || "-"}</TableCell>
                   <TableCell>
-                    {money(event.unit_price, currency)} / {money(event.target_unit_price, currency)}
+                    {money(event.price, currency)} / {money(event.target_price, currency)}
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     <StatusBadge tone={event.status === "Sent" ? "success" : event.status === "Failed" ? "error" : "neutral"}>

@@ -6,14 +6,14 @@ const now = Date.parse("2026-10-10T12:00:00Z");
 const day = 86_400_000;
 
 function point(timestamp: number, price: number | string) {
-  return { recorded_at: new Date(timestamp).toISOString(), unit_price: price };
+  return { recorded_at: new Date(timestamp).toISOString(), price };
 }
 
 test("the chart keeps the full history and skips malformed observations without shifting timestamps", () => {
   const first = now - 365 * day;
   const history = [
     point(first, "15.25"),
-    { recorded_at: "invalid", unit_price: 10 },
+    { recorded_at: "invalid", price: 10 },
     point(now, " "),
     point(now, "invalid"),
     point(now, 12),

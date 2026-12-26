@@ -9,7 +9,6 @@ public interface IProductIntentExtractor
 
 // Only suggestions. Links, identity, persistence and confirmation remain server-owned.
 public sealed record ProductIntent(
-    string? Name = null, ProductChange? TargetPrice = null, ProductChange? Quantity = null,
-    string? Currency = null, string? Unit = null);
+    string? Name = null, ProductChange? TargetPrice = null, string? Currency = null);
 
 public sealed record ProductChange(string Operation, string? Value = null);

@@ -20,8 +20,6 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
       ["Store", draft.store],
       ["URL", draft.url],
       ["Target price", `${draft.targetPrice} ${currency}`],
-      ["Quantity", `${draft.quantity} ${draft.quantity !== 1 && draft.unit === "item" ? "items" : draft.unit}`],
-      ["Unit price", `${draft.unitPrice} ${currency}`],
       ["Tracking", "On"],
     ];
 

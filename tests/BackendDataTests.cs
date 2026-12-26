@@ -20,9 +20,9 @@ public class BackendDataTests
 
         var history = new PriceQueries(fixture.Db).Item("item1")!.BestHistory;
         Assert.Equal(82, history.Count);
-        Assert.Equal("100.000000", history[0]["unit_price"]);
-        Assert.Equal("102.000000", history[1]["unit_price"]);
-        Assert.Equal("182.000000", history[^1]["unit_price"]);
+        Assert.Equal("100.0000", history[0]["price"]);
+        Assert.Equal("102.0000", history[1]["price"]);
+        Assert.Equal("182.0000", history[^1]["price"]);
     }
 
     [Fact]
@@ -33,8 +33,8 @@ public class BackendDataTests
         var id = Guid.NewGuid().ToString();
         var fields = new Dictionary<string, StringValues>
         {
-            ["draft_id"] = id, ["name"] = "Notebook", ["currency"] = "SEK", ["unit"] = "item",
-            ["target_price"] = "20", ["comparison_quantity"] = "2", ["tracking_enabled"] = "on",
+            ["draft_id"] = id, ["name"] = "Notebook", ["currency"] = "SEK",
+            ["target_price"] = "20", ["tracking_enabled"] = "on",
             ["store"] = "example", ["url"] = "https://example.se/product?variant=1",
         };
         Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.CreateFromChat(new FormCollection(fields)).Value).ItemId);
@@ -42,7 +42,7 @@ public class BackendDataTests
         Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.CreateFromChat(new FormCollection(fields)).Value).ItemId);
         var details = new PriceQueries(fixture.Db).Item(id)!;
         Assert.Equal("Notebook", details.Item["name"]);
-        Assert.Equal("10.000000", details.Item["target_unit_price"]);
+        Assert.Equal("20.0000", details.Item["target_price"]);
         Assert.Equal(1L, details.Item["tracking_enabled"]);
         var source = Assert.Single(details.Sources);
         Assert.Equal("example", source["store"]);
@@ -79,21 +79,22 @@ public class BackendDataTests
     {
         using var fixture = new TestDatabase();
         var db = fixture.Db;
-        db.Execute("UPDATE tracked_items SET target_price='15',target_unit_price='15'");
+        db.Execute("UPDATE tracked_items SET target_price='15'");
         var saved = new PriceMutations(db).Apply("save-item", new FormCollection(new()
         {
             ["id"] = "item1", ["name"] = "Edited", ["currency"] = "SEK", ["target_price"] = "",
             ["current_source_id"] = "1", ["store"] = "Test Shop", ["url"] = "https://example.com",
-            ["comparison_quantity"] = "2", ["note"] = "Updated",
+            ["note"] = "Updated",
         }));
         Assert.Equal("/items/item1", Assert.IsType<MutationSucceeded>(saved.Value).Redirect);
         var item = new PriceQueries(db).Item("item1")!;
         Assert.Null(item.Item["target_price"]);
-        Assert.Null(item.Item["target_unit_price"]);
+        Assert.DoesNotContain("comparison_quantity", item.Item.Keys);
+        Assert.DoesNotContain("unit", item.Item.Keys);
         var source = Assert.Single(item.Sources);
         Assert.Equal(1L, source["id"]);
         Assert.Equal("Updated", source["note"]);
-        Assert.Equal("2.0000", source["default_quantity"]);
+        Assert.DoesNotContain("default_quantity", source.Keys);
         Assert.Empty(item.ArchivedSources);
     }
 
@@ -136,15 +137,15 @@ public class BackendDataTests
         var mutations = new PriceMutations(db);
         var queries = new PriceQueries(db);
 
-        var redirect = Apply("save-item", ("name", "Åpples"), ("currency", "sek"), ("comparison_quantity", "2"),
+        var redirect = Apply("save-item", ("name", "Åpples"), ("currency", "sek"),
             ("target_price", "30"), ("tracking_enabled", "on"), ("store", "First Shop"), ("url", "https://example.com/product"));
         Assert.StartsWith("/items/", redirect);
         var item = redirect["/items/".Length..];
         var source = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
-        Assert.Equal(redirect, Apply("add-price", ("item_id", item), ("source_id", source), ("price", "24"), ("quantity", "2")));
+        Assert.Equal(redirect, Apply("add-price", ("item_id", item), ("source_id", source), ("price", "24")));
         var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
         Assert.True(product.BelowTarget);
-        Assert.Equal("12.000000", product.Item["current_unit_price"]);
+        Assert.Equal("24.0000", product.Item["current_price"]);
         Assert.Equal("Manual", Assert.Single(queries.ItemHistory(item, null)!.Items)["origin"]);
 
         var stale = mutations.Apply("save-item", new FormCollection(new()
@@ -159,11 +160,11 @@ public class BackendDataTests
             ("url", "https://example.org/product"));
         var newSource = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
         Assert.Equal(source, queries.Item(item)!.ArchivedSources.Single()["id"]!.ToString());
-        Assert.Null(queries.Item(item)!.Item["current_unit_price"]);
+        Assert.Null(queries.Item(item)!.Item["current_price"]);
 
         Apply("restore-source", ("item_id", item), ("source_id", source), ("current_source_id", newSource));
         var restored = queries.Item(item)!;
-        Assert.Equal("12.000000", restored.Item["current_unit_price"]);
+        Assert.Equal("24.0000", restored.Item["current_price"]);
         Assert.Equal(0L, restored.Item["tracking_enabled"]);
         Assert.Equal(0L, Assert.Single(restored.Sources)["scraping_enabled"]);
         Assert.Single(queries.ItemHistory(item, null)!.Items);
@@ -195,10 +196,10 @@ public class BackendDataTests
         var excluded = Assert.IsType<MutationSucceeded>(mutations.Apply("exclude-price", form).Value);
         Assert.Equal("/items/item1?page=2", excluded.Redirect);
         Assert.IsType<MutationConflict>(mutations.Apply("exclude-price", form).Value);
-        Assert.Equal("100.000000", queries.Item("item1")!.Item["current_unit_price"]);
+        Assert.Equal("100.0000", queries.Item("item1")!.Item["current_price"]);
         Assert.Equal(2, queries.ItemHistory("item1", null)!.Items.Count);
         Assert.Equal(1L, queries.ItemHistory("item1", null)!.Items[0]["excluded"]);
-        Assert.Null(queries.Item("item1")!.Item["previous_unit_price"]);
+        Assert.Null(queries.Item("item1")!.Item["previous_price"]);
         Assert.Empty(queries.Alerts(null).Items);
 
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);

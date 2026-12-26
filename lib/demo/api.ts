@@ -25,15 +25,14 @@ function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSum
   const valid = product.history.filter((price) => !price.excluded);
   const active = valid.filter((price) => price.source_id === sources[0]?.id);
   const current = active[0];
-  const previous = active.find((price) => price.unit_price !== current?.unit_price);
+  const previous = active.find((price) => price.price !== current?.price);
   return {
     item: {
       ...product.item,
       sources: sources.length,
       current_stores: current?.store ?? null,
       current_price: current?.price ?? null,
-      current_unit_price: current?.unit_price ?? null,
-      previous_unit_price: previous?.unit_price ?? null,
+      previous_price: previous?.price ?? null,
     },
     sources,
     archivedSources: product.sources.filter((source) => Boolean(source.archived_at)),
@@ -51,9 +50,9 @@ function productList(params: URLSearchParams): ProductListData {
   for (const product of products.values()) {
     const { item, sources } = describeProduct(product);
     const archived = Boolean(item.archived_at);
-    const current = item.current_unit_price === null ? null : Number(item.current_unit_price);
-    const previous = item.previous_unit_price === null ? null : Number(item.previous_unit_price);
-    const target = item.target_unit_price === null ? null : Number(item.target_unit_price);
+    const current = item.current_price === null ? null : Number(item.current_price);
+    const previous = item.previous_price === null ? null : Number(item.previous_price);
+    const target = item.target_price === null ? null : Number(item.target_price);
     const belowTarget = current !== null && target !== null && current <= target;
     const drop = current !== null && previous !== null && current < previous;
     const increase = current !== null && previous !== null && current > previous;
@@ -75,8 +74,8 @@ function productList(params: URLSearchParams): ProductListData {
   }
 
   function sortValue(item: ProductSummary) {
-    if (item.current_unit_price === null) return Infinity;
-    return Number(item.current_unit_price) - (sort === "gap" ? Number(item.target_unit_price) : 0);
+    if (item.current_price === null) return Infinity;
+    return Number(item.current_price) - (sort === "gap" ? Number(item.target_price) : 0);
   }
 
   items.sort(({ item: a }, { item: b }) => {
@@ -103,14 +102,10 @@ function saveItem(form: URLSearchParams) {
 
   const name = form.get("name")?.trim();
   const currency = form.get("currency")?.trim().toUpperCase() ?? "";
-  const quantity = Number(form.get("comparison_quantity"));
   const targetText = form.get("target_price")?.trim();
   const target = targetText ? Number(targetText) : null;
   if (!name || name.length > 500) throw new Error("Enter a product name.");
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Enter a three-letter currency code.");
-  if (!Number.isFinite(quantity) || quantity < 0.0001 || quantity > 10_000_000) {
-    throw new Error("Quantity must be between 0.0001 and 10,000,000.");
-  }
   if (target !== null && (!Number.isFinite(target) || target < 0 || target > 10_000_000_000)) {
     throw new Error("Enter a valid target price.");
   }
@@ -138,8 +133,7 @@ function saveItem(form: URLSearchParams) {
     }
   }
   const item = {
-    id, name, currency, comparison_quantity: quantity, unit: form.get("unit")?.trim() || null,
-    target_price: target, target_unit_price: target === null ? null : target / quantity,
+    id, name, currency, target_price: target,
     tracking_enabled: Number(form.get("tracking_enabled") === "on"), archived_at: null,
   };
   products.set(id, { item, sources, history: product?.history ?? [] });

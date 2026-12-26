@@ -31,8 +31,6 @@ export function ItemPriceHistory({ id, currency }: { id: string; currency: strin
                 <TableHead scope="col">Time</TableHead>
                 <TableHead scope="col">Store</TableHead>
                 <TableHead scope="col">Price</TableHead>
-                <TableHead scope="col">Quantity</TableHead>
-                <TableHead scope="col">Unit Price</TableHead>
                 <TableHead scope="col">Method</TableHead>
                 <TableHead scope="col">Status</TableHead>
               </TableRow>
@@ -47,8 +45,6 @@ export function ItemPriceHistory({ id, currency }: { id: string; currency: strin
                     <TableCell>{time(price.recorded_at)}</TableCell>
                     <TableCell>{price.store}</TableCell>
                     <TableCell className={excluded ? "line-through" : undefined}>{money(price.price, currency)}</TableCell>
-                    <TableCell>{price.quantity}</TableCell>
-                    <TableCell className={excluded ? "line-through" : undefined}>{money(price.unit_price, currency)}</TableCell>
                     <TableCell>{price.origin}</TableCell>
                     <TableCell>
                       {excluded ? (

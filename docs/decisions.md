@@ -46,7 +46,7 @@ The original event table remains in use. A unique claim for each best-price stat
 
 ### Immediate recording of suspicious prices
 
-An earlier workflow held suspicious observations for review. A large discount can be genuine and short-lived. The current rule records a valid price immediately, flags a unit-price change greater than 80%, and allows eligible alerts. Invalid prices remain failures. Historical pending reviews are preserved, and excluded observations retain an audit trail. The details page shows status without a per-row action column.
+An earlier workflow held suspicious observations for review. A large discount can be genuine and short-lived. The current rule records a valid price immediately, flags a price change greater than 80%, and allows eligible alerts. Invalid prices remain failures. Historical pending reviews are preserved, and excluded observations retain an audit trail. The details page shows status without a per-row action column.
 
 ### Separate databases and first launch
 

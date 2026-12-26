@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace PriceWatch.Scheduler;
 
-internal sealed record ScrapeJob(string ItemId, long SourceId, string Name, string Store, string Url, string ComparisonQuantity);
+internal sealed record ScrapeJob(string ItemId, long SourceId, string Name, string Store, string Url);
 
 internal sealed record ScrapeResult(string ItemId, long SourceId, bool Ok, double? Price, string? Error, string? ObservedAt);
 
@@ -34,7 +34,7 @@ internal sealed class WorkerClient(string root)
         var request = JsonSerializer.Serialize(new
         {
             Headless = true,
-            Jobs = jobs.Select(job => new { job.ItemId, job.SourceId, job.Name, job.Store, job.Url }),
+            Jobs = jobs,
         }, Protocol);
         ProcessResponse? response;
         try

@@ -2,27 +2,20 @@
 
 [Home](../README.md) · [Windows setup](setup.md#windows-app) · [Architecture](architecture.md)
 
-Use **Products** to record what you want to buy, where to check it, and how much you want to pay per unit. The local scraper checks active sources even when the website is closed. The static demo uses sample prices and resets edits on reload.
+Use **Products** to record what you want to buy, where to check it, and how much you want to pay for the listed package. The local scraper checks active sources even when the website is closed. The static demo uses sample prices and resets edits on reload.
 
 ## Track a product
 
-1. Open **Products** and expand **Add Item**. Enter the product name, currency, optional target price, comparison quantity, and unit.
+1. Open **Products** and expand **Add Item**. Enter the product name, currency and optional target price.
 2. Enter a store and product URL for automatic checks. Select **Enable Tracking**, then **Add**.
 3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL archives the previous source and keeps its history.
 4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to compare its **Lowest Price History** chart with the individual observations under **Recent Price History**.
 
-**Lowest Price History** shows the complete history of eligible lowest unit prices. The line steps when the price changes. If the last recorded price is still current, the line continues horizontally to **Today**. The dot marks the last actual record. Hover over the endpoint to see when that price was recorded. Archived items and items without a current price end at the last record. The dashed line marks your current target per unit.
+**Lowest Price History** shows the complete history of eligible lowest prices. The line steps when the price changes. If the last recorded price is still current, the line continues horizontally to **Today**. The dot marks the last actual record. Hover over the endpoint to see when that price was recorded. Archived items and items without a current price end at the last record. The dashed line marks your current target price.
 
-### Compare equivalent quantities
+### Track a package price
 
-Enter the target for the entire package. PriceWatch divides the target and each future scraped price by **Comparison Quantity**. Use the same unit across packages you want to compare.
-
-| Coffee package | Comparison quantity in kg | Package price | Price per kg |
-| --- | ---: | ---: | ---: |
-| 500 g | 0.5 | 119 SEK | 238 SEK |
-| 750 g | 0.75 | 165 SEK | 220 SEK |
-
-For the first package, a target of 120 SEK translates to 240 SEK/kg. A new qualifying automatic price of 238 SEK/kg can trigger an alert. Changing the comparison quantity affects future checks. Earlier records keep their recorded quantities.
+Enter the target for the entire listing. For example, a 500 g bag of coffee listed at 119 SEK is below a target of 120 SEK. If the package changes, update the store or URL in **Item Settings** and review the target. If both stay the same, the local API supports replacing the source through `replace-source`. Earlier observations keep their original prices.
 
 ### Archive and restore
 
@@ -72,7 +65,7 @@ The following example registers or updates a daily 09:00 task. The parser requir
 | Source result | What PriceWatch records |
 | --- | --- |
 | `Success` | A valid price enters history and updates the best-price calculation. |
-| `Suspicious` | A valid unit price changed by **more than 80%** from that source's latest eligible unit price. PriceWatch saves it immediately and includes it in price calculations and possible alerts. Exactly 80% does not trigger this flag. |
+| `Suspicious` | A valid price changed by **more than 80%** from that source's latest eligible price. PriceWatch saves it immediately and includes it in price calculations and possible alerts. Exactly 80% does not trigger this flag. |
 | `Failed` | The request failed, extraction failed, or the price was invalid or nonpositive. The result records the failure without adding a history price. |
 
 A completed run with accepted and failed prices ends as `Partial`. Suspicious prices count as accepted. A run with only failures ends as `Failed`. If the worker fails or times out, each source records the batch failure. `Worker returned no result` means a valid worker response omitted that source.
@@ -83,7 +76,7 @@ If processing stops before the summary is saved, PriceWatch tries to mark the ru
 
 ## Desktop notifications
 
-After a scrape, [PriceAlerts](../backend/Api/Scraping/PriceAlerts.cs) checks the latest automatic best-price state created during that run. The item must still be active and tracked, its current unit price must match the state, and that price must be **at or below** its target unit price.
+After a scrape, [PriceAlerts](../backend/Api/Scraping/PriceAlerts.cs) checks the latest automatic best-price state created during that run. The item must still be active and tracked, its current price must match the state, and that price must be **at or below** its target price.
 
 PriceWatch claims each eligible `best_price_state_id` once with `INSERT OR IGNORE`. A new claim starts as `Pending`. Existing claims, including historical email events and failed submissions, prevent duplicate alerts for that state.
 
