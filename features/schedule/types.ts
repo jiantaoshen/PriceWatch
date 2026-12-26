@@ -14,7 +14,6 @@ export type ScheduleStatus = {
   installed: boolean;
   managed: boolean;
   mismatchReason?: string | null;
-  requiresLaunchUpdate?: boolean;
   state?: string;
   nextRun?: string | null;
   lastRun?: string | null;

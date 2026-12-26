@@ -23,12 +23,9 @@ export function useChatSession() {
     const controller = new AbortController();
 
     async function loadModelName() {
-      try {
-        const modelName = await getChatModelName(controller.signal);
-        if (!controller.signal.aborted) dispatch({ type: "modelStatusLoaded", modelName });
-      } catch {
-        // A stopped chat service leaves the model name unknown.
-      }
+      // The service may still be starting. A later reply can supply the model name.
+      const modelName = await getChatModelName(controller.signal).catch(() => null);
+      if (!controller.signal.aborted) dispatch({ type: "modelStatusLoaded", modelName });
     }
 
     void loadModelName();

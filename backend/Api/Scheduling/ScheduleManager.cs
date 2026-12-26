@@ -7,42 +7,50 @@ using System.Xml.Linq;
 namespace PriceWatch.Scheduler;
 
 [SupportedOSPlatform("windows")]
-internal sealed class ScheduleManager(string root, WorkerClient worker)
+internal sealed class ScheduleManager(string root, Func<CancellationToken, Task> checkWorker)
 {
-    internal const string LaunchUpdateMessage = "Open Schedule and select Save schedule to update the legacy task action.";
     private const int CreateTask = 2;
     private const int UpdateTask = 4;
     private const int InteractiveToken = 3;
     private const int FileNotFound = unchecked((int)0x80070002);
     private readonly TaskDefinition definition = new(root);
 
-    public async Task<TaskStatus> ExecuteAsync(ScheduleCommand command)
+    public Task<ScheduleResult> ExecuteAsync(ScheduleCommandResult input, CancellationToken cancellationToken = default) => input switch
     {
+        InvalidSchedule invalid => Task.FromResult<ScheduleResult>(invalid),
+        ScheduleCommand command => ExecuteOnWindowsAsync(command, cancellationToken),
+    };
+
+    private Task<ScheduleResult> ExecuteOnWindowsAsync(ScheduleCommand command, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", throwOnError: true)!)!;
         service.Connect();
         object folder = service.GetFolder(@"\");
-        var existing = GetTask(folder);
-        if (existing is null && command.Operation == "status")
-            return new(false, false);
-
         using var identity = WindowsIdentity.GetCurrent();
         var sid = identity.User?.Value ?? throw new InvalidOperationException("Could not identify the current Windows user.");
+        return ExecuteAsync(command, folder, sid, Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"), cancellationToken);
+    }
+
+    internal async Task<ScheduleResult> ExecuteAsync(
+        ScheduleCommand command, object folder, string sid, string? configuredDatabase, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var existing = GetTask(folder);
         if (command.Operation == "status")
             return Describe(existing, sid);
 
-        if (command.Operation == "save")
-        {
-            var original = existing is null ? null : RequireManaged(existing, sid);
-            await SaveAsync(folder, command, original, sid);
-            var registered = GetTask(folder);
-            RequireManaged(registered, sid);
-            return Describe(registered, sid);
-        }
+        var original = existing is null ? null : ReadDefinition(existing);
+        if (original is not null && definition.GetMismatch(original, sid, ResolveSid) is { } reason)
+            return new UnmanagedTask(reason);
 
-        var installedDefinition = RequireManaged(existing, sid);
-        if (command.Operation is "run" or "enable" && NeedsLaunchUpdate(installedDefinition))
-            throw new InvalidOperationException(LaunchUpdateMessage);
-        dynamic task = existing!;
+        if (command.Operation == "save")
+            return await SaveAsync(folder, command, original, sid, configuredDatabase, cancellationToken);
+        if (existing is null)
+            return new TaskNotInstalled();
+
+        cancellationToken.ThrowIfCancellationRequested();
+        dynamic task = existing;
         switch (command.Operation)
         {
             case "run": task.Run(null); break;
@@ -70,26 +78,37 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
         }
     }
 
-    private async Task SaveAsync(object folder, ScheduleCommand command, XElement? original, string sid)
+    private async Task<ScheduleResult> SaveAsync(
+        object folder, ScheduleCommand command, XElement? original, string sid, string? configuredDatabase,
+        CancellationToken cancellationToken)
     {
-        var oldAction = original?.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec");
-        var saved = definition.ReadLaunch(oldAction);
-        var configured = Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH");
+        var action = original?.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec");
         var dbPath = ScrapeLauncher.GetDatabasePath(root,
-            string.IsNullOrEmpty(configured) ? saved?.DatabasePath : configured);
+            string.IsNullOrEmpty(configuredDatabase) ? definition.ReadDatabasePath(action) : configuredDatabase);
         if (!File.Exists(dbPath))
-            throw new InvalidOperationException($"SQLite database not found: {dbPath}");
+            throw new FileNotFoundException($"SQLite database not found: {dbPath}", dbPath);
 
-        await worker.CheckAsync();
+        await checkWorker(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Avoid overwriting changes made while the worker preflight was running.
-        if (original is not null && !XNode.DeepEquals(original, RequireManaged(GetTask(folder), sid)))
-            throw new InvalidOperationException("The schedule changed during setup. Refresh and save again.");
+        var current = GetTask(folder);
+        if (!XNode.DeepEquals(original, current is null ? null : ReadDefinition(current)))
+            return new ScheduleChanged();
+
         var ns = TaskDefinition.Ns;
         var enabled = (bool?)original?.Element(ns + "Settings")?.Element(ns + "Enabled") ?? true;
         var xml = definition.Create(command, sid, dbPath, enabled).ToString(SaveOptions.DisableFormatting);
+        cancellationToken.ThrowIfCancellationRequested();
         ((dynamic)folder).RegisterTask(TaskDefinition.Name, xml, original is not null ? UpdateTask : CreateTask,
             sid, null, InteractiveToken, null);
+
+        var status = Describe(GetTask(folder), sid);
+        if (!status.Installed)
+            return new TaskNotInstalled();
+        if (status.MismatchReason is { } reason)
+            return new UnmanagedTask(reason);
+        return status;
     }
 
     private TaskStatus Describe(object? registered, string sid)
@@ -111,22 +130,7 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
         };
         return new(true, mismatch is null, mismatch, state,
             FormatDate((DateTime)task.NextRunTime), FormatDate((DateTime)task.LastRunTime),
-            unchecked((uint)(int)task.LastTaskResult), frequency, at, days,
-            mismatch is null && NeedsLaunchUpdate(xml));
-    }
-
-    private bool NeedsLaunchUpdate(XElement task) =>
-        definition.ReadLaunch(task.Element(TaskDefinition.Ns + "Actions")?.Element(TaskDefinition.Ns + "Exec"))?.RequiresLaunchUpdate == true;
-
-    private XElement RequireManaged(object? task, string sid)
-    {
-        if (task is null)
-            throw new InvalidOperationException("Task not installed. Save a schedule first.");
-        var xml = ReadDefinition(task);
-        var reason = definition.GetMismatch(xml, sid, ResolveSid);
-        if (reason is not null)
-            throw new InvalidOperationException($"Cannot control the existing task. {reason}");
-        return xml;
+            unchecked((uint)(int)task.LastTaskResult), frequency, at, days);
     }
 
     private static XElement ReadDefinition(object task) => XElement.Parse((string)((dynamic)task).Xml);
@@ -148,10 +152,4 @@ internal sealed class ScheduleManager(string root, WorkerClient worker)
     private static string? FormatDate(DateTime value) => value.Year > 2000
         ? DateTime.SpecifyKind(value, DateTimeKind.Local).ToString("o", CultureInfo.InvariantCulture)
         : null;
-
 }
-
-internal sealed record TaskStatus(
-    bool Installed, bool Managed, string? MismatchReason = null, string? State = null,
-    string? NextRun = null, string? LastRun = null, uint? LastResult = null,
-    string? Frequency = null, string? At = null, string[]? Days = null, bool RequiresLaunchUpdate = false);

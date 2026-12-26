@@ -5,9 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace AiAvatar.Backend.Services.Products;
 
 public sealed class ProductCreationService(
-    AvatarDbContext db, PriceWatchClient priceWatch, LocalModel.IChatDecisionGenerator? generator = null)
+    AvatarDbContext db, PriceWatchClient priceWatch, LocalModel.IChatGenerator? generator = null)
 {
-    internal async Task<ModelDecisionResult?> TryHandleAsync(ChatRequest request, CancellationToken token)
+    internal async Task<ChatReply?> TryHandleAsync(ChatRequest request, CancellationToken token)
     {
         var command = ProductParser.Command.Match(request.Message);
         var previous = request.ConversationId is Guid id
@@ -16,7 +16,7 @@ public sealed class ProductCreationService(
                 .OrderByDescending(m => m.CreatedAtUtc).ThenByDescending(m => m.Id)
                 .Select(m => m.ProductActionJson).FirstOrDefaultAsync(token))
             : null;
-        var pending = previous?.Status is "incomplete" or "preview" or "retry" ? previous.Draft : null;
+        var pending = previous?.Status is "incomplete" or "preview" or "retry" or "invalid" ? previous.Draft : null;
         if (!command.Success && pending is null) return null;
 
         var answer = request.Message.Trim().TrimEnd('.', '!', '。', '！', ',', '，').Trim().ToLowerInvariant();
@@ -36,9 +36,18 @@ public sealed class ProductCreationService(
         {
             // Once submitted, finish recording the outcome even if the browser disconnects.
             token.ThrowIfCancellationRequested();
-            if (await priceWatch.CreateAsync(pending, CancellationToken.None))
-                return Reply("created", $"已创建商品 {pending.Name}。", pending);
-            return Reply("retry", "无法确认 PriceWatch 是否已保存。请检查本地服务，回复 ok 重试同一件商品，或回复取消停止重试。", pending);
+            var result = await priceWatch.CreateAsync(pending, CancellationToken.None);
+            const string unavailable = "无法连接或访问 PriceWatch。请用 npm run dev 启动两个本地服务，再回复 ok。";
+            var reply = result switch
+            {
+                ProductCreated => Reply("created", $"已创建商品 {pending.Name}。", pending),
+                // A failed retry cannot disprove a previous write whose response was lost.
+                _ when previous.Status == "retry" => Unconfirmed(pending),
+                ProductRejected => Rejected(pending),
+                ProductUnavailable => Reply("preview", unavailable, pending, unavailable),
+                ProductOutcomeUnknown => Unconfirmed(pending),
+            };
+            return reply with { ProductSubmissionAttempted = true };
         }
         if (previous?.Status == "retry")
             return Reply("retry", "上次提交的结果未知。请回复 ok 重试原商品，或取消后检查 Products。", pending);
@@ -51,7 +60,9 @@ public sealed class ProductCreationService(
         if (draft is null)
             return Reply("invalid", WithNotice("你提供的信息不足，无法创建商品。请提供商品链接、名称和目标价格。\n例如 newitem: https://example.se Notebook target price is 20"));
 
-        if (previous?.Status == "preview" && pending != draft && !command.Success)
+        if (previous?.Status == "invalid" && pending is not null && pending == draft)
+            return Rejected(pending);
+        if (previous?.Status is "preview" or "invalid" && pending != draft && !command.Success)
             draft = draft with { Id = Guid.NewGuid() };
 
         var question = draft switch
@@ -81,6 +92,12 @@ public sealed class ProductCreationService(
         return Reply("preview", WithNotice(preview) + "\n回复 yes、ok 或「可以」确认，或回复「取消」。", draft, notice);
     }
 
-    private static ModelDecisionResult Reply(string status, string text, ProductDraft? draft = null, string? notice = null) =>
-        new(new AvatarDecision(text, "zh", "neutral", 0, "none", 0), null, new ProductAction(status, draft, notice));
+    private static ChatReply Rejected(ProductDraft draft) =>
+        Reply("invalid", "PriceWatch 拒绝了商品信息。请修改商品链接、名称或价格后重新确认，或回复取消。", draft);
+
+    private static ChatReply Unconfirmed(ProductDraft draft) =>
+        Reply("retry", "无法确认 PriceWatch 是否已保存。请先检查 Products，回复 ok 重试同一件商品，或回复取消停止重试。", draft);
+
+    private static ChatReply Reply(string status, string text, ProductDraft? draft = null, string? notice = null) =>
+        new(text, null, new ProductAction(status, draft, notice));
 }

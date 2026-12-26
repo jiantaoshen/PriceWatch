@@ -8,14 +8,17 @@ internal sealed class SqliteStore : IDisposable
     static SqliteStore() => SQLitePCL.Batteries_V2.Init();
 
     private readonly SqliteConnection connection;
+    private readonly CancellationToken cancellationToken;
     private SqliteTransaction? transaction;
 
-    public SqliteStore(string path)
+    public SqliteStore(string path, CancellationToken cancellationToken = default, bool readOnly = false)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        this.cancellationToken = cancellationToken;
         connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = path,
-            Mode = SqliteOpenMode.ReadWrite,
+            Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWrite,
             ForeignKeys = true,
             DefaultTimeout = 15,
             Pooling = false,
@@ -26,6 +29,12 @@ internal sealed class SqliteStore : IDisposable
             connection.Dispose();
             throw;
         }
+    }
+
+    public void BackupTo(SqliteStore destination)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        connection.BackupDatabase(destination.connection);
     }
 
     public int Execute(string sql, params (string Name, object? Value)[] parameters)
@@ -47,7 +56,10 @@ internal sealed class SqliteStore : IDisposable
         using var rows = command.ExecuteReader();
         var results = new List<T>();
         while (rows.Read())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             results.Add(read(rows));
+        }
         return results;
     }
 
@@ -66,14 +78,20 @@ internal sealed class SqliteStore : IDisposable
     public void RegisterSearchFunction() =>
         connection.CreateFunction("lowercase", (string? value) => (value ?? "").ToLowerInvariant(), isDeterministic: true);
 
-    public T InTransaction<T>(Func<T> work)
+    public T InTransaction<T>(Func<T> work, Func<T, bool>? shouldCommit = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using var active = connection.BeginTransaction();
         transaction = active;
         try
         {
             var result = work();
-            active.Commit();
+            var commit = shouldCommit is null || shouldCommit(result);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (commit)
+                active.Commit();
+            else
+                active.Rollback();
             return result;
         }
         finally
@@ -86,6 +104,7 @@ internal sealed class SqliteStore : IDisposable
 
     private SqliteCommand CreateCommand(string sql, (string Name, object? Value)[] parameters)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var command = connection.CreateCommand();
         command.CommandText = sql;
         command.Transaction = transaction;

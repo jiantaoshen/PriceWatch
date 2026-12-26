@@ -2,9 +2,12 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { AppRoutes } from "./routes";
 import "./globals.css";
+import { StrictMode } from "react";
 
 createRoot(document.getElementById("root")!).render(
-  <BrowserRouter>
-    <AppRoutes />
-  </BrowserRouter>,
+  <StrictMode>
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
+  </StrictMode>
 );

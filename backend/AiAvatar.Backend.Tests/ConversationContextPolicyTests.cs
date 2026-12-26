@@ -8,6 +8,16 @@ namespace AiAvatar.Backend.Tests;
 public sealed class ConversationContextPolicyTests
 {
     [Fact]
+    public void SystemPromptBudget_UsesConfiguredPromptIncludingMultibyteText()
+    {
+        var options = new ChatModelOptions { SystemPrompt = "简洁回答" };
+        var policy = new ConversationContextPolicy(Microsoft.Extensions.Options.Options.Create(options));
+
+        Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(options.SystemPrompt)
+            + ConversationContextPolicy.MessageFramingReserveTokens, policy.SystemPromptTokenEstimate);
+    }
+
+    [Fact]
     public void CurrentUserBudget_RejectsLargeMultibyteMessageBeforeHistorySelection()
     {
         var policy = CreatePolicy();
@@ -52,6 +62,5 @@ public sealed class ConversationContextPolicyTests
                 ContextLength = 4096,
                 MaxOutputTokens = 280,
                 ContextSafetyReserveTokens = 128,
-            }),
-            Microsoft.Extensions.Options.Options.Create(new CharacterOptions()));
+            }));
 }

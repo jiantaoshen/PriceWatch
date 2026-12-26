@@ -1,20 +1,19 @@
-// This handler is the single HTTP error boundary: expected domain failures become safe ProblemDetails, while unexpected failures are logged with their full stack trace.
+// This handler is the single HTTP error boundary: low-frequency infrastructure failures
+// (meant to bubble up to IExceptionHandler) become safe ProblemDetails with traceId,
+// while unexpected failures are logged with their full stack trace.
 using AiAvatar.Backend.Errors;
-using AiAvatar.Backend.Services.Persistence;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace AiAvatar.Backend.Infrastructure;
 
 public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
-    private const int ClientClosedRequestStatusCode = 499;
-
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
         CancellationToken cancellationToken)
     {
-        if (exception is OperationCanceledException &&
+        if (exception is OperationCanceledException or IOException &&
             httpContext.RequestAborted.IsCancellationRequested)
         {
             logger.LogDebug(
@@ -23,7 +22,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 httpContext.Request.Path,
                 httpContext.TraceIdentifier);
 
-            httpContext.Response.StatusCode = ClientClosedRequestStatusCode;
+            httpContext.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
             return true;
         }
 
@@ -48,15 +47,6 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 httpContext.Request.Path,
                 httpContext.TraceIdentifier);
         }
-        else
-        {
-            logger.LogInformation(
-                "Request {Method} {Path} ended with expected {ExceptionType}. TraceId: {TraceId}",
-                httpContext.Request.Method,
-                httpContext.Request.Path,
-                exception.GetType().Name,
-                httpContext.TraceIdentifier);
-        }
 
         await Results.Problem(
                 statusCode: problem.StatusCode,
@@ -69,16 +59,10 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
 
     private static ProblemMapping Map(Exception exception) => exception switch
     {
-        ChatTurnConflictException => new(
-            StatusCodes.Status409Conflict,
-            "Chat turn conflict",
-            exception.Message,
-            IsUnexpected: false),
-
-        ResourceNotFoundException => new(
-            StatusCodes.Status404NotFound,
-            "Resource not found",
-            exception.Message,
+        BadHttpRequestException request => new(
+            request.StatusCode,
+            "Invalid HTTP request",
+            ApiErrors.RequestMessage(request.StatusCode),
             IsUnexpected: false),
 
         LocalDependencyTimeoutException dependency => new(

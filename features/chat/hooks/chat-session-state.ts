@@ -62,7 +62,7 @@ export function chatSessionReducer(
       const modelName = action.response.telemetry?.model?.trim() || null;
       const reply: ChatMessage = {
         role: "assistant",
-        content: action.response.decision.speech,
+        content: action.response.content,
         modelName: modelName ?? undefined,
         ...(action.response.productAction && { productAction: action.response.productAction }),
       };

@@ -2,9 +2,9 @@ using AiAvatar.Backend.Models;
 
 namespace AiAvatar.Backend.Services.LocalModel;
 
-public interface IChatDecisionGenerator
+public interface IChatGenerator
 {
-    Task<ModelDecisionResult> CreateDecisionAsync(
+    Task<ChatReply> GenerateReplyAsync(
         Guid? conversationId,
         IReadOnlyList<ChatMessage> messages,
         CancellationToken cancellationToken);

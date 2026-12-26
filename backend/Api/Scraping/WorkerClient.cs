@@ -9,47 +9,71 @@ internal sealed record ScrapeJob(string ItemId, long SourceId, string Name, stri
 
 internal sealed record ScrapeResult(string ItemId, long SourceId, bool Ok, double? Price, string? Error, string? ObservedAt);
 
+internal union WorkerRunResult(WorkerCompleted, WorkerFailed, WorkerTimedOut);
+internal sealed record WorkerCompleted(IReadOnlyList<ScrapeResult> Results);
+internal sealed record WorkerFailed(string Message);
+internal sealed record WorkerTimedOut();
+
 internal sealed class WorkerClient(string root)
 {
     private static readonly JsonSerializerOptions Protocol = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     private static readonly UTF8Encoding Utf8 = new(false);
     private readonly string executable = Path.Combine(root, "backend", "PlaywrightWorker", "bin", "Release", "net11.0", "PlaywrightWorker.exe");
 
-    public async Task CheckAsync()
+    public async Task CheckAsync(CancellationToken cancellationToken = default)
     {
-        var response = await RunProcessAsync("--check-browser", null, TimeSpan.FromSeconds(15));
+        var response = await RunProcessAsync("--check-browser", null, TimeSpan.FromSeconds(15), cancellationToken)
+            ?? throw new InvalidOperationException(ScrapeErrors.Timeout);
         if (response.ExitCode != 0)
             throw new InvalidOperationException(response.Stderr.Trim() is { Length: > 0 } error
                 ? error : $"Playwright worker check failed with exit code {response.ExitCode}.");
     }
 
-    public async Task<IReadOnlyList<ScrapeResult>> RunAsync(IReadOnlyList<ScrapeJob> jobs, TextWriter errors)
+    public async Task<WorkerRunResult> RunAsync(IReadOnlyList<ScrapeJob> jobs, TextWriter errors)
     {
+        var request = JsonSerializer.Serialize(new
+        {
+            Headless = true,
+            Jobs = jobs.Select(job => new { job.ItemId, job.SourceId, job.Name, job.Store, job.Url }),
+        }, Protocol);
+        ProcessResponse? response;
         try
         {
-            var request = JsonSerializer.Serialize(new
-            {
-                Headless = true,
-                Jobs = jobs.Select(job => new { job.ItemId, job.SourceId, job.Name, job.Store, job.Url }),
-            }, Protocol);
-            var response = await RunProcessAsync(null, request, TimeSpan.FromMinutes(20));
-            await errors.WriteAsync(response.Stderr);
-            if (response.Stdout.Length == 0 && response.ExitCode != 0)
-                throw new InvalidOperationException($"Playwright worker exited with code {response.ExitCode}.");
-            var payload = JsonSerializer.Deserialize<WorkerResponse>(response.Stdout, Protocol);
-            if (response.ExitCode != 0 || !string.IsNullOrEmpty(payload?.Error))
-                throw new InvalidOperationException($"Playwright worker failed: {payload?.Error ?? "nonzero exit"}");
-            return payload?.Results ?? [];
+            response = await RunProcessAsync(null, request, TimeSpan.FromMinutes(20));
         }
-        catch (Exception error) when (error is JsonException or IOException or InvalidOperationException or Win32Exception)
+        catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or UnauthorizedAccessException)
         {
             await errors.WriteLineAsync($"Worker failure: {error.Message}");
-            return [];
+            return new WorkerFailed(error is FileNotFoundException ? ScrapeErrors.Missing : ScrapeErrors.Unavailable);
         }
+
+        if (response is null)
+            return new WorkerTimedOut();
+        await errors.WriteAsync(response.Stderr);
+        return ParseResponse(response.ExitCode, response.Stdout);
     }
 
-    private async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(string? argument, string? input, TimeSpan limit)
+    internal static WorkerRunResult ParseResponse(int exitCode, string stdout)
     {
+        if (exitCode != 0)
+            return new WorkerFailed(ScrapeErrors.Exited(exitCode));
+
+        WorkerResponse? payload;
+        try { payload = JsonSerializer.Deserialize<WorkerResponse>(stdout, Protocol); }
+        catch (JsonException) { return new WorkerFailed(ScrapeErrors.InvalidJson); }
+
+        if (!string.IsNullOrEmpty(payload?.Error))
+            return new WorkerFailed(ScrapeErrors.WorkerFailure);
+        if (payload?.Results is null || payload.Results.Any(result => result is null || string.IsNullOrEmpty(result.ItemId)))
+            return new WorkerFailed(ScrapeErrors.InvalidResponse);
+        return new WorkerCompleted(payload.Results);
+    }
+
+    // A deadline returns no response. Caller cancellation still propagates.
+    private async Task<ProcessResponse?> RunProcessAsync(
+        string? argument, string? input, TimeSpan limit, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!File.Exists(executable))
             throw new FileNotFoundException("Playwright worker is missing. Run: dotnet build backend/Api -c Release", executable);
 
@@ -69,7 +93,8 @@ internal sealed class WorkerClient(string root)
             options.ArgumentList.Add(argument);
 
         using var child = Process.Start(options) ?? throw new InvalidOperationException("Could not start the Playwright worker.");
-        using var deadline = new CancellationTokenSource(limit);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(limit);
         var stdout = child.StandardOutput.ReadToEndAsync(deadline.Token);
         var stderr = child.StandardError.ReadToEndAsync(deadline.Token);
         try
@@ -81,12 +106,13 @@ internal sealed class WorkerClient(string root)
             }
             child.StandardInput.Close();
             await Task.WhenAll(child.WaitForExitAsync(deadline.Token), stdout, stderr);
-            return (child.ExitCode, await stdout, await stderr);
+            return new ProcessResponse(child.ExitCode, await stdout, await stderr);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
             Stop(child);
-            throw new InvalidOperationException("Playwright worker timed out.");
+            cancellationToken.ThrowIfCancellationRequested();
+            return null;
         }
         catch (IOException)
         {
@@ -100,9 +126,14 @@ internal sealed class WorkerClient(string root)
         if (!child.HasExited)
         {
             try { child.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) when (child.HasExited) { }
+            catch (InvalidOperationException) when (child.HasExited)
+            {
+                // The worker exited between HasExited and Kill.
+                return;
+            }
         }
     }
 
+    private sealed record ProcessResponse(int ExitCode, string Stdout, string Stderr);
     private sealed record WorkerResponse(ScrapeResult[]? Results, string? Error);
 }

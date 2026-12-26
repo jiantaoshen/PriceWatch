@@ -18,9 +18,9 @@ public class BackendDataTests
             ["target_price"] = "20", ["comparison_quantity"] = "2", ["tracking_enabled"] = "on",
             ["store"] = "example", ["url"] = "https://example.se/product?variant=1",
         };
-        Assert.Equal(id, mutations.CreateFromChat(new FormCollection(fields)));
+        Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.CreateFromChat(new FormCollection(fields)).Value).ItemId);
         fields["name"] = "Changed";
-        Assert.Equal(id, mutations.CreateFromChat(new FormCollection(fields)));
+        Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.CreateFromChat(new FormCollection(fields)).Value).ItemId);
         var details = new PriceQueries(fixture.Db).Item(id)!;
         Assert.Equal("Notebook", details.Item["name"]);
         Assert.Equal("10.000000", details.Item["target_unit_price"]);
@@ -29,7 +29,84 @@ public class BackendDataTests
         Assert.Equal("example", source["store"]);
         Assert.Equal("https://example.se/product?variant=1", source["url"]);
         fields["id"] = "item1";
-        Assert.Throws<ArgumentException>(() => mutations.CreateFromChat(new FormCollection(fields)));
+        Assert.IsType<InvalidMutation>(mutations.CreateFromChat(new FormCollection(fields)).Value);
+    }
+
+    [Fact]
+    public void RejectedChatSourceRollsBackNewItemAndAllowsCorrectedRetry()
+    {
+        using var fixture = new TestDatabase();
+        var db = fixture.Db;
+        var mutations = new PriceMutations(db);
+        var id = Guid.NewGuid().ToString();
+        var fields = new Dictionary<string, StringValues>
+        {
+            ["draft_id"] = id, ["name"] = "Notebook", ["currency"] = "SEK", ["target_price"] = "20",
+            ["store"] = "Shop", ["url"] = "invalid",
+        };
+
+        var result = mutations.CreateFromChat(new FormCollection(fields));
+        Assert.Equal("Invalid source URL.", Assert.IsType<InvalidMutation>(result.Value).Message);
+        Assert.Null(db.Scalar("SELECT id FROM tracked_items WHERE id=$id", ("$id", id)));
+
+        fields["url"] = "https://example.com/product";
+        var saved = mutations.CreateFromChat(new FormCollection(fields));
+        Assert.Equal(id, Assert.IsType<MutationSucceeded>(saved.Value).ItemId);
+        Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM item_sources WHERE item_id=$id", ("$id", id)));
+    }
+
+    [Fact]
+    public void EditingTheSameSourceKeepsItsIdAndClearsAnOptionalTarget()
+    {
+        using var fixture = new TestDatabase();
+        var db = fixture.Db;
+        db.Execute("UPDATE tracked_items SET target_price='15',target_unit_price='15'");
+        var saved = new PriceMutations(db).Apply("save-item", new FormCollection(new()
+        {
+            ["id"] = "item1", ["name"] = "Edited", ["currency"] = "SEK", ["target_price"] = "",
+            ["current_source_id"] = "1", ["store"] = "Test Shop", ["url"] = "https://example.com",
+            ["comparison_quantity"] = "2", ["note"] = "Updated",
+        }));
+        Assert.Equal("/items/item1", Assert.IsType<MutationSucceeded>(saved.Value).Redirect);
+        var item = new PriceQueries(db).Item("item1")!;
+        Assert.Null(item.Item["target_price"]);
+        Assert.Null(item.Item["target_unit_price"]);
+        var source = Assert.Single(item.Sources);
+        Assert.Equal(1L, source["id"]);
+        Assert.Equal("Updated", source["note"]);
+        Assert.Equal("2.0000", source["default_quantity"]);
+        Assert.Empty(item.ArchivedSources);
+    }
+
+    [Fact]
+    public void MissingRestoreTargetRollsBackArchivingTheCurrentSource()
+    {
+        using var fixture = new TestDatabase();
+        var result = new PriceMutations(fixture.Db).Apply("restore-source", new FormCollection(new()
+        {
+            ["item_id"] = "item1", ["source_id"] = "999", ["current_source_id"] = "1",
+        }));
+
+        Assert.IsType<MutationNotFound>(result.Value);
+        Assert.Equal(1L, fixture.Db.Scalar("SELECT id FROM item_sources WHERE archived_at IS NULL AND scraping_enabled=1"));
+    }
+
+    [Fact]
+    public void DatabaseFailureDuringSourceInsertRollsBackAndPropagates()
+    {
+        using var fixture = new TestDatabase();
+        var db = fixture.Db;
+        db.Execute("""
+            CREATE TRIGGER reject_source BEFORE INSERT ON item_sources
+            BEGIN SELECT RAISE(ABORT, 'source insert failed'); END;
+            """);
+        var form = new FormCollection(new()
+        {
+            ["item_id"] = "item1", ["current_source_id"] = "1", ["store"] = "Replacement",
+        });
+        var mutations = new PriceMutations(db);
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => mutations.Apply("replace-source", form));
+        Assert.Equal(1L, db.Scalar("SELECT id FROM item_sources WHERE archived_at IS NULL AND scraping_enabled=1"));
     }
 
     [Fact]
@@ -43,7 +120,7 @@ public class BackendDataTests
         var redirect = Apply("save-item", ("name", "Åpples"), ("currency", "sek"), ("comparison_quantity", "2"),
             ("target_price", "30"), ("tracking_enabled", "on"), ("store", "First Shop"), ("url", "https://example.com/product"));
         Assert.StartsWith("/items/", redirect);
-        var item = redirect!["/items/".Length..];
+        var item = redirect["/items/".Length..];
         var source = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
         Assert.Equal(redirect, Apply("add-price", ("item_id", item), ("source_id", source), ("price", "24"), ("quantity", "2")));
         var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
@@ -51,8 +128,12 @@ public class BackendDataTests
         Assert.Equal("12.000000", product.Item["current_unit_price"]);
         Assert.Equal("Manual", Assert.Single(queries.ItemHistory(item, null)!.Items)["origin"]);
 
-        Assert.Throws<ArgumentException>(() => Apply("save-item", ("id", item), ("name", "Stale edit"),
-            ("currency", "SEK"), ("current_source_id", "999"), ("store", "Other Shop")));
+        var stale = mutations.Apply("save-item", new FormCollection(new()
+        {
+            ["id"] = item, ["name"] = "Stale edit", ["currency"] = "SEK",
+            ["current_source_id"] = "999", ["store"] = "Other Shop",
+        }));
+        Assert.IsType<MutationConflict>(stale.Value);
         Assert.Equal("Åpples", queries.Item(item)!.Item["name"]);
 
         Apply("replace-source", ("item_id", item), ("current_source_id", source), ("store", "Second Shop"),
@@ -68,8 +149,11 @@ public class BackendDataTests
         Assert.Equal(0L, Assert.Single(restored.Sources)["scraping_enabled"]);
         Assert.Single(queries.ItemHistory(item, null)!.Items);
 
-        string? Apply(string operation, params (string Key, string Value)[] input) =>
-            mutations.Apply(operation, new FormCollection(input.ToDictionary(field => field.Key, field => new StringValues(field.Value))));
+        string Apply(string operation, params (string Key, string Value)[] input)
+        {
+            var form = new FormCollection(input.ToDictionary(field => field.Key, field => new StringValues(field.Value)));
+            return Assert.IsType<MutationSucceeded>(mutations.Apply(operation, form).Value).Redirect;
+        }
     }
 
     [Fact]
@@ -88,7 +172,10 @@ public class BackendDataTests
             ["page"] = "2",
         });
 
-        Assert.Equal("/items/item1?page=2", new PriceMutations(fixture.Db).Apply("exclude-price", form));
+        var mutations = new PriceMutations(fixture.Db);
+        var excluded = Assert.IsType<MutationSucceeded>(mutations.Apply("exclude-price", form).Value);
+        Assert.Equal("/items/item1?page=2", excluded.Redirect);
+        Assert.IsType<MutationConflict>(mutations.Apply("exclude-price", form).Value);
         Assert.Equal("100.000000", queries.Item("item1")!.Item["current_unit_price"]);
         Assert.Equal(2, queries.ItemHistory("item1", null)!.Items.Count);
         Assert.Equal(1L, queries.ItemHistory("item1", null)!.Items[0]["excluded"]);

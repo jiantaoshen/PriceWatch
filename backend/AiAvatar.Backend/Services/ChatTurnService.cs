@@ -7,13 +7,13 @@ using AiAvatar.Backend.Services.Persistence;
 namespace AiAvatar.Backend.Services;
 
 public sealed class ChatTurnService(
-    IChatDecisionGenerator decisionGenerator,
+    IChatGenerator generator,
     IChatTurnRepository chatTurns,
     IConversationHistoryReader historyReader,
     ConversationTurnGate turnGate,
     Products.ProductCreationService? products = null)
 {
-    public async Task<AvatarChatResponse> ExecuteAsync(
+    public async Task<CommitTurnResult> ExecuteAsync(
         ChatRequest request,
         CancellationToken cancellationToken)
     {
@@ -30,32 +30,43 @@ public sealed class ChatTurnService(
             request.ConversationId,
             request.Message,
             cancellationToken);
+
         if (existing is not null)
         {
-            return existing;
+            return existing switch
+            {
+                TurnCommitted committed => committed,
+                ChatTurnConflict conflict => conflict,
+            };
         }
 
-        var modelResult = products is null ? null : await products.TryHandleAsync(request, cancellationToken);
-        if (modelResult is null)
+        var reply = products is null ? null : await products.TryHandleAsync(request, cancellationToken);
+        if (reply is null)
         {
             var context = await historyReader.BuildModelContextAsync(
                 request.ConversationId, request.Message, cancellationToken);
-            modelResult = await decisionGenerator.CreateDecisionAsync(
+
+            if (context is null)
+            {
+                return new ConversationNotFound(request.ConversationId!.Value);
+            }
+
+            reply = await generator.GenerateReplyAsync(
                 request.ConversationId, context, cancellationToken);
         }
 
-        var committed = await chatTurns.CommitTurnAsync(
+        var result = await chatTurns.CommitTurnAsync(
             request.ConversationId,
             request.TurnId,
             request.Message,
-            modelResult,
-            modelResult.ProductAction?.Status is "created" or "retry" ? CancellationToken.None : cancellationToken);
+            reply,
+            reply.ProductSubmissionAttempted ? CancellationToken.None : cancellationToken);
 
-        if (modelResult.PromptCacheTicket is Guid ticket)
+        if (result is TurnCommitted ok && reply.PromptCacheTicket is Guid ticket)
         {
-            decisionGenerator.ConfirmConversation(ticket, committed.ConversationId);
+            generator.ConfirmConversation(ticket, ok.Response.ConversationId);
         }
 
-        return committed;
+        return result;
     }
 }

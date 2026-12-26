@@ -2,7 +2,7 @@ import { PageHeading } from "@/components/ui/typography";
 import { ScrapeRuns } from "@/features/runs/scrape-runs";
 import { isDemo } from "@/lib/mode";
 
-export default function Runs() {
+export function Runs() {
   return (
     <>
       <PageHeading

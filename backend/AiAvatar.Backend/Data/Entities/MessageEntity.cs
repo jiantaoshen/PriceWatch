@@ -1,4 +1,4 @@
-// This entity stores one user or assistant message together with optional avatar semantics and its idempotent chat-turn identity.
+// Stores one user or assistant message and its idempotent chat-turn identity.
 namespace AiAvatar.Backend.Data.Entities;
 
 public sealed class MessageEntity
@@ -16,16 +16,6 @@ public sealed class MessageEntity
     public string Content { get; set; } = "";
 
     public string? ProductActionJson { get; set; }
-
-    public string? Language { get; set; }
-
-    public string? Emotion { get; set; }
-
-    public double? EmotionIntensity { get; set; }
-
-    public string? Gesture { get; set; }
-
-    public double? GestureIntensity { get; set; }
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 

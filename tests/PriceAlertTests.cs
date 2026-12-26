@@ -68,11 +68,15 @@ public class PriceAlertTests
             throw new InvalidOperationException("Desktop not available");
         }
 
-        Assert.Equal(0, await PriceAlerts.SendAsync(fixture.Db, TestDatabase.Start, Deliver, TextWriter.Null));
+        using var errors = new StringWriter();
+        Assert.Equal(0, await PriceAlerts.SendAsync(fixture.Db, TestDatabase.Start, Deliver, errors));
+        Assert.Contains("Desktop not available", errors.ToString());
         Assert.Equal(0, await PriceAlerts.SendAsync(fixture.Db, TestDatabase.Start, Deliver, TextWriter.Null));
         Assert.Equal(1, attempted);
         Assert.Equal("Failed", fixture.Db.Scalar("SELECT status FROM price_alert_events"));
-        Assert.Equal("Desktop not available", fixture.Db.Scalar("SELECT error FROM price_alert_events"));
+        Assert.Equal(PriceAlerts.DeliveryError, fixture.Db.Scalar("SELECT error FROM price_alert_events"));
+        fixture.Db.Execute("UPDATE price_alert_events SET error='raw exception from legacy data'");
+        Assert.Equal(PriceAlerts.DeliveryError, Assert.Single(new PriceQueries(fixture.Db).Alerts(null).Items)["error"]);
     }
 
     private static TestDatabase Eligible()

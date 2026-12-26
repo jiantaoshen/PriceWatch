@@ -1,6 +1,5 @@
 // This reader owns server-authoritative, turn-aware history selection for model inference.
 using AiAvatar.Backend.Data;
-using AiAvatar.Backend.Errors;
 using AiAvatar.Backend.Models;
 using AiAvatar.Backend.Services.LocalModel;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +10,7 @@ public sealed class ConversationHistoryReader(
     AvatarDbContext db,
     ConversationContextPolicy contextPolicy) : IConversationHistoryReader
 {
-    public async Task<IReadOnlyList<ChatMessage>> BuildModelContextAsync(
+    public async Task<IReadOnlyList<ChatMessage>?> BuildModelContextAsync(
         Guid? conversationId,
         string currentUserMessage,
         CancellationToken cancellationToken)
@@ -33,8 +32,7 @@ public sealed class ConversationHistoryReader(
                 .AsNoTracking()
                 .AnyAsync(item => item.Id == conversationId.Value, cancellationToken))
         {
-            throw new ResourceNotFoundException(
-                $"Conversation '{conversationId}' was not found in the local database.");
+            return null;
         }
 
         // A history item is eligible only as a proven complete turn: one user message and

@@ -4,7 +4,10 @@ internal static class ScrapeLauncher
 {
     public const string Command = "launch-scrape";
 
-    public static async Task<int> RunAsync(string root, string? databasePath, ScrapeRunner runner)
+    internal static bool IsDatabasePath(string path) =>
+        Path.IsPathFullyQualified(path) && !path.Contains('"') && path.IndexOfAny(Path.GetInvalidPathChars()) < 0;
+
+    public static async Task<int> RunAsync(string root, string databasePath, ScrapeRunner runner)
     {
         var logDirectory = Path.Combine(root, "logs");
         var summaryLog = Path.Combine(logDirectory, "scheduler.log");
@@ -12,15 +15,14 @@ internal static class ScrapeLauncher
         try
         {
             Directory.CreateDirectory(logDirectory);
-            var dbPath = GetDatabasePath(root, databasePath);
-            if (!File.Exists(dbPath))
-                throw new InvalidOperationException($"SQLite database was not found: {dbPath}");
+            if (!File.Exists(databasePath))
+                throw new InvalidOperationException($"SQLite database was not found: {databasePath}");
 
             var name = $"scrape-{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Environment.ProcessId}";
             await using var stdout = new StreamWriter(OpenLog(logDirectory, name + ".stdout.log"));
             await using var stderr = new StreamWriter(OpenLog(logDirectory, name + ".stderr.log"));
             WriteSummary(summaryLog, "Started");
-            var exitCode = await runner.RunAsync(dbPath, stdout, stderr);
+            var exitCode = await runner.RunAsync(databasePath, stdout, stderr);
             await Task.WhenAll(stdout.FlushAsync(), stderr.FlushAsync());
             WriteSummary(summaryLog, $"Finished exit={exitCode}");
             return exitCode;

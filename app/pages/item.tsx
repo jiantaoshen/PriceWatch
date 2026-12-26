@@ -11,7 +11,7 @@ import { Alert } from "@/components/ui/feedback";
 import { PageHeading, SectionTitle } from "@/components/ui/typography";
 import { money, text } from "@/lib/format";
 
-export default function ItemPage() {
+export function ItemPage() {
   const { id = "" } = useParams();
   const state = useProduct(id);
   if (!state?.data) return <LoadState error={state?.error} />;

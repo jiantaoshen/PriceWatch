@@ -26,8 +26,7 @@ export interface ChatMessage {
 export interface ChatResponse {
   productAction?: ProductAction | null;
   conversationId: string;
-  // The backend returns the assistant's reply text as decision.speech.
-  decision: { speech: string };
+  content: string;
   telemetry?: { model?: string | null } | null;
 }
 

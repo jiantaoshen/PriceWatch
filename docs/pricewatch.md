@@ -43,9 +43,11 @@ Prepare [Firefox](setup.md#firefox-for-scraping) first. Use the Windows account 
 
 The managed task is `\PriceWatchLocalScraper`. Windows uses the current user's interactive session, least privilege, and the `IgnoreNew` policy for overlapping launches. The owner must be signed in. Closing the website does not stop future scheduled runs.
 
-The task starts `ScheduleManager.exe launch-scrape` with a database path. The launcher records stdout, stderr, and exit status under `logs/` and returns the exit code to Windows. Check `logs/scheduler.log` when Windows reports a failed launch.
+The task runs `backend/Api/bin/Release/net11.0/ScheduleManager.exe` from the project root with the arguments `launch-scrape "<absolute database path>"`. The launcher records stdout, stderr, and exit status under `logs/` and returns the exit code to Windows. Check `logs/scheduler.log` when Windows reports a failed launch.
 
-An older recognized C# or PowerShell launcher can be updated with **Save schedule**. The manager retains its enabled state and uses the saved database path unless `PRICEWATCH_SQLITE_PATH` overrides it. To switch paths, set the variable, restart the local app, and save again. To switch back, explicitly set `data/pricewatch.sqlite3` and save. If ownership checks fail, the app blocks changes.
+**Save schedule** preserves the enabled state and the stored database path unless `PRICEWATCH_SQLITE_PATH` overrides the path. To switch paths, set the variable, restart the local app, and save again. To switch back, explicitly set `data/pricewatch.sqlite3` and save.
+
+If the existing task uses a different launcher, arguments, working directory or Windows account, PriceWatch shows the mismatch and blocks changes. Review the task in Windows Task Scheduler. If it belongs to an earlier installation, record its schedule and database path before replacing it. The app cannot upgrade it in place.
 
 ### Optional command line
 
@@ -71,7 +73,9 @@ The following example registers or updates a daily 09:00 task. The parser requir
 | `Suspicious` | A valid unit price changed by **more than 80%** from that source's latest eligible unit price. PriceWatch saves it immediately and includes it in price calculations and possible alerts. Exactly 80% does not trigger this flag. |
 | `Failed` | The request failed, extraction failed, or the price was invalid or nonpositive. The result records the failure without adding a history price. |
 
-A run with accepted and failed prices ends as `Partial`. Suspicious prices count as accepted. A run with only failures ends as `Failed`.
+A completed run with accepted and failed prices ends as `Partial`. Suspicious prices count as accepted. A run with only failures ends as `Failed`. If the worker fails or times out, each source records the batch failure. `Worker returned no result` means a valid worker response omitted that source.
+
+If processing stops before the summary is saved, PriceWatch tries to mark the run as `Failed` and record its finish time. It keeps committed prices and counts unfinished sources as failed, even when their individual results could not be saved. If SQLite also rejects the summary update, the run may still show `Running`. Check the scrape stderr log for both errors. Notification or logging failures after the summary is saved leave the recorded run status unchanged.
 
 [PriceStore](../backend/Api/Data/PriceStore.cs) compares prices against each source's latest non-excluded observation. A historical exclusion uses `scrape_results.review_status = 'Rejected'` and `reviewed_at`. The **Excluded** row stays visible for audit. The current price and lowest-price chart use eligible records. Exclusion preserves earlier alerts. Legacy pending reviews stay in scrape results without retroactive approval.
 
@@ -84,3 +88,5 @@ PriceWatch claims each eligible `best_price_state_id` once with `INSERT OR IGNOR
 Windows receives at most one summary per run. It lists up to three products with prices and targets. `Sent` means the app submitted the notification through `NotifyIcon.ShowBalloonTip`. Windows can suppress banners, including during Do Not Disturb. A delivery error records `Failed` and preserves the scrape results.
 
 Open **Notifications** to inspect history or choose **Send test notification**. The test uses the same desktop mechanism without adding a database event. The equivalent CLI command is `.\backend\Api\bin\Release\net11.0\ScheduleManager.exe notification-test`.
+
+The notification form displays a delivery failure inline. Scrape and notification history show public messages, including for older records that contain raw exceptions. For diagnostics, check the terminal or the scheduled run's stderr log. Existing database records are left unchanged.

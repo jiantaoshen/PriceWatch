@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
@@ -16,7 +17,7 @@ import { isDemo } from "@/lib/mode";
 
 export function PriceAlerts() {
   const [params] = useSearchParams();
-  const message = params.get("message");
+  const [submitted, setSubmitted] = useState(false);
   const page = params.get("page") ?? "1";
   const state = useApi<Page<PriceAlert>>(`/api/notifications?${new URLSearchParams({ page })}`);
   if (!state?.data) return <LoadState error={state?.error} />;
@@ -24,18 +25,16 @@ export function PriceAlerts() {
 
   return (
     <>
-      {!isDemo && message && (
-        <Alert variant={message === "sent" ? "success" : "error"}>
-          {message === "sent"
-            ? "Notification submitted to Windows. Visibility depends on Windows notification settings."
-            : "Windows notification failed. Check the terminal and that you are signed into the Windows desktop."}
+      {!isDemo && !submitted && params.get("message") === "sent" && (
+        <Alert variant="success">
+          Notification submitted to Windows. Visibility depends on Windows notification settings.
         </Alert>
       )}
 
       {!isDemo && (
         <Card variant="panel" render={<section />}>
           <SectionTitle>Desktop notification</SectionTitle>
-          <MutationForm endpoint="/api/notifications/test">
+          <MutationForm endpoint="/api/notifications/test" onSubmitCapture={() => setSubmitted(true)}>
             <Button type="submit" variant="secondary-outline" size="compact">
               Send test notification
             </Button>

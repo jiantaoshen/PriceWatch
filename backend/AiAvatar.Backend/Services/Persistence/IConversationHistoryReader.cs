@@ -5,7 +5,7 @@ namespace AiAvatar.Backend.Services.Persistence;
 
 public interface IConversationHistoryReader
 {
-    Task<IReadOnlyList<ChatMessage>> BuildModelContextAsync(
+    Task<IReadOnlyList<ChatMessage>?> BuildModelContextAsync(
         Guid? conversationId,
         string currentUserMessage,
         CancellationToken cancellationToken);

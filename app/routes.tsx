@@ -3,12 +3,12 @@ import { SiteLayout, type CapabilityState } from "./layout";
 import { LoadState } from "@/components/load-state";
 import { buttonVariants } from "@/components/ui/button";
 import { isDemo } from "@/lib/mode";
-import ChatPage from "./pages/chat";
-import Products from "./pages/products";
-import ItemPage from "./pages/item";
-import Notifications from "./pages/notifications";
-import Runs from "./pages/runs";
-import Schedule from "./pages/schedule";
+import { ChatPage } from "./pages/chat";
+import { Products } from "./pages/products";
+import { ItemPage } from "./pages/item";
+import { Notifications } from "./pages/notifications";
+import { Runs } from "./pages/runs";
+import { Schedule } from "./pages/schedule";
 
 function ScheduleRoute() {
   const capabilities = useOutletContext<CapabilityState>();

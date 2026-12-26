@@ -2,14 +2,14 @@ import { ScheduleControl } from "@/features/schedule/schedule-control";
 import { PageHeading } from "@/components/ui/typography";
 import { isDemo } from "@/lib/mode";
 
-export default function Schedule() {
+export function Schedule() {
   return (
     <>
       <PageHeading
         title="Schedule"
         description={isDemo
           ? "Preview the task status and settings for a sample schedule."
-          : "Install and manage Windows Task Scheduler from the website. No manual PowerShell commands required."}
+          : "Choose when Windows checks your tracked prices automatically."}
       />
 
       <ScheduleControl />

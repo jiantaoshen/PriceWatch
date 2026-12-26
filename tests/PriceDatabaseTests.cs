@@ -20,6 +20,22 @@ public class PriceDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void CancelledRequestRollsBackBeforeCommit()
+    {
+        using var fixture = new TestDatabase();
+        using var cancellation = new CancellationTokenSource();
+        using var db = new SqliteStore(fixture.Path, cancellation.Token);
+        Assert.Throws<OperationCanceledException>(() => db.InTransaction(() =>
+        {
+            var changed = db.Execute("UPDATE tracked_items SET name='Cancelled'");
+            cancellation.Cancel();
+            return changed;
+        }));
+        Assert.Equal("Test", fixture.Db.Scalar("SELECT name FROM tracked_items WHERE id='item1'"));
+        Assert.Throws<OperationCanceledException>(() => db.Scalar("SELECT 1"));
+    }
+
+    [Fact]
     public void RepeatedStartupLeavesExistingContentsUntouched()
     {
         var path = Path.Combine(folder.FullName, "custom", "tracker.sqlite3");

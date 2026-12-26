@@ -5,11 +5,8 @@ function isJson(response: Response) {
 
 async function errorMessage(response: Response) {
   const fallback = `Request failed (HTTP ${response.status}).`;
-  if (!isJson(response)) {
-    return response.headers.get("content-type")?.startsWith("text/plain")
-      ? (await response.text()).trim() || fallback
-      : fallback;
-  }
+  // Proxy and development-server text can contain diagnostics.
+  if (!isJson(response)) return fallback;
 
   const body = await response.json().catch(() => null);
   for (const message of [body?.detail, body?.error, body?.title]) {

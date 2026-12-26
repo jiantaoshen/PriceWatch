@@ -1,17 +1,24 @@
 // This repository owns the persistence consistency boundary for one completed chat turn:
 // idempotency lookup, request/turn conflict detection, atomic user+assistant+telemetry commit,
 // and recovery when a concurrent writer wins a uniqueness race.
+using System.Text.Json;
 using AiAvatar.Backend.Data;
 using AiAvatar.Backend.Data.Entities;
-using AiAvatar.Backend.Errors;
 using AiAvatar.Backend.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiAvatar.Backend.Services.Persistence;
 
+public sealed record TurnCommitted(ChatResponse Response);
+public sealed record ConversationNotFound(Guid ConversationId);
+public sealed record ChatTurnConflict(string Message);
+
+public union CommitTurnResult(TurnCommitted, ConversationNotFound, ChatTurnConflict);
+public union CompletedTurnLookupResult(TurnCommitted, ChatTurnConflict);
+
 public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
 {
-    public async Task<AvatarChatResponse?> TryGetCompletedTurnAsync(
+    public async Task<CompletedTurnLookupResult?> TryGetCompletedTurnAsync(
         Guid turnId,
         Guid? requestedConversationId,
         string userMessage,
@@ -28,7 +35,10 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
             return null;
         }
 
-        EnsureTurnMatchesRequest(user, requestedConversationId, userMessage);
+        if (CheckTurnMatchesRequest(user, requestedConversationId, userMessage) is { } conflict)
+        {
+            return conflict;
+        }
 
         var assistant = await db.Messages
             .AsNoTracking()
@@ -37,20 +47,21 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 item => item.TurnId == turnId && item.Role == "assistant",
                 cancellationToken);
 
+        // 数据损坏（有 user 没 assistant/遥测）属于真正的系统故障，保留 InvalidOperationException 冒泡给 IExceptionHandler
         if (assistant is null || (assistant.LlmTelemetry is null && assistant.ProductActionJson is null))
         {
             throw new InvalidOperationException(
                 $"Chat turn '{turnId}' is incomplete in the local database.");
         }
 
-        return BuildResponse(assistant);
+        return new TurnCommitted(BuildResponse(assistant));
     }
 
-    public async Task<AvatarChatResponse> CommitTurnAsync(
+    public async Task<CommitTurnResult> CommitTurnAsync(
         Guid? conversationId,
         Guid turnId,
         string userMessage,
-        ModelDecisionResult modelResult,
+        ChatReply reply,
         CancellationToken cancellationToken)
     {
         var existing = await TryGetCompletedTurnAsync(
@@ -58,9 +69,14 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
             conversationId,
             userMessage,
             cancellationToken);
+
         if (existing is not null)
         {
-            return existing;
+            return existing switch
+            {
+                TurnCommitted committed => committed,
+                ChatTurnConflict conflict => conflict,
+            };
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -72,11 +88,15 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 userMessage,
                 cancellationToken);
 
-            var now = DateTime.UtcNow;
-            var decision = modelResult.Decision with
+            // 找不到对话属于预期内的业务结果：先回滚事务，再直接返回 ConversationNotFound
+            if (conversation is null)
             {
-                Speech = modelResult.Decision.Speech.Trim(),
-            };
+                await transaction.RollbackAsync(CancellationToken.None);
+                return new ConversationNotFound(conversationId!.Value);
+            }
+
+            var now = DateTime.UtcNow;
+
             var user = new MessageEntity
             {
                 ConversationId = conversation.Id,
@@ -91,20 +111,17 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 ConversationId = conversation.Id,
                 TurnId = turnId,
                 Role = "assistant",
-                Content = decision.Speech,
-                ProductActionJson = modelResult.ProductAction is null
-                    ? null : System.Text.Json.JsonSerializer.Serialize(modelResult.ProductAction),
-                Language = decision.Language,
-                Emotion = decision.Emotion,
-                EmotionIntensity = decision.EmotionIntensity,
-                Gesture = decision.Gesture,
-                GestureIntensity = decision.GestureIntensity,
+                Content = reply.Content.Trim(),
+                ProductActionJson = reply.ProductAction is null
+                    ? null
+                    : JsonSerializer.Serialize(reply.ProductAction),
                 CreatedAtUtc = now.AddTicks(1),
             };
 
             conversation.UpdatedAtUtc = assistant.CreatedAtUtc;
             db.Messages.AddRange(user, assistant);
-            if (modelResult.Telemetry is { } telemetry)
+
+            if (reply.Telemetry is { } telemetry)
             {
                 db.LlmTelemetry.Add(new LlmTelemetryEntity
                 {
@@ -122,12 +139,12 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
-            return new AvatarChatResponse(
+            return new TurnCommitted(new ChatResponse(
                 conversation.Id,
                 assistant.Id,
-                decision,
-                modelResult.Telemetry,
-                modelResult.ProductAction);
+                assistant.Content,
+                reply.Telemetry,
+                reply.ProductAction));
         }
         catch (DbUpdateException)
         {
@@ -139,9 +156,14 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 conversationId,
                 userMessage,
                 cancellationToken);
+
             if (winner is not null)
             {
-                return winner;
+                return winner switch
+                {
+                    TurnCommitted committed => committed,
+                    ChatTurnConflict conflict => conflict,
+                };
             }
 
             throw;
@@ -153,24 +175,16 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
         }
     }
 
-    private async Task<ConversationEntity> GetOrCreateConversationForCommitAsync(
+    private async Task<ConversationEntity?> GetOrCreateConversationForCommitAsync(
         Guid? conversationId,
         string firstUserMessage,
         CancellationToken cancellationToken)
     {
         if (conversationId is Guid existingId)
         {
-            var existing = await db.Conversations.FindAsync(
+            return await db.Conversations.FindAsync(
                 [existingId],
                 cancellationToken);
-
-            if (existing is null)
-            {
-                throw new ResourceNotFoundException(
-                    $"Conversation '{existingId}' was not found in the local database.");
-            }
-
-            return existing;
         }
 
         var now = DateTime.UtcNow;
@@ -185,7 +199,7 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
         return conversation;
     }
 
-    private static void EnsureTurnMatchesRequest(
+    private static ChatTurnConflict? CheckTurnMatchesRequest(
         MessageEntity user,
         Guid? requestedConversationId,
         string userMessage)
@@ -193,31 +207,27 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
         if (requestedConversationId is Guid requested &&
             requested != user.ConversationId)
         {
-            throw new ChatTurnConflictException(
+            return new ChatTurnConflict(
                 $"TurnId '{user.TurnId}' already belongs to conversation '{user.ConversationId}'.");
         }
 
         if (!string.Equals(user.Content, userMessage.Trim(), StringComparison.Ordinal))
         {
-            throw new ChatTurnConflictException(
+            return new ChatTurnConflict(
                 $"TurnId '{user.TurnId}' was already used for a different message.");
         }
+
+        return null;
     }
 
-    private static AvatarChatResponse BuildResponse(MessageEntity assistant)
+    private static ChatResponse BuildResponse(MessageEntity assistant)
     {
         var telemetry = assistant.LlmTelemetry;
 
-        return new AvatarChatResponse(
+        return new ChatResponse(
             assistant.ConversationId,
             assistant.Id,
-            new AvatarDecision(
-                assistant.Content,
-                assistant.Language ?? "und",
-                assistant.Emotion ?? "neutral",
-                assistant.EmotionIntensity ?? 0,
-                assistant.Gesture ?? "none",
-                assistant.GestureIntensity ?? 0),
+            assistant.Content,
             telemetry is null ? null : new ModelTelemetry(
                 telemetry.Model,
                 telemetry.TotalDurationMs,

@@ -16,11 +16,11 @@ Chat and PriceWatch initially had separate frontend setups. A single Vite projec
 
 As the app grew, feature-specific hooks and types ended up in different parts of the tree. Grouping them under `features/` makes a change to one domain easier to follow. The Schedule refactor separated task state and requests from the status panel and form. Files have focused responsibilities without a fixed line-count limit.
 
-The HTTP helpers support both PriceWatch's `error` field and the AI service's Problem Details format. Explicit domain types replaced the frontend's generic `Row` dictionary so TypeScript can catch misspelled fields. Shared types still account for decimal text returned by SQLite and numbers used by the demo.
+Both APIs use Problem Details. The HTTP helpers also accept the legacy `error` field and hide raw proxy diagnostics. Explicit domain types replaced the frontend's generic `Row` dictionary so TypeScript can catch misspelled fields. Shared types still account for decimal text returned by SQLite and numbers used by the demo.
 
 ### Custom controls to shadcn/ui and Tailwind CSS
 
-The earlier interface had custom React controls and five `app/classic-*.css` files. Repeated button, table, popover, and pagination styles made updates difficult to coordinate. Tailwind CSS 4 with `@tailwindcss/postcss` and shared shadcn/ui components replaced those stylesheets.
+The earlier interface had custom React controls and five `app/classic-*.css` files. Repeated button, table, popover, and pagination styles made updates difficult to coordinate. Tailwind CSS 4 and shared shadcn/ui components replaced those stylesheets. The `@tailwindcss/vite` plugin compiles [the shared theme and utilities](../app/globals.css) for both the local app and static demo.
 
 Chat now uses the same cool white background, light blue borders, and blue-gray brand palette as PriceWatch. **Send** and **Run now** use `bg-brand` through the shared button. Secondary and destructive actions keep distinct visual treatments.
 
@@ -36,7 +36,7 @@ Schedule briefly simulated task execution and updated scrape history. The curren
 
 The original Windows workflow used Python with PowerShell and batch helpers. Moving orchestration to C# lets the API manage Task Scheduler directly and use Windows Forms for desktop alerts. Firefox automation remains in a separate Playwright worker. The scheduler launches a C# executable, so the website can close between runs.
 
-The launcher still recognizes supported older PowerShell and C# task definitions. Saving a recognized schedule upgrades the launch action while preserving the enabled state and, by default, the stored database path.
+PriceWatch manages only tasks that run this installation's .NET 11 executable with a single database path. The app checks the working directory, Windows account and privileges before allowing changes. Tasks with a different launch action remain under Windows Task Scheduler's control.
 
 ### Email to Windows desktop notifications
 
@@ -68,9 +68,7 @@ The generator now keeps one native context and reuses matching tokens only after
 
 ### Model output and application control
 
-> LLM for semantic decisions. Deterministic code for control.
-
-The model produces reply text, language, emotion, and gesture intent. The application owns validation, motion policy, history selection, retries, and persistence. Stable turn IDs and atomic commits let a client retry after a lost response. The frontend keeps a newer draft if the previous request fails.
+Ordinary chat generates plain text. Removing the avatar controls shortens the system prompt and frees more of the context window for conversation history. Product creation still uses a separate JSON grammar to extract requested edits. The application validates those edits and requires confirmation before saving. Stable turn IDs and atomic commits let a client retry after a lost response. The frontend keeps a newer draft if the previous request fails.
 
 ### Speech synthesis
 

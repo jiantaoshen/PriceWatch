@@ -5,7 +5,7 @@ import { ProductList } from "@/features/products/components/product-list";
 import { PageHeading } from "@/components/ui/typography";
 import { useProducts } from "@/features/products/api";
 
-export default function Products() {
+export function Products() {
   const [params] = useSearchParams();
   const filter = params.get("filter") ?? "active";
   const search = params.get("q") ?? "";

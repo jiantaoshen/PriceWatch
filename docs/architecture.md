@@ -28,7 +28,7 @@ flowchart TD
     AI --> Model["LLamaSharp · local GGUF"]
 ```
 
-[The launcher](../scripts/serve.mjs) builds both .NET projects in Release mode and starts the two APIs. It polls `/api/capabilities` and `/health` before starting Vite. Model loading happens later, on the first inference request. If a managed backend exits, the launcher stops the other processes.
+[The TypeScript launcher](../scripts/serve.mts) runs directly in Node.js, builds both .NET projects in Release mode and starts the two APIs. It polls `/api/capabilities` and `/health` before starting Vite. Model loading happens later, on the first inference request. If a managed backend exits, the launcher stops the other processes.
 
 [Vite](../vite.config.ts) forwards `/api` unchanged to PriceWatch and strips the `/ai` prefix before forwarding to the AI API. For example, `GET /ai/health` reaches `GET /health` on port 5191. The scheduled runner and browser worker can operate while Vite and both APIs are stopped.
 
@@ -57,6 +57,8 @@ flowchart TD
 
 [ScheduleControl](../features/schedule/schedule-control.tsx) composes [ScheduleStatus](../features/schedule/schedule-status.tsx) and [ScheduleForm](../features/schedule/schedule-form.tsx). [useSchedule](../features/schedule/use-schedule.ts) owns the draft, validation, task state, and operation feedback. A revision counter prevents an earlier status request from overwriting a later change. [The schedule client](../features/schedule/api.ts) reads and writes `/api/scheduler`.
 
+The CLI and HTTP API share [schedule validation](../backend/Api/Scheduling/ScheduleCommand.cs) and the C# 15 [ScheduleResult union](../backend/Api/Scheduling/ScheduleResult.cs). A status query returns the task state even when the task is missing or belongs to another installation. For writes, the API returns Problem Details with HTTP 400 for invalid input, 404 when a required task is missing, or 409 when the task is unmanaged or changed during setup. The CLI writes these errors to standard error and exits with code 1. Windows, file, XML, and worker failures propagate as exceptions to the calling interface.
+
 ## Backend boundaries
 
 | Area | Entry points and responsibilities |
@@ -70,6 +72,10 @@ flowchart TD
 ### Storage and compatibility
 
 PriceWatch uses `Microsoft.Data.Sqlite` with parameterized values, foreign keys, short write transactions, and a 15-second default timeout. A separate lock file prevents overlapping scrapes of the same database. The tracker does not enable WAL. The AI service uses EF Core migrations and enables WAL for its own database.
+
+[PriceMutations](../backend/Api/Data/PriceMutations.cs) commits a form or chat write only when it returns `MutationSucceeded`. Invalid input, missing records, and conflicts roll back the entire write and return HTTP 400, 404, or 409.
+
+Both APIs return `application/problem+json` for HTTP errors. Use `status`, `title`, and `detail` for the public error and `traceId` to correlate it with diagnostics. The [PriceWatch handler](../backend/Api/Infrastructure/ApiExceptionHandler.cs) and [AI handler](../backend/AiAvatar.Backend/Infrastructure/ApiExceptionHandler.cs) log unexpected exceptions and return a generic message for HTTP 500. The AI API reports recognized model failures as HTTP 503 and inference deadlines as HTTP 504.
 
 | PriceWatch tables | Contents |
 | --- | --- |

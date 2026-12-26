@@ -92,9 +92,10 @@ Use [.env.example](../.env.example) as a reference. Set overrides in the shell o
 | `PRICEWATCH_SQLITE_PATH` | Selects the tracker database. Relative paths resolve from the project root. Save the Windows schedule again to change its stored path. |
 | `PRICEWATCH_SCHEDULER_ENABLED` | Set to `0` to hide Schedule and disable its local API. An already registered Windows task keeps its own enabled state. |
 | `LLamaSharp__ModelPath` | Overrides the model path in [appsettings.json](../backend/AiAvatar.Backend/appsettings.json). Use an absolute path for this override. |
+| `ChatModel__SystemPrompt` | Overrides the [default text chat instructions](../backend/AiAvatar.Backend/Options/ChatModelOptions.cs). The backend reserves space for this prompt when selecting history. Product extraction has separate instructions. |
 | `VITE_API_BASE_URL` | Overrides the chat service URL in the local frontend. The default `/ai` goes through Vite. Values with the `VITE_` prefix are visible to the browser. |
 
-The launcher reads `.env.local`. Standalone database scripts and direct .NET commands read process environment variables. Set `$env:PRICEWATCH_SQLITE_PATH` in the terminal running those commands when using a custom database. Standalone `npm run dev:ai` starts just the AI API and also bypasses the shared launcher.
+The launcher reads `.env.local`. Standalone database checks and direct .NET commands read process environment variables. Set `$env:PRICEWATCH_SQLITE_PATH` in the terminal running those commands when using a custom database. Standalone `npm run dev:ai` starts just the AI API and also bypasses the shared launcher.
 
 ### Startup
 
@@ -102,7 +103,7 @@ The launcher reads `.env.local`. Standalone database scripts and direct .NET com
 npm run dev
 ```
 
-Open [Chat](http://127.0.0.1:3000/) or [Products](http://127.0.0.1:3000/product). The [launcher](../scripts/serve.mjs) waits for both APIs before starting Vite. Stop all three processes with `Ctrl+C`. Restart after changing C# or service configuration.
+Open [Chat](http://127.0.0.1:3000/) or [Products](http://127.0.0.1:3000/product). The [launcher](../scripts/serve.mts) waits for both APIs before starting Vite. Stop all three processes with `Ctrl+C`. Restart after changing C# or service configuration.
 
 To preview the production frontend from `dist/` with both local APIs, stop the development server first.
 
@@ -125,7 +126,10 @@ dotnet run --project backend/PlaywrightWorker.Tests -c Release
 dotnet run --project backend/AiAvatar.Backend.Tests -c Release
 ```
 
-After the first local startup, `npm run check:db` checks integrity, foreign keys, and the eight tracker tables in read-only mode. `npm run smoke:db` exercises writes on a temporary copy. Stop active writers before the copy.
+After the first local startup on Windows, both npm commands run the [C# database verifier](../backend/Api/Data/DatabaseVerifier.cs) from the repository root and open the tracker database read-only.
+
+- `npm run check:db` runs `ScheduleManager.exe check-db` to check integrity, foreign keys, and row counts for the eight tracker tables.
+- `npm run smoke:db` runs `ScheduleManager.exe smoke-db` to create a temporary SQLite backup including committed WAL changes. It saves a test product, source, and price on that copy, checks the result and foreign keys, then removes the copy.
 
 For an integrated Windows check, stop the local app and ensure the tracker database and Firefox are present.
 
@@ -134,7 +138,7 @@ dotnet build backend/Api -c Release
 .\backend\Api\bin\Release\net11.0\ScheduleManager.exe verify
 ```
 
-The [verifier](../backend/Api/ProjectVerifier.cs) checks the worker, runs the worker and tracker tests, checks the database, builds the local frontend, checks TypeScript, and inspects task ownership and launcher compatibility. Run the AI tests, frontend tests, and demo build separately.
+The [verifier](../backend/Api/ProjectVerifier.cs) checks the worker, runs the worker and tracker tests, checks the database, builds the local frontend, checks TypeScript, and verifies that any installed task belongs to the current user and uses the [.NET 11 launcher](pricewatch.md#how-windows-runs-the-task). Run the AI tests, frontend tests, and demo build separately.
 
 ## Troubleshooting
 

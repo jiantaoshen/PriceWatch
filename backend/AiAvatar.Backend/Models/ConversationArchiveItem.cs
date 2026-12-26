@@ -7,3 +7,5 @@ public sealed record ConversationArchiveItem(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
     int MessageCount);
+
+public sealed record ConversationArchivePage(int Page, IReadOnlyList<ConversationArchiveItem> Items, bool HasNext);

@@ -15,14 +15,11 @@ public sealed class ConversationContextPolicy
     private readonly ChatModelOptions _model;
     private readonly int _systemPromptTokens;
 
-    public ConversationContextPolicy(
-        IOptions<ChatModelOptions> modelOptions,
-        IOptions<CharacterOptions> characterOptions)
+    public ConversationContextPolicy(IOptions<ChatModelOptions> modelOptions)
     {
         _model = modelOptions.Value;
 
-        var systemPrompt = AvatarSystemPrompt.Build(characterOptions.Value);
-        _systemPromptTokens = EstimateConservativeTextTokens(systemPrompt) + MessageFramingReserveTokens;
+        _systemPromptTokens = EstimateConservativeTextTokens(_model.SystemPrompt) + MessageFramingReserveTokens;
 
         if (ConversationMessageBudgetTokens <= 0)
         {

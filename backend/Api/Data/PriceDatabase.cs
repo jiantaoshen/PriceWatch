@@ -24,7 +24,11 @@ internal static class PriceDatabase
             }
 
             try { File.Move(temporary, path, overwrite: false); }
-            catch (IOException) when (File.Exists(path)) { /* Another instance initialized it. */ }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Another instance published its database first. Keep it and discard our temporary file.
+                return;
+            }
         }
         finally
         {
