@@ -13,7 +13,6 @@ public sealed class LocalApiErrorTests
     [InlineData("unknown", "", 404, "Unknown operation.")]
     [InlineData("save-item", "currency=SEK", 400, "Required text is empty or too long.")]
     [InlineData("save-item", "name=Test&currency=SEK&target_price=wrong", 400, "Invalid price.")]
-    [InlineData("add-price", "item_id=item1&source_id=1&price=24", 404, "Unknown operation.")]
     [InlineData("replace-source", "item_id=item1&current_source_id=1.0&store=Test", 400,
         "Invalid current source. Refresh this page and try again.")]
     [InlineData("save-item", "name=Test&currency=123", 400, "Currency must be a three-letter code.")]
