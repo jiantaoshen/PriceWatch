@@ -7,6 +7,33 @@ namespace PriceWatch.PlaywrightWorker.Tests;
 public class GuardedRoutesTests
 {
     [Theory]
+    [InlineData(200, "text/markdown; charset=utf-8", "ok")]
+    [InlineData(200, "text/html", null)]
+    [InlineData(403, "text/markdown", null)]
+    [InlineData(302, "text/markdown", null)]
+    public async Task MarkdownRequiresSuccessAndNeverFollowsRedirects(int status, string type, string? expected)
+    {
+        var fixture = new RouteFixture();
+        fixture.Enqueue(status, new() { ["content-type"] = type, ["location"] = "https://other.example/" });
+
+        Assert.Equal(expected, await fixture.Routes.GetMarkdownAsync("https://www.apotea.se/drops.md"));
+        Assert.Equal(["www.apotea.se"], fixture.DnsLookups);
+        var request = Assert.Single(fixture.Fetches);
+        Assert.Equal(0, request.MaxRedirects);
+        Assert.Equal("text/markdown", request.Headers["Accept"]);
+        Assert.Equal(1, fixture.Disposed);
+    }
+
+    [Fact]
+    public async Task MarkdownRejectsPrivateTargetsBeforeFetching()
+    {
+        var fixture = new RouteFixture();
+        await Assert.ThrowsAsync<UnsafeNetworkTargetException>(() =>
+            fixture.Routes.GetMarkdownAsync("http://127.0.0.1/product.md"));
+        Assert.Empty(fixture.Fetches);
+    }
+
+    [Theory]
     [InlineData("http://127.0.0.1/admin")]
     [InlineData("http://192.168.1.1/")]
     [InlineData("file:///etc/passwd")]

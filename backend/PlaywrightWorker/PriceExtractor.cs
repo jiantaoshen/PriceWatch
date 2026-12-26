@@ -16,11 +16,21 @@ internal static partial class PriceExtractor
 
     private static readonly string[] IdentifierFields = ["productID", "sku", "mpn"];
 
-    public static async Task<(double? Price, string? Method)> ExtractAsync(IPage page, string name, string url)
+    public static async Task<(double? Price, string? Method)> ExtractAsync(
+        IPage? page, string name, Uri target, Func<string, Task<string?>>? getMarkdown)
     {
-        var scripts = await page.Locator("script[type=\"application/ld+json\"]").AllTextContentsAsync();
-        if (ExtractJsonLd(scripts, name, url) is double structured)
-            return (structured, "json-ld");
+        if (page is not null)
+        {
+            var scripts = await page.Locator("script[type=\"application/ld+json\"]").AllTextContentsAsync();
+            if (ExtractJsonLd(scripts, name, target.OriginalString) is double structured && structured > 0)
+                return (structured, "json-ld");
+        }
+
+        if (IsApotea(target))
+            return await ExtractApoteaFallbackAsync(page, target, getMarkdown);
+
+        if (page is null)
+            return (null, null);
 
         foreach (var selector in MetaSelectors)
         {
@@ -38,6 +48,68 @@ internal static partial class PriceExtractor
             }
         }
         return (null, null);
+    }
+
+    private static bool IsApotea(Uri target) => target.IdnHost.TrimEnd('.') is "apotea.se" or "www.apotea.se";
+
+    private static async Task<(double? Price, string? Method)> ExtractApoteaFallbackAsync(
+        IPage? page, Uri target, Func<string, Task<string?>>? getMarkdown)
+    {
+        if (getMarkdown is not null && ApoteaProductUrl(target) is { } productUrl)
+        {
+            try
+            {
+                var markdown = await getMarkdown(productUrl + ".md");
+                if (markdown is not null && ExtractApoteaMarkdown(markdown, productUrl) is double amount)
+                    return (amount, "markdown");
+            }
+            catch (Exception error) when (error is PlaywrightException or TimeoutException)
+            {
+                Console.Error.WriteLine($"Apotea Markdown request failed: {error.GetType().Name}.");
+            }
+        }
+
+        if (page is null)
+            return (null, null);
+
+        var prices = await page.Locator("#price-info > span.price:visible").AllInnerTextsAsync();
+        return ParsePrice(prices.FirstOrDefault()) is double price ? (price, "html") : (null, null);
+    }
+
+    // Apotea publishes the same product price at /{slug}.md (https://www.apotea.se/llms.txt).
+    internal static string? ApoteaProductUrl(Uri target)
+    {
+        var path = target.AbsolutePath.TrimEnd('/');
+        if (!IsApotea(target) || path.Length < 2 || path.AsSpan(1).Contains('/'))
+            return null;
+        return "https://www.apotea.se" + path;
+    }
+
+    internal static double? ExtractApoteaMarkdown(string markdown, string productUrl)
+    {
+        using var reader = new StringReader(markdown);
+        if (reader.ReadLine() != "---")
+            return null;
+
+        var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.ReadLine() is { } line)
+        {
+            if (line == "---")
+            {
+                if (fields.GetValueOrDefault("type") != "\"product\"" ||
+                    fields.GetValueOrDefault("currency") != "\"SEK\"" ||
+                    fields.GetValueOrDefault("url") != $"\"{productUrl}\"")
+                    return null;
+
+                return double.TryParse(fields.GetValueOrDefault("price"), NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var price) && double.IsFinite(price) && price > 0 ? price : null;
+            }
+
+            var separator = line.IndexOf(':');
+            if (separator > 0 && !fields.TryAdd(line[..separator], line[(separator + 1)..].Trim()))
+                return null;
+        }
+        return null;
     }
 
     internal static double? ExtractJsonLd(IEnumerable<string> scripts, string name, string url)
