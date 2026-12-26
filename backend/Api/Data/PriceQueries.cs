@@ -118,9 +118,8 @@ internal sealed class PriceQueries(SqliteStore db)
               WHERE bs.best_price_state_id=b.id
                 AND ABS(CAST(h.unit_price AS REAL)-CAST(b.unit_price AS REAL))<0.000001
             )
-            ORDER BY b.recorded_at DESC,b.id DESC LIMIT 80
+            ORDER BY b.recorded_at,b.id
             """, parameter);
-        history.Reverse();
         return new(item, sources, archived, history);
     }
 

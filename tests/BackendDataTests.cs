@@ -7,6 +7,25 @@ namespace PriceWatch.Scheduler.Tests;
 public class BackendDataTests
 {
     [Fact]
+    public void ItemChartIncludesAllEligibleBestPricesInTimeOrder()
+    {
+        using var fixture = new TestDatabase();
+        for (var index = 0; index < 83; index++)
+        {
+            var run = $"chart-{index}";
+            fixture.RegisterRun(run);
+            fixture.Save(100 + index, run, DateTimeOffset.UnixEpoch.AddDays(index).ToString("O"));
+        }
+        fixture.Db.Execute("UPDATE scrape_results SET review_status='Rejected',reviewed_at='now' WHERE run_id='chart-1'");
+
+        var history = new PriceQueries(fixture.Db).Item("item1")!.BestHistory;
+        Assert.Equal(82, history.Count);
+        Assert.Equal("100.000000", history[0]["unit_price"]);
+        Assert.Equal("102.000000", history[1]["unit_price"]);
+        Assert.Equal("182.000000", history[^1]["unit_price"]);
+    }
+
+    [Fact]
     public void ChatRetryCreatesOneTrackedItemAndSourceAndCannotOverwriteAnItem()
     {
         using var fixture = new TestDatabase();

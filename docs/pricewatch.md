@@ -11,6 +11,8 @@ Use **Products** to record what you want to buy, where to check it, and how much
 3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL archives the previous source and keeps its history.
 4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to compare its **Lowest Price History** chart with the individual observations under **Recent Price History**.
 
+**Lowest Price History** shows the complete history of eligible lowest unit prices. The line steps when the price changes. Hover over the chart to see the timestamp and unit price. The dashed line marks your current target per unit.
+
 ### Compare equivalent quantities
 
 Enter the target for the entire package. PriceWatch divides the target and each future scraped price by **Comparison Quantity**. Use the same unit across packages you want to compare.

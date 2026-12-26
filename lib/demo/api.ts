@@ -37,7 +37,7 @@ function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSum
     },
     sources,
     archivedSources: product.sources.filter((source) => Boolean(source.archived_at)),
-    bestHistory: valid.slice(0, 80).reverse(),
+    bestHistory: valid.reverse(),
   };
 }
 

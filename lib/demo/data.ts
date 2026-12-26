@@ -21,6 +21,7 @@ type Sample = {
   store: string;
   target: number;
   prices: (number | null)[];
+  daysAgo?: number[];
   quantity?: number;
   unit?: string;
   archived?: boolean;
@@ -29,7 +30,11 @@ type Sample = {
 
 const samples: Sample[] = [
   { ...catalog.coffee, prices: [119, 129, 139, 125, 145] },
-  { ...catalog.headphones, prices: [1499, 1399, 1499, 1599, 1699] },
+  {
+    ...catalog.headphones,
+    prices: [1499, 1399, 1499, 1599, 1699, 1549, 1799, 1699, 1899],
+    daysAgo: [1, 3, 5, 7, 9, 22, 46, 75, 120],
+  },
   { ...catalog.keyboard, prices: [99, 949, 979, 979, 999], suspicious: true },
   { ...catalog.monitor, prices: [2499, 2699, null, 2799, 2899] },
   { ...catalog.lamp, prices: [449, 449, 479, 499, 499] },
@@ -50,7 +55,7 @@ export const products = new Map<string, DemoProduct>(samples.map((sample) => {
     const flagged = suspicious && index === 0;
     return [{
       id: `${id}-price-${index}`, source_id: sourceId, store, price, quantity,
-      unit_price: price / quantity, recorded_at: sampleTime((archived ? 12 : 1) + index * 2),
+      unit_price: price / quantity, recorded_at: sampleTime(sample.daysAgo?.[index] ?? (archived ? 12 : 1) + index * 2),
       origin: "Scraped", result_status: flagged ? "Suspicious" : "Success",
       suspicious_reason: flagged ? "Price dropped more than 80% from the previous observation." : null,
       excluded: 0, excluded_at: null,

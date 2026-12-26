@@ -14,8 +14,25 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
   const chat = await vite.ssrLoadModule("/features/chat/api.ts") as typeof import("../../features/chat/api.ts");
   const schedule = await vite.ssrLoadModule("/features/schedule/api.ts") as typeof import("../../features/schedule/api.ts");
   const { api } = await vite.ssrLoadModule("/lib/api.ts") as typeof import("../../lib/api.ts");
-  return { chat, schedule, api };
+  return { chat, schedule, api, vite };
 }
+
+test("demo chart keeps all eligible prices beyond 80 observations in chronological order", async (t) => {
+  const { api, vite } = await loadApis(t, "demo");
+  const { products } = await vite.ssrLoadModule("/lib/demo/data.ts") as typeof import("../../lib/demo/data.ts");
+  const { history } = products.get("coffee")!;
+  const [sample] = history;
+  history.splice(0, history.length, ...Array.from({ length: 83 }, (_, index) => ({
+    ...sample, id: String(index), recorded_at: new Date(Date.UTC(2026, 9, 1 - index)).toISOString(),
+    unit_price: 100 + index, excluded: index === 81 ? 1 : 0,
+  })));
+  const { bestHistory } = await api<import("../../features/products/types.ts").ItemDetails>("/api/items/coffee");
+  assert.equal(bestHistory.length, 82);
+  assert.equal(bestHistory[0].unit_price, 182);
+  assert.equal(bestHistory[1].unit_price, 180);
+  assert.equal(bestHistory.at(-1)?.unit_price, 100);
+  assert.equal(history[0].unit_price, 100);
+});
 
 test("demo chat and schedule are read-only and make no HTTP requests", async (t) => {
   const { chat, schedule, api } = await loadApis(t, "demo");
