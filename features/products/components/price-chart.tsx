@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { EmptyState } from "@/components/ui/feedback";
@@ -8,6 +9,7 @@ import { money, time } from "@/lib/format";
 
 type PriceChartProps = {
   points: PricePoint[];
+  currentPrice: Product["current_unit_price"];
   target: Product["target_unit_price"];
   currency: string;
 };
@@ -22,11 +24,12 @@ const yearTick = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numer
 const timeTick = new Intl.DateTimeFormat("sv-SE", { hour: "2-digit", minute: "2-digit" });
 const priceTick = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
 
-export function PriceChart({ points, target, currency }: PriceChartProps) {
-  const data = priceSeries(points);
-  const latest = data.at(-1);
+export function PriceChart({ points, currentPrice, target, currency }: PriceChartProps) {
+  const [now] = useState(Date.now);
+  const { data, latest } = priceSeries(points, currentPrice, now);
+  const end = data.at(-1);
   const targetPrice = target != null && Number.isFinite(Number(target)) ? Number(target) : null;
-  const duration = latest ? latest.timestamp - data[0].timestamp : 0;
+  const duration = end ? end.timestamp - data[0].timestamp : 0;
   const tickFormat = duration >= 365 * 86_400_000 ? yearTick
     : duration > 0 && duration < 86_400_000 ? timeTick : dateTick;
 
@@ -46,7 +49,7 @@ export function PriceChart({ points, target, currency }: PriceChartProps) {
                 scale="time"
                 domain={["dataMin", "dataMax"]}
                 ticks={duration === 0 ? [latest.timestamp] : undefined}
-                tickFormatter={tickFormat.format}
+                tickFormatter={(timestamp: number) => timestamp > latest.timestamp ? "Today" : tickFormat.format(timestamp)}
                 tickLine={false}
                 axisLine={false}
                 tickMargin={10}
@@ -64,7 +67,9 @@ export function PriceChart({ points, target, currency }: PriceChartProps) {
               <ChartTooltip
                 content={
                   <ChartTooltipContent
-                    labelFormatter={(label) => time(new Date(Number(label)))}
+                    labelFormatter={(label) => Number(label) > latest.timestamp
+                      ? `Last recorded: ${time(new Date(latest.timestamp))}`
+                      : time(new Date(Number(label)))}
                     formatter={(value) => money(value, currency)}
                   />
                 }

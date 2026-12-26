@@ -18,14 +18,34 @@ test("the chart keeps the full history and skips malformed observations without 
     point(now, "invalid"),
     point(now, 12),
   ];
-  assert.deepEqual(priceSeries(history), [
+  assert.deepEqual(priceSeries(history, 12, now).data, [
     { timestamp: first, price: 15.25 },
     { timestamp: now, price: 12 },
   ]);
 });
 
-test("the chart keeps a lone old price and handles empty history", () => {
+test("a single unchanged price draws a horizontal line without adding a real observation", () => {
   const timestamp = now - 365 * day;
-  assert.deepEqual(priceSeries([point(timestamp, 12)]), [{ timestamp, price: 12 }]);
-  assert.deepEqual(priceSeries([]), []);
+  const history = [point(timestamp, "12.000000")];
+  const { data, latest } = priceSeries(history, 12, now);
+  assert.deepEqual(data, [{ timestamp, price: 12 }, { timestamp: now, price: 12 }]);
+  assert.deepEqual(latest, { timestamp, price: 12 });
+  assert.deepEqual(history, [point(timestamp, "12.000000")]);
+});
+
+test("only the final price extends to today after a price change", () => {
+  const history = [point(now - 90 * day, 15), point(now - day, 10)];
+  assert.deepEqual(priceSeries(history, "10.000000", now).data, [
+    { timestamp: now - 90 * day, price: 15 },
+    { timestamp: now - day, price: 10 },
+    { timestamp: now, price: 10 },
+  ]);
+});
+
+test("empty, inactive, mismatched and future history gets no extension", () => {
+  const history = [point(now - day, 12)];
+  assert.deepEqual(priceSeries([], 12, now).data, []);
+  assert.equal(priceSeries(history, null, now).data.length, 1);
+  assert.equal(priceSeries(history, 10, now).data.length, 1);
+  assert.equal(priceSeries([point(now + day, 12)], 12, now).data.length, 1);
 });
