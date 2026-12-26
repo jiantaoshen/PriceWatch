@@ -23,7 +23,8 @@ internal static class PriceAlerts
         // Keep the unique event claim committed before submitting to the desktop.
         var pending = db.InTransaction(() => candidates.Where(candidate => db.Execute("""
             INSERT OR IGNORE INTO price_alert_events(item_id,best_price_state_id,price,target_price,status,created_at)
-            VALUES ($item,$id,$price,$target,'Pending',$now)
+            SELECT item_id,id,$price,$target,'Pending',$now
+            FROM best_price_states WHERE item_id=$item AND id=$id
             """, ("$item", candidate.ItemId), ("$id", candidate.Id), ("$price", candidate.Item.Price),
             ("$target", candidate.Item.Target), ("$now", SqliteStore.Now())) == 1).ToArray());
         if (pending.Length == 0)
@@ -44,9 +45,9 @@ internal static class PriceAlerts
             {
                 db.Execute("""
                     UPDATE price_alert_events SET status=$status,sent_at=$sent,error=$error
-                    WHERE best_price_state_id=$id AND status='Pending'
+                    WHERE item_id=$item AND best_price_state_id=$id AND status='Pending'
                     """, ("$status", error is null ? "Sent" : "Failed"), ("$sent", sentAt), ("$error", error),
-                    ("$id", candidate.Id));
+                    ("$item", candidate.ItemId), ("$id", candidate.Id));
             }
             return error is null ? pending.Length : 0;
         });

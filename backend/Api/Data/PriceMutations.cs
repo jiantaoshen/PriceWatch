@@ -24,6 +24,7 @@ internal sealed partial class PriceMutations(SqliteStore db)
     public MutationResult Apply(string operation, IFormCollection form) => Mutate(() => operation switch
     {
         "save-item" => SaveItem(form),
+        "delete-item" => DeleteItem(form),
         "archive-item" => SetArchived(form, true),
         "restore-item" => SetArchived(form, false),
         "add-source" => AddSource(form, null),

@@ -19,6 +19,9 @@ public sealed class LocalApiErrorTests
     [InlineData("save-item", "name=Test&currency=123", 400, "Currency must be a three-letter code.")]
     [InlineData("save-item", "name=Test&currency=SEK&id=missing", 404, "Item not found.")]
     [InlineData("archive-item", "id=missing", 404, "Item not found.")]
+    [InlineData("delete-item", "id=missing", 404, "Item not found.")]
+    [InlineData("delete-item", "id=", 400, "Invalid item ID.")]
+    [InlineData("delete-item", "id=item1&id=other", 400, "Invalid item ID.")]
     [InlineData("archive-source", "item_id=item1&source_id=999", 404, "Source not found.")]
     [InlineData("save-item", "name=Test&currency=SEK&id=item1&current_source_id=999", 409,
         "The current source changed. Refresh this page and try again.")]

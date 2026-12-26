@@ -1,12 +1,16 @@
-import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { MutationForm } from "@/components/mutation-form";
 import { Button, ButtonRow } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { ItemDetails, Product, ItemSource } from "@/features/products/types";
 import { text } from "@/lib/format";
+import { isDemo } from "@/lib/mode";
 
 type Props = Pick<ItemDetails, "item" | "sources"> & { id: string };
 
@@ -146,13 +150,45 @@ export function AddItemPanel() {
   );
 }
 
+function DeleteProductDialog({ item }: { item: Product }) {
+  const [pending, setPending] = useState(false);
+
+  return (
+    <Dialog onOpenChange={(_, event) => { if (pending) event.cancel(); }}>
+      <DialogTrigger render={<Button type="button" variant="destructive" size="compact" className="sm:ml-auto" />}>
+        <Trash2 aria-hidden="true" className="size-4" />
+        Delete
+      </DialogTrigger>
+      <DialogContent showCloseButton={false} className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-6">
+        <DialogHeader className="gap-3">
+          <DialogTitle>Delete product?</DialogTitle>
+          <DialogDescription className="wrap-anywhere">
+            This will permanently delete <strong>{item.name}</strong> and all its active and archived sources,
+            scrape results, price history, lowest price records and alerts. This cannot be undone.
+            {isDemo && " The demo resets when you refresh the page."}
+          </DialogDescription>
+        </DialogHeader>
+        <MutationForm endpoint="/api/mutations/delete-item" onPendingChange={setPending} className="mt-6 grid gap-3">
+          <input type="hidden" name="id" value={item.id} />
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="secondary-outline" disabled={pending} />}>
+              Cancel
+            </DialogClose>
+            <Button type="submit" variant="destructive" disabled={pending}>Delete Product</Button>
+          </DialogFooter>
+        </MutationForm>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function ItemForm({ id, item, sources }: Props) {
   const hasMultipleSources = sources.length > 1;
   const currentSource = sources.length === 1 ? sources[0] : undefined;
 
   return (
     <ItemFormPanel title="Item Settings" summary={text(currentSource?.store)}>
-      <MutationForm className="flex flex-col gap-3" endpoint="/api/mutations/save-item">
+      <MutationForm id="save-item-form" className="flex flex-col gap-3" endpoint="/api/mutations/save-item">
         <input type="hidden" name="id" value={id} />
         <ItemFields item={item} />
 
@@ -164,18 +200,19 @@ export function ItemForm({ id, item, sources }: Props) {
             <SourceFields currentSource={currentSource} />
           </>
         )}
-
-        <ButtonRow>
-          <Button type="submit" variant="brand" size="compact" disabled={Boolean(item.archived_at)}>
-            Save Changes
-          </Button>
-          {!item.archived_at && (
-            <Button type="submit" variant="destructive-outline" size="compact" form="archive-item-form">
-              Archive Item
-            </Button>
-          )}
-        </ButtonRow>
       </MutationForm>
+
+      <ButtonRow className="mt-3">
+        <Button type="submit" variant="brand" size="compact" form="save-item-form" disabled={Boolean(item.archived_at)}>
+          Save Changes
+        </Button>
+        {!item.archived_at && (
+          <Button type="submit" variant="secondary-outline" size="compact" form="archive-item-form">
+            Archive Item
+          </Button>
+        )}
+        <DeleteProductDialog item={item} />
+      </ButtonRow>
 
       {!item.archived_at && (
         <MutationForm id="archive-item-form" endpoint="/api/mutations/archive-item">

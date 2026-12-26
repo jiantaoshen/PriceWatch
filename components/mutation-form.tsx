@@ -6,9 +6,12 @@ import { isDemo } from "@/lib/mode";
 import { Alert } from "@/components/ui/feedback";
 import { MutedText } from "@/components/ui/typography";
 
-type Props = Omit<ComponentProps<"form">, "action" | "method" | "onSubmit"> & { endpoint: string };
+type Props = Omit<ComponentProps<"form">, "action" | "method" | "onSubmit"> & {
+  endpoint: string;
+  onPendingChange?: (pending: boolean) => void;
+};
 
-export function MutationForm({ endpoint, children, ...props }: Props) {
+export function MutationForm({ endpoint, children, onPendingChange, ...props }: Props) {
   const navigate = useNavigate();
   const submitting = useRef(false);
   const [pending, setPending] = useState(false);
@@ -19,6 +22,7 @@ export function MutationForm({ endpoint, children, ...props }: Props) {
     if (submitting.current) return;
     submitting.current = true;
     setPending(true);
+    onPendingChange?.(true);
     setError("");
     const payload = new URLSearchParams();
     for (const [key, value] of new FormData(event.currentTarget)) {
@@ -40,6 +44,7 @@ export function MutationForm({ endpoint, children, ...props }: Props) {
     }
     submitting.current = false;
     setPending(false);
+    onPendingChange?.(false);
   }
 
   return (

@@ -17,9 +17,11 @@ Use **Products** to record what you want to buy, where to check it, and how much
 
 Enter the target for the entire listing. For example, a 500 g bag of coffee listed at 119 SEK is below a target of 120 SEK. If the package changes, update the store or URL in **Item Settings** and review the target. If both stay the same, the local API supports replacing the source through `replace-source`. Earlier observations keep their original prices.
 
-### Archive and restore
+### Archive, restore or delete
 
 The editor manages one current source per product. Archived sources retain history and no longer contribute to the current best price. **Archive Item** pauses automatic checks and alerts. If a browser check is already in progress, PriceWatch discards the result while the item is archived. To resume checks, open **Archived**, select the item, and choose **Restore item**. The next run includes it if its active source has a URL.
+
+To permanently remove an active or archived product, open **Item Settings**, choose **Delete**, then confirm with **Delete Product**. This removes the product, its active and archived sources, scrape results, price history, lowest price records and alerts in one transaction. Shared scrape runs keep their original totals, so a run may show fewer details than its totals indicate. **Cancel** leaves the product unchanged.
 
 The local API also supports restoring a source, replacing the current source with an archived one, recording a manual price, and excluding a suspicious price. These operations remain in [PriceMutations](../backend/Api/Data/PriceMutations.cs). The current item page has no buttons for them. Restoring a source leaves the item's archive status unchanged. Manual prices do not send desktop alerts.
 

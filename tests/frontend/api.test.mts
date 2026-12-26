@@ -55,6 +55,24 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   assert.equal(restored.sources[0].id, replaced.sources[0].id);
 });
 
+test("demo deletion removes only the selected product, its alerts and its run details", async (t) => {
+  const { api } = await loadApis(t, "demo");
+  const run = () => api<import("../../features/runs/types.ts").RunsData>("/api/runs?id=sample-run-1");
+  const alerts = () => api<{ items: { id: string }[] }>("/api/notifications");
+  const before = await run();
+  const notifications = await alerts();
+  const options = { method: "POST", body: new URLSearchParams({ id: "coffee" }) };
+  await api("/api/mutations/archive-item", options);
+  assert.deepEqual(await api("/api/mutations/delete-item", options), { redirect: "/product" });
+  await assert.rejects(api("/api/items/coffee"), /Item not found/);
+  await assert.rejects(api("/api/items/coffee/history"), /Item not found/);
+  await assert.rejects(api("/api/mutations/delete-item", options), /Item not found/);
+  const after = await run();
+  assert.deepEqual(after.runs, before.runs);
+  assert.deepEqual(after.results?.items, before.results!.items.filter(({ id }) => id !== "coffee-result-0"));
+  assert.deepEqual((await alerts()).items, notifications.items.filter(({ id }) => id !== "coffee-alert"));
+});
+
 test("demo chart keeps all eligible prices beyond 80 observations in chronological order", async (t) => {
   const { api, vite } = await loadApis(t, "demo");
   const { products } = await vite.ssrLoadModule("/lib/demo/data.ts") as typeof import("../../lib/demo/data.ts");

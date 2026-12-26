@@ -178,15 +178,17 @@ public class ScrapeRunnerTests
         Assert.Equal("50.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
     }
 
-    [Fact]
-    public async Task ArchivingDuringFetchDiscardsTheQuoteAndSuppressesAlerts()
+    [Theory]
+    [InlineData("archive-item")]
+    [InlineData("delete-item")]
+    public async Task ArchivingOrDeletingDuringFetchDiscardsTheQuoteAndSuppressesAlerts(string operation)
     {
         using var fixture = new TestDatabase();
         fixture.Db.Execute("UPDATE tracked_items SET target_price='100'");
         var runner = new ScrapeRunner((_, _) =>
         {
             var form = new FormCollection(new() { ["id"] = "item1" });
-            Assert.IsType<MutationSucceeded>(new PriceMutations(fixture.Db).Apply("archive-item", form).Value);
+            Assert.IsType<MutationSucceeded>(new PriceMutations(fixture.Db).Apply(operation, form).Value);
             return Completed(new ScrapeResult("item1", 1, true, 50, null, null));
         }, _ => throw new InvalidOperationException("Unexpected notification"));
 

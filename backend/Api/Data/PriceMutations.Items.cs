@@ -139,6 +139,26 @@ internal sealed partial class PriceMutations
         return Detail(item);
     }
 
+    private MutationResult DeleteItem(IFormCollection form)
+    {
+        if (form["id"].Count != 1 || Required(form, "id") is not { } id || id != Value(form, "id"))
+            return new InvalidMutation("Invalid item ID.");
+
+        var item = ("$item", id);
+        // Runs are shared. Delete only this item's records, children first, inside Mutate's transaction.
+        db.Execute("""
+            DELETE FROM price_alert_events WHERE item_id=$item;
+            DELETE FROM best_price_state_sources WHERE item_id=$item;
+            DELETE FROM best_price_states WHERE item_id=$item;
+            DELETE FROM price_history WHERE item_id=$item;
+            DELETE FROM scrape_results WHERE item_id=$item;
+            DELETE FROM item_sources WHERE item_id=$item;
+            """, item);
+        if (db.Execute("DELETE FROM tracked_items WHERE id=$item", item) == 0)
+            return new MutationNotFound("Item not found.");
+        return new MutationSucceeded(id, "/product");
+    }
+
     private MutationResult SetArchived(IFormCollection form, bool archived)
     {
         if (Required(form, "id") is not { } id) return InvalidText;

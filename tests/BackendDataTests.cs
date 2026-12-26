@@ -131,6 +131,64 @@ public class BackendDataTests
     }
 
     [Fact]
+    public void DeleteArchivedProductRemovesItsEntireHistoryAndPreservesOtherProductsInTheSameRun()
+    {
+        using var fixture = new TestDatabase();
+        var db = fixture.Db;
+        fixture.SetBaseline();
+        fixture.Save(119);
+        db.Execute("""
+            UPDATE tracked_items SET archived_at='now' WHERE id='item1';
+            UPDATE item_sources SET archived_at='now' WHERE id=1;
+            INSERT INTO tracked_items(id,item_type,name,currency,created_at,updated_at)
+            VALUES ('other','Product','Other','SEK','now','now');
+            INSERT INTO item_sources(id,item_id,store,created_at,updated_at)
+            VALUES (2,'other','Other Shop','now','now'),(3,'item1','New Shop','now','now');
+            UPDATE scrape_runs SET total_items=2,successful=2,status='Success' WHERE id='run1';
+            """);
+        var other = fixture.Job with { ItemId = "other", SourceId = 2 };
+        db.InTransaction(() => new PriceStore(db).Save("run1", other, new("other", 2, true, 110, null, TestDatabase.Observed)));
+        db.Execute("""
+            INSERT INTO price_alert_events(item_id,best_price_state_id,price,target_price,status,created_at)
+            SELECT item_id,id,price,'120','Sent','now' FROM best_price_states
+            """);
+        Assert.Equal(2L, db.Scalar("SELECT COUNT(*) FROM price_alert_events"));
+
+        var form = new FormCollection(new() { ["id"] = "item1" });
+        var mutations = new PriceMutations(db);
+        var deleted = Assert.IsType<MutationSucceeded>(mutations.Apply("delete-item", form).Value);
+        Assert.Equal("/product", deleted.Redirect);
+        Assert.IsType<MutationNotFound>(mutations.Apply("delete-item", form).Value);
+        Assert.Equal("other", Assert.Single(db.Rows("SELECT id FROM tracked_items"))["id"]);
+        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM item_sources"))["item_id"]);
+        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM price_history"))["item_id"]);
+        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM scrape_results"))["item_id"]);
+        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM best_price_states"))["item_id"]);
+        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM best_price_state_sources"))["item_id"]);
+        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM price_alert_events"))["item_id"]);
+        Assert.Equal(2L, db.Scalar("SELECT successful FROM scrape_runs WHERE id='run1'"));
+        Assert.Empty(db.Rows("PRAGMA foreign_key_check"));
+    }
+
+    [Fact]
+    public void FailedProductDeletionRollsBackDependentDeletes()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Save(119);
+        var db = fixture.Db;
+        db.Execute("""
+            CREATE TRIGGER reject_delete BEFORE DELETE ON tracked_items
+            BEGIN SELECT RAISE(ABORT, 'delete failed'); END;
+            """);
+        var form = new FormCollection(new() { ["id"] = "item1" });
+        Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => new PriceMutations(db).Apply("delete-item", form));
+        var product = new PriceQueries(db).Item("item1")!;
+        Assert.Single(product.Sources);
+        Assert.Single(product.BestHistory);
+        Assert.Single(db.Rows("SELECT p.id FROM price_history p JOIN scrape_results r ON r.id=p.scrape_result_id"));
+    }
+
+    [Fact]
     public void ProductAndSourceWritesKeepHistoryAndRollBackAStaleEdit()
     {
         using var fixture = new TestDatabase();

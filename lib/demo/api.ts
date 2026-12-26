@@ -91,7 +91,7 @@ function runList(params: URLSearchParams): RunsData {
     runs: paginate(runs.map(({ run }) => run), params.get("page")),
     stats: { total: runs.length, successful: runs[0].run.successful, failed: runs[0].run.failed, suspicious: runs[0].run.suspicious },
     selectedId: selected?.run.id,
-    results: selected && paginate(selected.results, params.get("resultsPage")),
+    results: selected && paginate([...selected.results.values()], params.get("resultsPage")),
   };
 }
 
@@ -143,6 +143,13 @@ function mutate(operation: string, form: URLSearchParams): string {
   switch (operation) {
     case "save-item":
       return saveItem(form);
+    case "delete-item": {
+      const { item } = findProduct(form.get("id") ?? "");
+      products.delete(item.id);
+      alerts.delete(item.id);
+      for (const { results } of runs) results.delete(item.id);
+      return "/product";
+    }
     case "archive-item":
     case "restore-item": {
       const { item } = findProduct(form.get("id") ?? "");
@@ -192,7 +199,7 @@ export function demoRequest(url: string, options?: RequestInit): unknown {
     case "runs":
       return runList(searchParams);
     case "notifications":
-      return paginate(alerts, searchParams.get("page"));
+      return paginate([...alerts.values()], searchParams.get("page"));
     default:
       throw new Error("Unknown demo request.");
   }

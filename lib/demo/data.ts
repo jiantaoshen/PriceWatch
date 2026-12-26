@@ -62,23 +62,23 @@ export const products = new Map<string, DemoProduct>(samples.map((sample) => {
   return [id, { item, sources: [source], history }];
 }));
 
-function summarizeRun(id: string, startedAt: string, results: ScrapeResult[]) {
+function summarizeRun(id: string, startedAt: string, results: (ScrapeResult & { itemId: string })[]) {
   const successful = results.filter((result) => result.result_status === "Success").length;
   const failed = results.filter((result) => result.result_status === "Failed").length;
   const suspicious = results.filter((result) => result.result_status === "Suspicious").length;
   return {
     run: { id, started_at: startedAt, finished_at: startedAt, total_items: results.length,
       status: failed ? "Partial" : "Success", successful, failed, suspicious },
-    results: results.sort((a, b) => String(a.name).localeCompare(String(b.name))),
+    results: new Map(results.sort((a, b) => a.name.localeCompare(b.name)).map(({ itemId, ...result }) => [itemId, result])),
   };
 }
 
 export const runs = [0, 1, 2].map((index) => {
   const startedAt = sampleTime(1 + index * 2);
-  const results: ScrapeResult[] = samples.filter((sample) => !sample.archived).map((sample) => {
+  const results = samples.filter((sample) => !sample.archived).map((sample) => {
     const observation = products.get(sample.id)?.history.find((price) => price.recorded_at === startedAt);
     return {
-      id: `${sample.id}-result-${index}`, name: sample.name, store: sample.store, observed_at: startedAt,
+      itemId: sample.id, id: `${sample.id}-result-${index}`, name: sample.name, store: sample.store, observed_at: startedAt,
       result_status: observation?.result_status ?? "Failed",
       scraped_price: observation?.price ?? null, error: observation ? null : "Product page timed out.",
       suspicious_reason: observation?.suspicious_reason ?? null,
@@ -87,12 +87,12 @@ export const runs = [0, 1, 2].map((index) => {
   return summarizeRun(`sample-run-${index + 1}`, startedAt, results);
 });
 
-export const alerts: PriceAlert[] = ["keyboard", "coffee", "lamp"].map((id) => {
+export const alerts = new Map<string, PriceAlert>(["keyboard", "coffee", "lamp"].map((id) => {
   const { item, history } = products.get(id)!;
   const { price, recorded_at } = history[0];
-  return {
+  return [id, {
     id: `${id}-alert`, name: item.name, currency: item.currency,
     price, target_price: item.target_price!, status: "Sent", error: null,
     created_at: recorded_at, sent_at: recorded_at,
-  };
-});
+  }];
+}));
