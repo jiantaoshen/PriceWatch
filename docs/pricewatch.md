@@ -2,30 +2,28 @@
 
 [Home](../README.md) · [Windows setup](setup.md#windows-app) · [Architecture](architecture.md)
 
-Use **Products** to record what you want to buy, where to check it, and how much you want to pay for the listed package. The local scraper checks active sources even when the website is closed. The static demo uses sample prices and resets edits on reload.
+Use **Products** to record what you want to buy, where to check it, and how much you want to pay for the listed package. The local scraper checks active products even when the website is closed. The static demo uses sample prices and resets edits on reload.
 
 ## Track a product
 
 1. Open **Products** and expand **Add Item**. Enter the product name, currency and optional target price.
-2. Enter a store and product URL for automatic checks. Select **Add**. New items with a source URL are eligible for the next check.
-3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL archives the previous source and keeps its history.
+2. Enter a store and product URL for automatic checks. Select **Add**. New items with a product URL are eligible for the next check.
+3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL clears the current price until the next successful check. The previous price and all historical prices remain available.
 4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to see its current price, the price before the most recent change, and the lowest price in its recorded history.
 
 **Lowest Price History** shows the complete history of lowest prices. The line steps when the price changes. If the last recorded price is still current, the line continues horizontally to **Today**. The dot marks the last actual record. Hover over the endpoint to see when that price was recorded. Archived items and items without a current price end at the last record. The dashed line marks your current target price.
 
 ### Track a package price
 
-Enter the target for the entire listing. For example, a 500 g bag of coffee listed at 119 SEK is below a target of 120 SEK. If the package changes, update the store or URL in **Item Settings** and review the target. If both stay the same, the local API supports replacing the source through `replace-source`. Earlier observations keep their original prices.
+Enter the target for the entire listing. For example, a 500 g bag of coffee listed at 119 SEK is below a target of 120 SEK. If the package changes, update the store or URL in **Item Settings** and review the target. Earlier observations keep their original prices.
 
 ### Archive, restore or delete
 
-The editor manages one current source per product. Archived sources retain history and no longer contribute to the current best price. **Archive Item** pauses automatic checks and alerts. If a browser check is already in progress, PriceWatch discards the result while the item is archived. To resume checks, open **Archived**, select the item, and choose **Restore item**. The next run includes it if its active source has a URL.
+**Archive Item** pauses automatic checks and alerts. If a browser check is already in progress, PriceWatch discards the result while the item is archived. To resume checks, open **Archived**, select the item, and choose **Restore item**. The next run includes it if it has a store and URL.
 
-To permanently remove an active or archived product, open **Item Settings**, choose **Delete**, then confirm with **Delete Product**. This removes the product, its active and archived sources, scrape results, price history, lowest price records and alerts in one transaction. Shared scrape runs keep their original totals, so a run may show fewer details than its totals indicate. **Cancel** leaves the product unchanged.
+To permanently remove an active or archived product, open **Item Settings**, choose **Delete**, then confirm with **Delete Product**. This removes the product, scrape results, price history, lowest price records and alerts in one transaction. Shared scrape runs keep their original totals, so a run may show fewer details than its totals indicate. **Cancel** leaves the product unchanged.
 
-The local API also supports restoring a source and replacing the current source with an archived one. The current item page has no buttons for these operations. Restoring a source leaves the item's archive status unchanged.
-
-The price card shows **—** for unavailable values, including the current price while a replacement source awaits its first successful check. The lowest price includes archived sources. Repeated prices preserve the previous price, and failed checks preserve all three values.
+The price card shows **—** for unavailable values, including the current price while a new listing awaits its first successful check. The lowest price includes prices from past listings. Repeated prices preserve the previous price, and failed checks preserve all three values.
 
 ## Schedule a check
 
@@ -64,18 +62,18 @@ The following example registers or updates a daily 09:00 task. The parser requir
 
 ## Understand scrape results
 
-[ScrapeRunner](../backend/Api/Scraping/ScrapeRunner.cs) selects products and sources that are both unarchived and have a source URL. With no eligible sources it exits without adding a run. Otherwise, open **Scrape runs** and select a run to see outcomes by source.
+[ScrapeRunner](../backend/Api/Scraping/ScrapeRunner.cs) selects unarchived products with a store and URL. If none qualify, it exits without adding a run. Open **Scrape runs** and select a run to see each product and the store at the time of the check. Changing the store or URL during a check discards the pending result.
 
-| Source result | What PriceWatch records |
+| Product result | What PriceWatch records |
 | --- | --- |
-| `Success` | A valid price enters history, updates the best-price calculation and can trigger a target-price alert regardless of the size of the change. |
+| `Success` | A valid price enters history, updates the price summary and can trigger a target-price alert regardless of the size of the change. |
 | `Failed` | The request failed, extraction failed, or the price was invalid or nonpositive. The result records the failure without adding a history price. |
 
-A completed run with successful and failed checks ends as `Partial`. A run with only failures ends as `Failed`. If the worker fails or times out, each source records the batch failure. `Worker returned no result` means a valid worker response omitted that source.
+A completed run with successful and failed checks ends as `Partial`. A run with only failures ends as `Failed`. If the worker fails or times out, each product records the batch failure. `Worker returned no result` means a valid worker response omitted that product.
 
-If processing stops before the summary is saved, PriceWatch tries to mark the run as `Failed` and record its finish time. It keeps committed prices and counts unfinished sources as failed, even when their individual results could not be saved. If SQLite also rejects the summary update, the run may still show `Running`. Check the scrape stderr log for both errors. Notification or logging failures after the summary is saved leave the recorded run status unchanged.
+If processing stops before the summary is saved, PriceWatch tries to mark the run as `Failed` and record its finish time. It keeps committed prices and counts unfinished checks as failed, even when their individual results could not be saved. If SQLite also rejects the summary update, the run may still show `Running`. Check the scrape stderr log for both errors. Notification or logging failures after the summary is saved leave the recorded run status unchanged.
 
-[PriceStore](../backend/Api/Data/PriceStore.cs) compares the latest recorded price from each active source to find the lowest price. Failed checks leave the last recorded price unchanged.
+[PriceStore](../backend/Api/Data/PriceStore.cs) updates the lifetime low on each successful check. The first successful price for a listing and subsequent price changes create chart points. Failed checks leave the last recorded price unchanged.
 
 ## Desktop notifications
 

@@ -7,12 +7,11 @@ internal static class DatabaseVerifier
 {
     private static readonly (string Table, string Count)[] RequiredTables =
     [
-        ("tracked_items", "SELECT COUNT(*) FROM tracked_items"),
-        ("item_sources", "SELECT COUNT(*) FROM item_sources"),
+        ("tracked_items", "SELECT COUNT(listing_revision) FROM tracked_items"),
         ("scrape_runs", "SELECT COUNT(*) FROM scrape_runs"),
-        ("scrape_results", "SELECT COUNT(*) FROM scrape_results"),
+        ("scrape_results", "SELECT COUNT(store) FROM scrape_results"),
         ("price_history", "SELECT COUNT(*) FROM price_history"),
-        ("best_price_states", "SELECT COUNT(source_id) FROM best_price_states"),
+        ("best_price_states", "SELECT COUNT(*) FROM best_price_states"),
         ("price_alert_events", "SELECT COUNT(*) FROM price_alert_events"),
     ];
 
@@ -70,19 +69,17 @@ internal static class DatabaseVerifier
         var name = $"Local smoke test {Guid.NewGuid():N}";
         var saved = mutations.Apply("save-item", new FormCollection(new()
         {
-            ["name"] = name, ["currency"] = "SEK", ["store"] = "Test source",
+            ["name"] = name, ["currency"] = "SEK", ["store"] = "Test shop", ["url"] = "https://example.invalid/",
         }));
         if (saved is not MutationSucceeded created)
             throw new InvalidOperationException("Smoke test product was rejected.");
         var item = created.ItemId;
-        if (db.Scalar("SELECT id FROM item_sources WHERE item_id=$item", ("$item", item)) is not long source)
-            throw new InvalidOperationException("Smoke test product insert/read failed.");
 
         // Exercise the real scrape persistence path on the copy, without a network request or notification.
         var run = Guid.NewGuid().ToString();
         var now = SqliteStore.Now();
-        var job = new ScrapeJob(item, source, name, "Test source", "https://example.invalid/");
-        var result = new ScrapeResult(item, source, true, 12.50, null, now);
+        var job = new ScrapeJob(item, 0, name, "Test shop", "https://example.invalid/");
+        var result = new ScrapeResult(item, true, 12.50, null, now);
         db.InTransaction(() =>
         {
             db.Execute("""

@@ -18,7 +18,7 @@ export function ItemPage() {
   const { id = "" } = useParams();
   const state = useProduct(id);
   if (!state?.data) return <LoadState error={state?.error} />;
-  const { item, sources, bestHistory } = state.data;
+  const { item, bestHistory } = state.data;
   const currency = text(item.currency);
   const prices = [
     { label: "Current price", value: item.current_price },
@@ -51,7 +51,7 @@ export function ItemPage() {
         </Alert>
       )}
 
-      <ItemForm id={id} item={item} sources={sources} />
+      <ItemForm id={id} item={item} />
 
       <Card variant="panel" render={<section />} aria-label="Price summary" className="px-2 sm:px-5">
         <dl className="grid grid-cols-3 divide-x divide-line">

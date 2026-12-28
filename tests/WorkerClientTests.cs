@@ -10,15 +10,14 @@ public class WorkerClientTests
     }
 
     [Fact]
-    public void CompletedBatchPreservesIndividualSourceFailures()
+    public void CompletedBatchPreservesIndividualProductFailures()
     {
         var result = WorkerClient.ParseResponse(0, """
-            {"results":[{"item_id":"item1","source_id":7,"ok":false,"error":"Price missing"}]}
+            {"results":[{"item_id":"item1","ok":false,"error":"Price missing"}]}
             """);
-        var source = Assert.Single(Assert.IsType<WorkerCompleted>(result.Value).Results);
-        Assert.Equal("item1", source.ItemId);
-        Assert.Equal(7, source.SourceId);
-        Assert.Equal("Price missing", source.Error);
+        var failure = Assert.Single(Assert.IsType<WorkerCompleted>(result.Value).Results);
+        Assert.Equal("item1", failure.ItemId);
+        Assert.Equal("Price missing", failure.Error);
     }
 
     [Theory]

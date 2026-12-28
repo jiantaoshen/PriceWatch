@@ -18,8 +18,8 @@ Open [PriceWatch](http://127.0.0.1:3000/). Follow the **Create a product** examp
 | Feature | Static demo | Local Windows app |
 | --- | --- | --- |
 | Chat | Explore three read-only product creation examples | Chat with a local model and create products with `newitem:` |
-| Products | Edit in-memory sample data | Save products, sources, targets, and history in SQLite |
-| Scrape runs | Inspect sample results | Review real checks and errors by source |
+| Products | Edit in-memory sample data | Save products, store details, targets, and history in SQLite |
+| Scrape runs | Inspect sample results | Review real checks and errors by product |
 | Notifications | Browse sample alerts | Test desktop notifications and review delivery history |
 | Schedule | Preview a weekly task with disabled controls | Install, edit, run, stop, disable, or remove a Windows task |
 
@@ -50,7 +50,7 @@ The launcher starts Vite and both APIs. Open [Chat](http://127.0.0.1:3000/) or [
 | --- | --- |
 | [Setup and troubleshooting](docs/setup.md) | Install dependencies, choose a model, configure storage, run tests, and deploy the demo |
 | [System architecture](docs/architecture.md) | Service boundaries, routes, data flow, and where to change the code |
-| [Price tracking](docs/pricewatch.md) | Prices, sources, scrape results, alerts, and scheduled checks |
+| [Price tracking](docs/pricewatch.md) | Prices, stores, scrape results, alerts, and scheduled checks |
 | [Local AI chat](docs/ai-chat.md) | API contract, conversation history, retries, prompt caching, and regression tests |
 | [Create a product from chat](docs/newitem.md) | Use `newitem:`, review a draft, confirm a save, or retry safely |
 | [Engineering decisions](docs/decisions.md) | Why the stack changed and which trade-offs shaped the current design |

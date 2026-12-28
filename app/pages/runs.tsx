@@ -9,7 +9,7 @@ export function Runs() {
         title="Scrape runs"
         description={isDemo
           ? "Sample scrape runs and store-level results."
-          : "Recent crawler executions and their source-level results from SQLite."}
+          : "Recent crawler executions and their product results from SQLite."}
       />
       <ScrapeRuns />
     </>

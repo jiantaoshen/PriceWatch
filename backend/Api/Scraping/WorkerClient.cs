@@ -2,12 +2,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PriceWatch.Scheduler;
 
-internal sealed record ScrapeJob(string ItemId, long SourceId, string Name, string Store, string Url);
+internal sealed record ScrapeJob(string ItemId, [property: JsonIgnore] long ListingRevision, string Name, string Store, string Url);
 
-internal sealed record ScrapeResult(string ItemId, long SourceId, bool Ok, double? Price, string? Error, string? ObservedAt);
+internal sealed record ScrapeResult(string ItemId, bool Ok, double? Price, string? Error, string? ObservedAt);
 
 internal union WorkerRunResult(WorkerCompleted, WorkerFailed, WorkerTimedOut);
 internal sealed record WorkerCompleted(IReadOnlyList<ScrapeResult> Results);

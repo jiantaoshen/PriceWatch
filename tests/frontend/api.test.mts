@@ -17,7 +17,7 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
   return { chat, schedule, api, vite };
 }
 
-test("demo saves, edits and replaces a source using only the listed price", async (t) => {
+test("demo saves, edits and changes the product URL using only the listed price", async (t) => {
   const { api } = await loadApis(t, "demo");
   const body = new URLSearchParams({
     name: "Coffee", currency: "SEK", target_price: "120", store: "Shop", url: "https://shop.example/coffee",
@@ -25,20 +25,21 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   const save = () => api<{ redirect: string }>("/api/mutations/save-item", { method: "POST", body });
   const { redirect } = await save();
   const read = () => api<import("../../features/products/types.ts").ItemDetails>(`/api${redirect}`);
-  const { item, sources: [source] } = await read();
+  const { item } = await read();
   assert.deepEqual([item.current_price, item.previous_price, item.lowest_price], [null, null, null]);
   assert.equal(item.target_price, 120);
   assert.equal(item.archived_at, null);
   body.set("id", item.id);
-  body.set("current_source_id", String(source.id));
+  body.set("listing_revision", String(item.listing_revision));
   body.set("note", "Updated");
   await save();
-  assert.deepEqual((await read()).sources, [{ ...source, note: "Updated" }]);
+  assert.deepEqual((await read()).item, { ...item, note: "Updated" });
   body.set("url", "https://shop.example/coffee-large");
   await save();
   const replaced = await read();
-  assert.equal(replaced.archivedSources[0].id, source.id);
-  assert.notEqual(replaced.sources[0].id, source.id);
+  assert.equal(replaced.item.url, body.get("url"));
+  assert.equal(replaced.item.listing_revision, 1);
+  await assert.rejects(save, /store or URL changed/);
   assert.equal(replaced.item.target_price, 120);
 
   const options = { method: "POST", body: new URLSearchParams({ id: item.id }) };
@@ -47,7 +48,7 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   assert.deepEqual(await api("/api/mutations/restore-item", options), { redirect: "/product" });
   const restored = await read();
   assert.equal(restored.item.archived_at, null);
-  assert.equal(restored.sources[0].id, replaced.sources[0].id);
+  assert.equal(restored.item.url, replaced.item.url);
 });
 
 test("demo deletion removes only the selected product, its alerts and its run details", async (t) => {
@@ -127,8 +128,8 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
     const { id, name, url, store, targetPrice } = result.draft;
     const product = await api<import("../../features/products/types.ts").ItemDetails>(`/api/items/${id}`);
     assert.equal(product.item.name, name);
-    assert.equal(product.sources[0].url, url);
-    assert.equal(product.sources[0].store, store);
+    assert.equal(product.item.url, url);
+    assert.equal(product.item.store, store);
     assert.equal(Number(product.item.target_price), targetPrice);
   }
 

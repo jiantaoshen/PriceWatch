@@ -96,7 +96,6 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
               {visible.map(({ item, belowTarget, changePercent }) => {
                 const id = text(item.id);
                 const currency = text(item.currency) || "SEK";
-                const sourceCount = Number(item.sources ?? 0);
 
                 return (
                   <TableRow key={id}>
@@ -109,11 +108,7 @@ export function ProductList({ filter, search, sort, data }: ProductListProps) {
                       </Link>
                     </TableCell>
                     <TableCell className="max-w-56 whitespace-normal wrap-anywhere">
-                      {item.current_stores || (
-                        <span className="text-muted-foreground">
-                          {sourceCount} {sourceCount === 1 ? "store" : "stores"}
-                        </span>
-                      )}
+                      {item.store ?? <span className="text-muted-foreground">&mdash;</span>}
                     </TableCell>
                     <TableCell className={cn("text-right font-semibold tabular-nums", belowTarget && "text-price-good")}>
                       {money(item.current_price, currency)}

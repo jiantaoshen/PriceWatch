@@ -7,10 +7,10 @@
 
 **Acceptance Criteria:**
 - Add a `Delete` button to the product detail/edit view with clear visual distinction from `Archive Item` (destructive action styling).
-- Clicking `Delete` prompts a confirmation dialog warning the user that the deletion is permanent (and clarifying whether related data such as sources, price history, and alerts will also be removed).
+- Clicking `Delete` opens a confirmation dialog explaining that deletion permanently removes the product, its scrape results, price history, lowest price records, and alerts.
 - Upon confirmation, the product is deleted from the database, and the user is redirected back to the product list.
 - Deleting a product removes or cascades its dependent records cleanly without leaving orphaned data or breaking foreign key constraints.
 - If the user cancels the confirmation dialog, no changes are made.
 
 **Notes for Dev/QA:**
-- Decide and implement the exact foreign key/cascade behavior for related records (e.g., `item_sources`, `scrape_results`, `price_history`, `best_price_states`, `price_alert_events`) to ensure database integrity.
+- In one transaction, delete the product's rows from `price_alert_events`, `best_price_states`, `price_history`, and `scrape_results` before deleting the product from `tracked_items`. Verify that shared scrape runs, their original totals, and other products' records remain intact.

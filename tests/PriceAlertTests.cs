@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace PriceWatch.Scheduler.Tests;
 
 public class PriceAlertTests
@@ -18,17 +20,16 @@ public class PriceAlertTests
     }
 
     [Fact]
-    public async Task SourceChangeDuringScrapeCannotTriggerAnAlert()
+    public async Task ListingChangeBeforeDeliveryCannotTriggerAnAlert()
     {
         using var fixture = Eligible();
-        fixture.Db.Execute("""
-            INSERT INTO item_sources(id,item_id,store,created_at,updated_at)
-            VALUES (2,'item1','Other shop','now','now');
-            INSERT INTO price_history(item_id,source_id,price,recorded_at)
-            VALUES ('item1',2,'10.0000','2026-10-01');
-            """);
-        BestPrices.Refresh(fixture.Db, "item1", TestDatabase.Observed);
-        Assert.Equal("10.0000", fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
+        var edit = new PriceMutations(fixture.Db).Apply("save-item", new FormCollection(new()
+        {
+            ["id"] = "item1", ["name"] = "Test", ["currency"] = "SEK", ["target_price"] = "20",
+            ["store"] = "Other shop", ["listing_revision"] = "0",
+        }));
+        Assert.IsType<MutationSucceeded>(edit.Value);
+        Assert.Null(fixture.Db.Scalar("SELECT current_price FROM tracked_items"));
         Assert.Equal(0, await PriceAlerts.SendAsync(fixture.Db, TestDatabase.Start, fixture.NewStates,
             _ => throw new InvalidOperationException("Unexpected notification"), TextWriter.Null));
         Assert.Empty(fixture.Db.Rows("SELECT id FROM price_alert_events"));

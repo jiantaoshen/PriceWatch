@@ -8,11 +8,11 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { ItemDetails, Product, ItemSource } from "@/features/products/types";
+import type { Product } from "@/features/products/types";
 import { text } from "@/lib/format";
 import { isDemo } from "@/lib/mode";
 
-type Props = Pick<ItemDetails, "item" | "sources"> & { id: string };
+type Props = { id: string; item: Product };
 
 function ItemFormPanel({ title, summary, children }: {
   title: string;
@@ -85,7 +85,7 @@ function ItemFields({ item }: { item?: Product }) {
   );
 }
 
-function SourceFields({ currentSource }: { currentSource?: ItemSource }) {
+function ListingFields({ item }: { item?: Product }) {
   return (
     <>
       <Field>
@@ -93,10 +93,9 @@ function SourceFields({ currentSource }: { currentSource?: ItemSource }) {
         <Input
           id="item-store"
           name="store"
-          defaultValue={text(currentSource?.store)}
+          defaultValue={text(item?.store)}
           maxLength={200}
-          required={Boolean(currentSource)}
-          aria-describedby="item-source-help"
+          aria-describedby="item-listing-help"
         />
       </Field>
       <Field>
@@ -105,15 +104,15 @@ function SourceFields({ currentSource }: { currentSource?: ItemSource }) {
           id="item-product-url"
           name="url"
           type="url"
-          defaultValue={text(currentSource?.url)}
+          defaultValue={text(item?.url)}
           maxLength={2048}
           placeholder="https://..."
-          aria-describedby="item-source-help"
+          aria-describedby="item-listing-help"
         />
-        <FieldDescription id="item-source-help">
-          {currentSource
-            ? "Changing the store or URL archives this source and keeps its price history."
-            : "Enter a store name to add a source. Include a URL for automatic checks."}
+        <FieldDescription id="item-listing-help">
+          {item?.store
+            ? "Changing the store or URL clears the current price until the next successful check. Price history is kept."
+            : "Enter a store name and product URL for automatic checks."}
         </FieldDescription>
       </Field>
       <Field>
@@ -121,7 +120,7 @@ function SourceFields({ currentSource }: { currentSource?: ItemSource }) {
         <Input
           id="item-notes"
           name="note"
-          defaultValue={text(currentSource?.note)}
+          defaultValue={text(item?.note)}
           maxLength={2000}
         />
       </Field>
@@ -133,7 +132,7 @@ export function AddItemForm({ children }: { children?: ReactNode }) {
   return (
     <MutationForm className="flex flex-col gap-3" endpoint="/api/mutations/save-item">
       <ItemFields />
-      <SourceFields />
+      <ListingFields />
       <ButtonRow>
         <Button type="submit" variant="brand" size="compact">Add</Button>
         {children}
@@ -163,7 +162,7 @@ function DeleteProductDialog({ item }: { item: Product }) {
         <DialogHeader className="gap-3">
           <DialogTitle>Delete product?</DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            This will permanently delete <strong>{item.name}</strong> and all its active and archived sources,
+            This will permanently delete <strong>{item.name}</strong> and its
             scrape results, price history, lowest price records and alerts. This cannot be undone.
             {isDemo && " The demo resets when you refresh the page."}
           </DialogDescription>
@@ -182,24 +181,14 @@ function DeleteProductDialog({ item }: { item: Product }) {
   );
 }
 
-export function ItemForm({ id, item, sources }: Props) {
-  const hasMultipleSources = sources.length > 1;
-  const currentSource = sources.length === 1 ? sources[0] : undefined;
-
+export function ItemForm({ id, item }: Props) {
   return (
-    <ItemFormPanel title="Item Settings" summary={text(currentSource?.store)}>
+    <ItemFormPanel title="Item Settings" summary={text(item.store)}>
       <MutationForm id="save-item-form" className="flex flex-col gap-3" endpoint="/api/mutations/save-item">
         <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="listing_revision" value={item.listing_revision} />
         <ItemFields item={item} />
-
-        {hasMultipleSources ? (
-          <FieldDescription>Archive the extra sources to edit the current source.</FieldDescription>
-        ) : (
-          <>
-            <input type="hidden" name="current_source_id" value={text(currentSource?.id)} />
-            <SourceFields currentSource={currentSource} />
-          </>
-        )}
+        <ListingFields item={item} />
       </MutationForm>
 
       <ButtonRow className="mt-3">

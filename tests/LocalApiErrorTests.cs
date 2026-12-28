@@ -13,17 +13,16 @@ public sealed class LocalApiErrorTests
     [InlineData("unknown", "", 404, "Unknown operation.")]
     [InlineData("save-item", "currency=SEK", 400, "Required text is empty or too long.")]
     [InlineData("save-item", "name=Test&currency=SEK&target_price=wrong", 400, "Invalid price.")]
-    [InlineData("replace-source", "item_id=item1&current_source_id=1.0&store=Test", 400,
-        "Invalid current source. Refresh this page and try again.")]
+    [InlineData("save-item", "id=item1&name=Test&currency=SEK&listing_revision=1.0&store=Test", 400,
+        "Invalid listing revision. Refresh this page and try again.")]
     [InlineData("save-item", "name=Test&currency=123", 400, "Currency must be a three-letter code.")]
     [InlineData("save-item", "name=Test&currency=SEK&id=missing", 404, "Item not found.")]
     [InlineData("archive-item", "id=missing", 404, "Item not found.")]
     [InlineData("delete-item", "id=missing", 404, "Item not found.")]
     [InlineData("delete-item", "id=", 400, "Invalid item ID.")]
     [InlineData("delete-item", "id=item1&id=other", 400, "Invalid item ID.")]
-    [InlineData("archive-source", "item_id=item1&source_id=999", 404, "Source not found.")]
-    [InlineData("save-item", "name=Test&currency=SEK&id=item1&current_source_id=999", 409,
-        "The current source changed. Refresh this page and try again.")]
+    [InlineData("save-item", "name=Test&currency=SEK&id=item1&listing_revision=999", 409,
+        "The store or URL changed. Refresh this page and try again.")]
     public async Task MutationErrorsPreserveClientMessages(string operation, string form, int status, string message)
     {
         using var fixture = new TestDatabase();

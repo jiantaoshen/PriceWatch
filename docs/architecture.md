@@ -66,7 +66,7 @@ The CLI and HTTP API share [schedule validation](../backend/Api/Scheduling/Sched
 | PriceWatch API | [Program.cs](../backend/Api/Program.cs) selects web, CLI, or verification mode. [LocalApi.cs](../backend/Api/LocalApi.cs) registers routes, checks requests, and dispatches operations. |
 | Tracker storage | [Data](../backend/Api/Data) contains initialization, SQL queries, mutations, transactions, and price calculations. [The schema](../backend/Api/Data/SqliteSchema.sql) defines the eight business tables and their indexes. |
 | Scheduling | [Scheduling](../backend/Api/Scheduling) validates task definitions and operations, registers the managed Windows task, and submits desktop notifications. |
-| Scraping | [Scraping](../backend/Api/Scraping) locks a run, selects sources, launches the worker, records results, and evaluates alerts. The [worker](../backend/PlaywrightWorker) owns Firefox, request filtering, and extraction. |
+| Scraping | [Scraping](../backend/Api/Scraping) locks a run, selects eligible products, launches the worker, records results, and evaluates alerts. The [worker](../backend/PlaywrightWorker) owns Firefox, request filtering, and extraction. |
 | AI API | [Program.cs](../backend/AiAvatar.Backend/Program.cs) registers services and migrations. [Endpoints](../backend/AiAvatar.Backend/Endpoints) handle HTTP. [Services](../backend/AiAvatar.Backend/Services) own validation, context selection, concurrency, generation, and persistence. |
 
 ### Storage and API errors
@@ -79,17 +79,17 @@ Both APIs return `application/problem+json` for HTTP errors. Use `status`, `titl
 
 | PriceWatch tables | Contents |
 | --- | --- |
-| `tracked_items`, `item_sources` | Product settings, targets, current and archived sources |
-| `scrape_runs`, `scrape_results` | Execution summaries and individual attempts, including failed checks |
+| `tracked_items` | Product settings, store, URL, note, listing revision, target and price summary |
+| `scrape_runs`, `scrape_results` | Execution summaries and individual attempts with the store at the time of each check |
 | `price_history` | Recorded prices and observation times |
-| `best_price_states` | Best prices by product, with the source and time of each state |
+| `best_price_states` | Price states by product and time for charts and alert deduplication |
 | `price_alert_events` | Notification claims and delivery outcomes |
 
 ### Local access and worker limits
 
 The shared launcher binds the frontend and both services to loopback. PriceWatch checks the connection address and Host, validates the Origin for writes, and limits request sizes. The AI service permits the configured local frontend origins on port 3000.
 
-The worker creates a browser context per source, blocks service workers, WebSockets, and downloads, and limits requests, redirects, and response sizes. [GuardedRoutes](../backend/PlaywrightWorker/GuardedRoutes.cs) sets `MaxRedirects = 0` for manual redirect handling. [PublicNetworkGuard](../backend/PlaywrightWorker/PublicNetworkGuard.cs) checks addresses at each hop. DNS resolution and the eventual network connection are separate operations, so an address can change between them.
+The worker creates a browser context per product, blocks service workers, WebSockets, and downloads, and limits requests, redirects, and response sizes. [GuardedRoutes](../backend/PlaywrightWorker/GuardedRoutes.cs) sets `MaxRedirects = 0` for manual redirect handling. [PublicNetworkGuard](../backend/PlaywrightWorker/PublicNetworkGuard.cs) checks addresses at each hop. DNS resolution and the eventual network connection are separate operations, so an address can change between them.
 
 ## Static demo
 

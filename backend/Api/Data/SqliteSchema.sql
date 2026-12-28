@@ -14,21 +14,11 @@ CREATE TABLE tracked_items (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   lowest_price TEXT,
-  PRIMARY KEY (id)
-);
-
-CREATE TABLE item_sources (
-  id INTEGER NOT NULL,
-  item_id TEXT NOT NULL,
-  store TEXT NOT NULL,
+  store TEXT,
   url TEXT,
   note TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  archived_at TEXT,
-  PRIMARY KEY (id),
-  UNIQUE (item_id, id),
-  FOREIGN KEY (item_id) REFERENCES tracked_items (id)
+  listing_revision INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
 );
 
 CREATE TABLE scrape_runs (
@@ -46,43 +36,37 @@ CREATE TABLE scrape_results (
   id INTEGER NOT NULL,
   run_id TEXT NOT NULL,
   item_id TEXT NOT NULL,
-  source_id INTEGER NOT NULL,
+  store TEXT NOT NULL,
   scraped_price TEXT,
   result_status TEXT NOT NULL,
   error TEXT,
   created_at TEXT NOT NULL,
   observed_at TEXT NOT NULL,
   PRIMARY KEY (id),
-  UNIQUE (run_id, source_id),
   FOREIGN KEY (run_id) REFERENCES scrape_runs (id),
-  FOREIGN KEY (item_id) REFERENCES tracked_items (id),
-  FOREIGN KEY (item_id, source_id) REFERENCES item_sources (item_id, id)
+  FOREIGN KEY (item_id) REFERENCES tracked_items (id)
 );
 
 CREATE TABLE price_history (
   id INTEGER NOT NULL,
   item_id TEXT NOT NULL,
-  source_id INTEGER NOT NULL,
   scrape_result_id INTEGER,
   price TEXT NOT NULL,
   recorded_at TEXT NOT NULL,
   PRIMARY KEY (id),
   UNIQUE (scrape_result_id),
   FOREIGN KEY (item_id) REFERENCES tracked_items (id),
-  FOREIGN KEY (item_id, source_id) REFERENCES item_sources (item_id, id),
   FOREIGN KEY (scrape_result_id) REFERENCES scrape_results (id)
 );
 
 CREATE TABLE best_price_states (
   id INTEGER NOT NULL,
   item_id TEXT NOT NULL,
-  source_id INTEGER NOT NULL,
   price TEXT NOT NULL,
   recorded_at TEXT NOT NULL,
   PRIMARY KEY (id),
   UNIQUE (item_id, id),
-  FOREIGN KEY (item_id) REFERENCES tracked_items (id),
-  FOREIGN KEY (item_id, source_id) REFERENCES item_sources (item_id, id)
+  FOREIGN KEY (item_id) REFERENCES tracked_items (id)
 );
 
 CREATE TABLE price_alert_events (
@@ -105,8 +89,6 @@ CREATE INDEX idx_tracked_items_item_type ON tracked_items (item_type);
 
 CREATE INDEX idx_tracked_items_archived_at ON tracked_items (archived_at);
 
-CREATE INDEX idx_item_sources_item_id_archived_at ON item_sources (item_id, archived_at);
-
 CREATE INDEX idx_scrape_runs_started_at ON scrape_runs (started_at);
 
 CREATE INDEX idx_scrape_results_run_id ON scrape_results (run_id);
@@ -115,8 +97,4 @@ CREATE INDEX idx_scrape_results_item_id ON scrape_results (item_id);
 
 CREATE INDEX idx_price_history_item_id_recorded_at ON price_history (item_id, recorded_at);
 
-CREATE INDEX idx_price_history_source_id_recorded_at ON price_history (source_id, recorded_at);
-
 CREATE INDEX idx_best_price_states_item_id_recorded_at ON best_price_states (item_id, recorded_at);
-
-CREATE INDEX idx_best_price_states_item_id_source_id ON best_price_states (item_id, source_id);

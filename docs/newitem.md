@@ -36,7 +36,7 @@ To change the store and price together, try `把网页换成https://inklane.exam
 
 ## Confirm or cancel
 
-- Review the entire preview. Reply `yes`, `ok`, `可` or `可以` on its own to save the product and source. **View product** opens its details.
+- Review the entire preview. Reply `yes`, `ok`, `可` or `可以` on its own to save the product. **View product** opens its details.
 - A message such as `yes, but change price to 30` requests another preview. If another tab changes the draft, review the new preview and confirm again.
 - Reply `cancel`, `no` or `取消` to discard the draft.
 
@@ -50,7 +50,7 @@ If the model is unavailable, use one short command per message, such as `price -
 
 ## Storage and retries
 
-Chat keeps previews in the AI database. Reopen the conversation to continue. After confirmation, the local PriceWatch API saves the product and source together. The new item is eligible for the next check. Creating it does not start a scrape or change the schedule.
+Chat keeps previews in the AI database. Reopen the conversation to continue. After confirmation, the local PriceWatch API saves the store and URL on the product. The new item is eligible for the next check. Creating it does not start a scrape or change the schedule.
 
 If PriceWatch rejects the product details, correct the draft and confirm the revised preview. Repeating `ok` alone will not submit the rejected draft again. If the service is unavailable or access is denied, the preview stays open. Start both backends with `npm run dev` so they share the temporary key, then confirm again.
 

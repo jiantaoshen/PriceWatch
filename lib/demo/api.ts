@@ -20,16 +20,9 @@ function findProduct(id: string) {
   return product;
 }
 
-function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSummary } {
-  const sources = product.sources.filter((source) => !source.archived_at);
+function describeProduct(product: DemoProduct): ItemDetails {
   return {
-    item: {
-      ...product.item,
-      sources: sources.length,
-      current_stores: product.item.current_price === null ? null : sources[0]?.store ?? null,
-    },
-    sources,
-    archivedSources: product.sources.filter((source) => Boolean(source.archived_at)),
+    item: product.item,
     bestHistory: [...product.history].reverse(),
   };
 }
@@ -42,7 +35,7 @@ function productList(params: URLSearchParams): ProductListData {
   const items: ProductListData["items"] = [];
 
   for (const product of products.values()) {
-    const { item, sources } = describeProduct(product);
+    const { item } = product;
     const archived = Boolean(item.archived_at);
     const current = item.current_price === null ? null : Number(item.current_price);
     const previous = item.previous_price === null ? null : Number(item.previous_price);
@@ -60,7 +53,7 @@ function productList(params: URLSearchParams): ProductListData {
       (filter === "below" && !belowTarget) ||
       (filter === "drops" && !drop) ||
       (filter === "increases" && !increase)) continue;
-    if (!`${item.name} ${sources.map((source) => source.store).join(" ")}`.toLowerCase().includes(search)) continue;
+    if (!`${item.name} ${item.store ?? ""}`.toLowerCase().includes(search)) continue;
 
     const changePercent = current !== null && previous !== null && previous > 0
       ? (((current - previous) / previous) * 100).toFixed(1) : null;
@@ -104,35 +97,37 @@ function saveItem(form: URLSearchParams) {
     throw new Error("Enter a valid target price.");
   }
 
-  const store = form.get("store")?.trim();
-  const url = form.get("url")?.trim() || null;
-  const note = form.get("note")?.trim() || null;
-  if (!store && (url || note)) throw new Error("Enter a store name for this source.");
+  const prior = product?.item;
+  if (prior && ["store", "url", "note", "listing_revision"].some((key) => form.has(key))
+    && form.get("listing_revision") !== String(prior.listing_revision)) {
+    throw new Error("The store or URL changed. Refresh this page and try again.");
+  }
+  const field = (key: "store" | "url" | "note") =>
+    form.has(key) ? form.get(key)?.trim() || null : prior?.[key] ?? null;
+  const store = field("store");
+  const url = field("url");
+  const note = field("note");
+  if ((!store && (url || note)) || (store && store.length > 200)) {
+    throw new Error("Enter a store name of up to 200 characters.");
+  }
+  if (note && note.length > 2000) throw new Error("Note is too long.");
   if (url) {
     const address = URL.parse(url);
-    if (!address || !["http:", "https:"].includes(address.protocol) || address.username || address.password || address.port) {
-      throw new Error("Source URLs must use HTTP(S) without credentials or custom ports.");
+    if (url.length > 2048 || !address || !["http:", "https:"].includes(address.protocol) || address.username || address.password || address.port) {
+      throw new Error("Product URLs must use HTTP(S) without credentials or custom ports.");
     }
   }
 
   const id = existingId || `demo-${crypto.randomUUID()}`;
-  const sources = product?.sources ?? [];
-  const currentSource = sources.find((source) => !source.archived_at);
-  if (store) {
-    if (currentSource && currentSource.store === store && currentSource.url === url) {
-      currentSource.note = note;
-    } else {
-      if (currentSource) currentSource.archived_at = new Date().toISOString();
-      sources.push({ id: crypto.randomUUID(), store, url, note, archived_at: null });
-    }
-  }
+  const changed = prior && (prior.store !== store || prior.url !== url);
   const item = {
-    id, name, currency, target_price: target, archived_at: null,
-    current_price: currentSource?.archived_at ? null : product?.item.current_price ?? null,
-    previous_price: product?.item.previous_price ?? null,
-    lowest_price: product?.item.lowest_price ?? null,
+    id, name, currency, target_price: target, archived_at: null, store, url, note,
+    listing_revision: (prior?.listing_revision ?? 0) + (changed ? 1 : 0),
+    current_price: changed ? null : prior?.current_price ?? null,
+    previous_price: prior?.previous_price ?? null,
+    lowest_price: prior?.lowest_price ?? null,
   };
-  products.set(id, { item, sources, history: product?.history ?? [] });
+  products.set(id, { item, history: product?.history ?? [] });
   return `/items/${id}`;
 }
 
