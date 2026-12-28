@@ -82,7 +82,7 @@ Both APIs return `application/problem+json` for HTTP errors. Use `status`, `titl
 | `tracked_items`, `item_sources` | Product settings, targets, current and archived sources |
 | `scrape_runs`, `scrape_results` | Execution summaries and individual attempts, including failed checks |
 | `price_history` | Recorded prices and observation times |
-| `best_price_states`, `best_price_state_sources` | Best prices and the sources behind each state |
+| `best_price_states` | Best prices by product, with the source and time of each state |
 | `price_alert_events` | Notification claims and delivery outcomes |
 
 ### Local access and worker limits

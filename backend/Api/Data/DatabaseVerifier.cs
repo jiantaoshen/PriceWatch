@@ -12,8 +12,7 @@ internal static class DatabaseVerifier
         ("scrape_runs", "SELECT COUNT(*) FROM scrape_runs"),
         ("scrape_results", "SELECT COUNT(*) FROM scrape_results"),
         ("price_history", "SELECT COUNT(*) FROM price_history"),
-        ("best_price_states", "SELECT COUNT(*) FROM best_price_states"),
-        ("best_price_state_sources", "SELECT COUNT(*) FROM best_price_state_sources"),
+        ("best_price_states", "SELECT COUNT(source_id) FROM best_price_states"),
         ("price_alert_events", "SELECT COUNT(*) FROM price_alert_events"),
     ];
 

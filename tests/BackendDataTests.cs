@@ -158,8 +158,9 @@ public class BackendDataTests
         Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM item_sources"))["item_id"]);
         Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM price_history"))["item_id"]);
         Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM scrape_results"))["item_id"]);
-        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM best_price_states"))["item_id"]);
-        Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM best_price_state_sources"))["item_id"]);
+        var state = Assert.Single(db.Rows("SELECT item_id,source_id FROM best_price_states"));
+        Assert.Equal("other", state["item_id"]);
+        Assert.Equal(2L, state["source_id"]);
         Assert.Equal("other", Assert.Single(db.Rows("SELECT item_id FROM price_alert_events"))["item_id"]);
         Assert.Equal(2L, db.Scalar("SELECT successful FROM scrape_runs WHERE id='run1'"));
         Assert.Empty(db.Rows("PRAGMA foreign_key_check"));

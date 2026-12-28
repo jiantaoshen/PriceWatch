@@ -75,19 +75,12 @@ CREATE TABLE price_history (
 CREATE TABLE best_price_states (
   id INTEGER NOT NULL,
   item_id TEXT NOT NULL,
+  source_id INTEGER NOT NULL,
   price TEXT NOT NULL,
   recorded_at TEXT NOT NULL,
   PRIMARY KEY (id),
   UNIQUE (item_id, id),
-  FOREIGN KEY (item_id) REFERENCES tracked_items (id)
-);
-
-CREATE TABLE best_price_state_sources (
-  best_price_state_id INTEGER NOT NULL,
-  source_id INTEGER NOT NULL,
-  item_id TEXT NOT NULL,
-  PRIMARY KEY (best_price_state_id, source_id),
-  FOREIGN KEY (item_id, best_price_state_id) REFERENCES best_price_states (item_id, id),
+  FOREIGN KEY (item_id) REFERENCES tracked_items (id),
   FOREIGN KEY (item_id, source_id) REFERENCES item_sources (item_id, id)
 );
 
@@ -125,4 +118,4 @@ CREATE INDEX idx_price_history_source_id_recorded_at ON price_history (source_id
 
 CREATE INDEX idx_best_price_states_item_id_recorded_at ON best_price_states (item_id, recorded_at);
 
-CREATE INDEX idx_best_price_state_sources_item_id_source_id ON best_price_state_sources (item_id, source_id);
+CREATE INDEX idx_best_price_states_item_id_source_id ON best_price_states (item_id, source_id);

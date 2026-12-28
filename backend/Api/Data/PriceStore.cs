@@ -94,28 +94,15 @@ internal static class BestPrices
             """, ("$price", sample.PriceText), time, item);
 
         var prior = db.Query("""
-            SELECT id,price FROM best_price_states WHERE item_id=$item ORDER BY recorded_at DESC,id DESC LIMIT 1
-            """, row => new BestState(row.GetInt64(0), Parse(row.GetString(1))), item).SingleOrDefault();
-        var sources = offers.Where(offer => offer.Price == sample.Price).Select(offer => offer.SourceId).ToArray();
-        if (prior is not null && prior.Price == sample.Price)
-        {
-            var priorSources = db.Query("""
-                SELECT source_id FROM best_price_state_sources WHERE best_price_state_id=$state ORDER BY source_id
-                """, row => row.GetInt64(0), ("$state", prior.Id));
-            if (priorSources.SequenceEqual(sources))
-                return null;
-        }
-        var state = (long)db.Scalar("""
-            INSERT INTO best_price_states(item_id,price,recorded_at)
-            VALUES ($item,$price,$when) RETURNING id
-            """, item, ("$price", sample.PriceText), time)!;
-        foreach (var sourceId in sources)
-        {
-            db.Execute("""
-                INSERT INTO best_price_state_sources(item_id,best_price_state_id,source_id) VALUES ($item,$state,$source)
-                """, item, ("$state", state), ("$source", sourceId));
-        }
-        return state;
+            SELECT source_id,price FROM best_price_states WHERE item_id=$item ORDER BY recorded_at DESC,id DESC LIMIT 1
+            """, row => new Offer(row.GetInt64(0), row.GetString(1)), item).SingleOrDefault();
+        if (prior is not null && prior.SourceId == sample.SourceId && prior.Price == sample.Price)
+            return null;
+
+        return (long)db.Scalar("""
+            INSERT INTO best_price_states(item_id,source_id,price,recorded_at)
+            VALUES ($item,$source,$price,$when) RETURNING id
+            """, item, ("$source", sample.SourceId), ("$price", sample.PriceText), time)!;
     }
 
     private static decimal Parse(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
@@ -124,5 +111,4 @@ internal static class BestPrices
     {
         public decimal Price => Parse(PriceText);
     }
-    private sealed record BestState(long Id, decimal Price);
 }

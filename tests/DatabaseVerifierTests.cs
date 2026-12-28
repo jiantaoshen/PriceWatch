@@ -13,7 +13,7 @@ public sealed class DatabaseVerifierTests
     }
 
     [Fact]
-    public void ReportsAllEightTablesWithoutChangingTheSource()
+    public void ReportsAllSevenTablesWithoutChangingTheSource()
     {
         using var fixture = new TestDatabase();
         var original = ReadSource(fixture.Path);
@@ -22,7 +22,8 @@ public sealed class DatabaseVerifierTests
         Assert.Contains("tracked_items: 1", report);
         Assert.Contains("item_sources: 1", report);
         Assert.Contains("price_history: 0", report);
-        Assert.Equal(8, report.Split(Environment.NewLine).Count(line => line.Contains(':')));
+        Assert.Contains("best_price_states: 0", report);
+        Assert.Equal(7, report.Split(Environment.NewLine).Count(line => line.Contains(':')));
         Assert.Equal(original, ReadSource(fixture.Path));
         using var source = new SqliteStore(fixture.Path, readOnly: true);
         var error = Assert.Throws<SqliteException>(() => source.Execute("UPDATE tracked_items SET name='changed'"));

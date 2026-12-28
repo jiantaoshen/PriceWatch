@@ -148,7 +148,6 @@ internal sealed partial class PriceMutations
         // Runs are shared. Delete only this item's records, children first, inside Mutate's transaction.
         db.Execute("""
             DELETE FROM price_alert_events WHERE item_id=$item;
-            DELETE FROM best_price_state_sources WHERE item_id=$item;
             DELETE FROM best_price_states WHERE item_id=$item;
             DELETE FROM price_history WHERE item_id=$item;
             DELETE FROM scrape_results WHERE item_id=$item;
