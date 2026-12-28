@@ -19,16 +19,14 @@ public sealed class ProductCreationService(
         var pending = previous?.Status is "incomplete" or "preview" or "retry" or "invalid" ? previous.Draft : null;
         if (!command.Success && pending is null) return null;
 
-        var answer = request.Message.Trim().TrimEnd('.', '!', '。', '！', ',', '，').Trim().ToLowerInvariant();
-        if (answer is "no" or "n" or "cancel" or "stop" or "never mind" or "don't create"
-            or "不" or "不要" or "取消" or "算了" or "不用了" or "停止" or "不创建")
+        var answer = request.Message.Trim().TrimEnd('.', '!', ',').Trim().ToLowerInvariant();
+        if (answer is "no" or "n" or "cancel" or "stop" or "never mind" or "don't create")
             return Reply("cancelled", previous?.Status == "retry"
-                ? "已停止重试。上次提交的结果未知，请先检查 Products。"
-                : "已取消，没有创建商品。");
+                ? "Retries stopped. The last save is unconfirmed. Please check Products first."
+                : "Cancelled. No product was created.");
 
         var confirm = answer is "yes" or "y" or "ok" or "okay" or "sure" or "confirm" or "create"
-            or "create it" or "go ahead" or "do it" or "好" or "好的" or "可以" or "可" or "行"
-            or "确认" or "确定" or "创建" or "是" or "是的" or "确认创建";
+            or "create it" or "go ahead" or "do it";
         // Browser replies identify the exact preview on screen. Another tab may have edited it.
         var stale = confirm && pending is not null && request.VisibleProductId is { } visible
             && visible != pending.Id.ToString();
@@ -37,10 +35,10 @@ public sealed class ProductCreationService(
             // Once submitted, finish recording the outcome even if the browser disconnects.
             token.ThrowIfCancellationRequested();
             var result = await priceWatch.CreateAsync(pending, CancellationToken.None);
-            const string unavailable = "无法连接或访问 PriceWatch。请用 npm run dev 启动两个本地服务，再回复 ok。";
+            const string unavailable = "I can't access PriceWatch. Start both local services with npm run dev, then reply ok.";
             var reply = result switch
             {
-                ProductCreated => Reply("created", $"已创建商品 {pending.Name}。", pending),
+                ProductCreated => Reply("created", $"Created {pending.Name}.", pending),
                 // A failed retry cannot disprove a previous write whose response was lost.
                 _ when previous.Status == "retry" => Unconfirmed(pending),
                 ProductRejected => Rejected(pending),
@@ -50,15 +48,17 @@ public sealed class ProductCreationService(
             return reply with { ProductSubmissionAttempted = true };
         }
         if (previous?.Status == "retry")
-            return Reply("retry", "上次提交的结果未知。请回复 ok 重试原商品，或取消后检查 Products。", pending);
+            return Reply("retry",
+                "The last save is unconfirmed. Reply ok to retry the same product or cancel to stop and check Products.", pending);
 
-        var notice = stale ? "草稿已更新，请检查最新预览并重新确认。"
-            : command.Success && pending is not null ? "已替换之前的草稿。" : null;
+        var notice = stale ? "The draft changed. Review the latest preview and confirm again."
+            : command.Success && pending is not null ? "The new draft replaces the previous one." : null;
         string WithNotice(string message) => notice is null ? message : notice + "\n" + message;
         var draft = confirm ? pending : await ProductParser.ParseAsync(
             request.Message[command.Length..], command.Success ? null : pending, generator as IProductIntentExtractor, token);
         if (draft is null)
-            return Reply("invalid", WithNotice("你提供的信息不足，无法创建商品。请提供商品链接、名称和目标价格。\n例如 newitem: https://example.se Notebook target price is 20"));
+            return Reply("invalid", WithNotice(
+                "Please provide a product URL, name and target price.\nFor example, newitem: https://example.se Notebook target price is 20"));
 
         if (previous?.Status == "invalid" && pending is not null && pending == draft)
             return Rejected(pending);
@@ -67,15 +67,15 @@ public sealed class ProductCreationService(
 
         var question = draft switch
         {
-            { Url: null } => "请提供有效的商品链接（http 或 https）。",
-            { Name: null } => "这个商品叫什么名字？",
-            { TargetPrice: null } => "目标价格是多少？请提供正数，例如 20 kr。",
+            { Url: null } => "Please provide a valid product URL (http or https).",
+            { Name: null } => "What is the product name?",
+            { TargetPrice: null } => "What is the target price? Enter a positive amount, such as 20 kr.",
             _ => null,
         };
         if (question is not null) return Reply("incomplete", WithNotice(question), draft);
 
         if (!confirm && !command.Success && draft == pending)
-            notice = "预览没有变化。目标价格必须大于 0。可以用 price -20% 调整，或用 price 40 kr 直接设置。";
+            notice = "The preview is unchanged. The target price must be positive. Try price -20% or set it directly with price 40 kr.";
 
         var currency = draft.Currency == "SEK" ? "kr" : draft.Currency;
         var preview = FormattableString.Invariant($"""
@@ -84,15 +84,16 @@ public sealed class ProductCreationService(
             URL: {draft.Url}
             Store: {draft.Store}
             Target price: {draft.TargetPrice:0.####} {currency}
+            Reply yes or ok to create this product. Reply cancel to discard it.
             """);
-        return Reply("preview", WithNotice(preview) + "\n回复 yes、ok 或「可以」确认，或回复「取消」。", draft, notice);
+        return Reply("preview", WithNotice(preview), draft, notice);
     }
 
     private static ChatReply Rejected(ProductDraft draft) =>
-        Reply("invalid", "PriceWatch 拒绝了商品信息。请修改商品链接、名称或价格后重新确认，或回复取消。", draft);
+        Reply("invalid", "PriceWatch rejected the product details. Edit the URL, name or price and confirm again, or reply cancel.", draft);
 
     private static ChatReply Unconfirmed(ProductDraft draft) =>
-        Reply("retry", "无法确认 PriceWatch 是否已保存。请先检查 Products，回复 ok 重试同一件商品，或回复取消停止重试。", draft);
+        Reply("retry", "I couldn't confirm whether PriceWatch saved the product. Check Products first, then reply ok to retry or cancel to stop.", draft);
 
     private static ChatReply Reply(string status, string text, ProductDraft? draft = null, string? notice = null) =>
         new(text, null, new ProductAction(status, draft, notice));

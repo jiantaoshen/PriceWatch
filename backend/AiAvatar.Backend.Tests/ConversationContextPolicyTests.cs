@@ -10,11 +10,21 @@ public sealed class ConversationContextPolicyTests
     [Fact]
     public void SystemPromptBudget_UsesConfiguredPromptIncludingMultibyteText()
     {
-        var options = new ChatModelOptions { SystemPrompt = "简洁回答" };
+        var options = new ChatModelOptions { SystemPrompt = "Be brief — use € for prices." };
         var policy = new ConversationContextPolicy(Microsoft.Extensions.Options.Options.Create(options));
 
         Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(options.SystemPrompt)
             + ConversationContextPolicy.MessageFramingReserveTokens, policy.SystemPromptTokenEstimate);
+    }
+
+    [Fact]
+    public void OnlyUserMessagesReserveSpaceForTheEnglishReplyInstruction()
+    {
+        var policy = CreatePolicy();
+        var userCost = policy.EstimateMessageTokens(new("user", "hello"));
+        var assistantCost = policy.EstimateMessageTokens(new("assistant", "hello"));
+        Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(ChatModelOptions.UserPromptSuffix), userCost - assistantCost);
+        Assert.Equal(policy.ConversationMessageBudgetTokens - userCost, policy.GetHistoryBudgetTokens("hello"));
     }
 
     [Fact]
@@ -24,7 +34,7 @@ public sealed class ConversationContextPolicyTests
         var request = new ChatRequest(
             ConversationId: null,
             TurnId: Guid.NewGuid(),
-            Message: new string('你', 2_000));
+            Message: new string('€', 2_000));
 
         // The old fixed 4,000-character rule alone would accept this request.
         Assert.Null(ChatRequestValidator.Validate(request));

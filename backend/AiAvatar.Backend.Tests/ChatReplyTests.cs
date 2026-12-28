@@ -7,8 +7,8 @@ public sealed class ChatReplyTests
     private static readonly ModelTelemetry Telemetry = new("test-model", 1.2, 0.5, 12, 7);
 
     [Theory]
-    [InlineData("你好！\nHow can I help?")]
-    [InlineData("{\"ok\":1} 文字继续")]
+    [InlineData("Hello!\nHow can I help?")]
+    [InlineData("{\"ok\":1} More text")]
     [InlineData("if (ready) {\n    run();\n}")]
     public void FromModel_PreservesTextAndGenerationMetadata(string content)
     {

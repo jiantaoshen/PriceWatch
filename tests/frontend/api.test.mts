@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
 async function loadApis(t: TestContext, mode: "demo" | "test") {
@@ -16,6 +18,20 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
   const { api } = await vite.ssrLoadModule("/lib/api.ts") as typeof import("../../lib/api.ts");
   return { chat, schedule, api, vite };
 }
+
+test("product preview shows the product name, target price and confirmation instructions", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { ProductReply } = await vite.ssrLoadModule("/features/chat/components/product-reply.tsx") as
+    typeof import("../../features/chat/components/product-reply.tsx");
+  const draft = { id: "1", name: "Notebook Pro", url: "https://shop.example", store: "Shop", targetPrice: 20, currency: "SEK" };
+  const html = renderToStaticMarkup(createElement(ProductReply, {
+    action: { status: "preview", draft }, current: true, content: "",
+  }));
+  assert.match(html, /Notebook Pro/);
+  assert.match(html, /Create product\?/);
+  assert.match(html, /Target price/);
+  assert.match(html, /Reply yes or ok to create this product\. Reply cancel to discard it\./);
+});
 
 test("demo saves, edits and changes the product URL using only the listed price", async (t) => {
   const { api } = await loadApis(t, "demo");

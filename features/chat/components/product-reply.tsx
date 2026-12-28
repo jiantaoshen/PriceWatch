@@ -41,7 +41,7 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
         </dl>
         {(current || isDemo) && (
           <p className="border-t pt-2 text-muted-foreground">
-            {isDemo || status === "retry" ? content : "Reply yes, ok or 可以 to create this product. Reply cancel to discard it."}
+            {isDemo || status === "retry" ? content : "Reply yes or ok to create this product. Reply cancel to discard it."}
           </p>
         )}
       </Card>

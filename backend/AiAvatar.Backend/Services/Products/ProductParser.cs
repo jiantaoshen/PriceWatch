@@ -9,33 +9,34 @@ internal static class ProductParser
     private static Regex Pattern(string pattern) => new(pattern,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
 
-    internal static readonly Regex Command = Pattern(@"^\s*newitem\s*[:：]\s*");
-    private static readonly Regex Links = Pattern(@"https?://[^\s<>""，。；]+");
+    internal static readonly Regex Command = Pattern(@"^\s*newitem\s*:\s*");
+    private static readonly Regex Links = Pattern(@"https?://[^\s<>""]+");
     private static readonly Regex WhiteSpace = Pattern(@"\s+");
     private const string Number = @"[+-]?\d+(?:[.,]\d+)?";
-    private const string Set = @"\s*(?:is\b|to\b|改成|改为|换成|换为|设为|调到|降到|是|为|[:：=])?\s*";
+    private const string Set = @"\s*(?:is\b|to\b|[:=])?\s*";
     private const string Currency = @"(?:sek|kr|usd|eur|gbp|cny|rmb|dkk|nok|jpy|cad|aud|chf|hkd|[$€£])";
-    private const string Amount = @"(?<value>" + Number + @")(?!\d|[.,]\d|[%％])";
+    private const string Amount = @"(?<value>" + Number + @")(?!\d|[.,]\d|%)";
+    private const string PriceLabel = @"(?<![a-z])(?:target(?:\s+price)?|price)(?![a-z])";
     private static readonly Regex Target = Pattern(
-        @"(?:(?<![a-z])(?:target(?:\s+price)?|price)(?![a-z])|(?:目标)?价格?|售价)" + Set
+        PriceLabel + Set
         + @"(?<currency>" + Currency + @")?\s*" + Amount + @"\s*(?<currency>" + Currency + @"|(?!and)(?-i:[A-Z]{3})(?![a-z]))?");
     private static readonly Regex Money = Pattern(
         @"(?<![a-z0-9.,+-])" + Amount + @"\s*(?<currency>" + Currency + @")(?![a-z])");
     private static readonly Regex LastNumber = Pattern(@"(?:^|\s)" + Amount + @"\s*$");
-    private static readonly Regex CurrencyField = Pattern(@"(?:\bcurrency\b|货币|币种)" + Set + @"(?<currency>[a-z]{3}\b|kr\b|[$€£])");
-    private static readonly Regex Name = Pattern(@"(?:(?<![a-z])(?:product\s+)?name(?![a-z])|商品名(?:称|字)?|名称|名字|叫做?)" + Set + @"(.+)$");
+    private static readonly Regex CurrencyField = Pattern(@"\bcurrency\b" + Set + @"(?<currency>[a-z]{3}\b|kr\b|[$€£])");
+    private static readonly Regex Name = Pattern(@"(?<![a-z])(?:product\s+)?name(?![a-z])" + Set + @"(.+)$");
     private static readonly Regex ModelNumber = Pattern(@"\b(?:rtx|gtx|rx|iphone|ipad|galaxy|pixel|model|series|pro)\s*$");
     private static readonly Regex RequestPrefix = Pattern(
-        @"^(?:(?:please\s+)?(?:track|add|watch)\s+(?:(?:my|this|the)\s+)?|(?:请)?(?:帮我)?(?:添加|跟踪|追踪))");
-    private static readonly Regex Prose = Pattern(@"^(?:please\b|i (?:want|need|would)\b|can you\b|track\b|帮我|请帮|我想|我要|把|请|麻烦|这个|给我|想要|能否|希望|how about\b|could you\b)|翻倍|减半|太贵|改成|换成|不变|，|\b(?:double|halve|instead)\b");
-    private static readonly Regex InvalidPrice = Pattern(@"(?<![a-z])(?:target(?:\s+price)?|price)(?![a-z])|目标价|价格");
+        @"^(?:please\s+)?(?:track|add|watch)\s+(?:(?:my|this|the)\s+)?");
+    private static readonly Regex Prose = Pattern(@"^(?:please|i (?:want|need|would)|can you|track|how about|could you)\b|\b(?:double|halve|instead)\b");
+    private static readonly Regex InvalidPrice = Pattern(PriceLabel);
 
     private static readonly Regex[] PricePatterns = [Target, Money, LastNumber];
     private static readonly Regex SimpleName = Pattern(@"^[\p{L}\d][\p{L}\d.'_-]*(?: [\p{L}\d.'_-]+){0,4}$");
     private static readonly Regex Adjustment = Pattern(
-        @"^(?:target price|price|目标价|价格)\s*(?<sign>[+-])\s*(?<value>\d+(?:[.,]\d+)?)\s*[%％]$");
+        @"^(?:target price|price)\s*(?<sign>[+-])\s*(?<value>\d+(?:[.,]\d+)?)\s*%$");
     private static readonly Regex UnsafeFallback = Pattern(
-        @"[%％]|百分之|翻倍|减半|增加|减少|加上|减掉|多买|少买|不要|别改|不变|\b(?:not|never|don't|keep|without)\b|\b(?:percent|increase|decrease|add|remove|more|less|fewer|double|halve)\b");
+        @"%|\b(?:not|never|don't|keep|without|percent|increase|decrease|add|remove|more|less|fewer|double|halve)\b");
 
     internal static async Task<ProductDraft?> ParseAsync(string input, ProductDraft? previous,
         IProductIntentExtractor? extractor, CancellationToken token)
@@ -128,7 +129,7 @@ internal static class ProductParser
         if (code.Length > 0) draft = draft with { Currency = NormalizeCurrency(code) };
 
         var name = Name.Match(text);
-        var candidate = (name.Success ? name.Groups[1].Value : text).Trim(' ', ',', '，', ':', '：', ';', '"', '“', '”');
+        var candidate = (name.Success ? name.Groups[1].Value : text).Trim(' ', ',', ':', ';', '"', '“', '”');
         candidate = RequestPrefix.Replace(candidate, "").Trim();
         var prose = Prose.IsMatch(candidate) || InvalidPrice.IsMatch(candidate);
         var explicitName = name.Success && name.Index == 0;
@@ -144,7 +145,7 @@ internal static class ProductParser
 
     internal static bool ValidName(string value) =>
         value.Length is > 0 and <= 500 && value.Any(char.IsLetterOrDigit) && !value.Any(char.IsControl)
-        && !value.Contains("://") && !value.Contains('?') && !value.Contains('？');
+        && !value.Contains("://") && !value.Contains('?');
 
     internal static string NormalizeCurrency(string value) => value.ToUpperInvariant() switch
     {
