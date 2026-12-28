@@ -63,7 +63,7 @@ internal static class BestPrices
     {
         var item = ("$item", itemId);
         var time = ("$when", when);
-        var summary = db.Row("SELECT current_price FROM tracked_items WHERE id=$item", item)
+        var summary = db.Row("SELECT current_price,lowest_price FROM tracked_items WHERE id=$item", item)
             ?? throw new ArgumentException("Unknown item.");
         var offers = db.Query("""
             SELECT s.id,p.price FROM item_sources s
@@ -82,20 +82,22 @@ internal static class BestPrices
         }
 
         var sample = offers.MinBy(offer => offer.Price)!;
-        if (summary["current_price"] is string old && Parse(old) != sample.Price)
-        {
-            db.Execute("""
-                UPDATE tracked_items SET previous_price=current_price,last_price_changed_at=$when WHERE id=$item
-                """, time, item);
-        }
-        db.Execute("""
-            UPDATE tracked_items SET current_price=$price,last_successful_price_at=$when,updated_at=$when
-            WHERE id=$item
-            """, ("$price", sample.PriceText), time, item);
-
         var prior = db.Query("""
             SELECT source_id,price FROM best_price_states WHERE item_id=$item ORDER BY recorded_at DESC,id DESC LIMIT 1
             """, row => new Offer(row.GetInt64(0), row.GetString(1)), item).SingleOrDefault();
+
+        // A replacement source clears current_price until its first successful check.
+        var lastPrice = summary["current_price"] as string ?? prior?.PriceText;
+        var changed = lastPrice is not null && Parse(lastPrice) != sample.Price;
+        var lowest = summary["lowest_price"] is string low && Parse(low) <= sample.Price ? low : sample.PriceText;
+        db.Execute("""
+            UPDATE tracked_items SET current_price=$price,lowest_price=$lowest,
+              previous_price=CASE WHEN $changed THEN $last ELSE previous_price END,
+              last_price_changed_at=CASE WHEN $changed THEN $when ELSE last_price_changed_at END,
+              last_successful_price_at=$when,updated_at=$when
+            WHERE id=$item
+            """, ("$price", sample.PriceText), ("$lowest", lowest), ("$changed", changed), ("$last", lastPrice), time, item);
+
         if (prior is not null && prior.SourceId == sample.SourceId && prior.Price == sample.Price)
             return null;
 

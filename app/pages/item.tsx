@@ -2,7 +2,6 @@ import { lazy, Suspense } from "react";
 import { Link, useParams } from "react-router";
 import { useProduct } from "@/features/products/api";
 import { ItemForm } from "@/features/products/components/item-form";
-import { lowestRecordedPrice } from "@/features/products/price-series";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -24,7 +23,7 @@ export function ItemPage() {
   const prices = [
     { label: "Current price", value: item.current_price },
     { label: "Previous price", value: item.previous_price },
-    { label: "Lowest price", value: lowestRecordedPrice(bestHistory) },
+    { label: "Lowest price", value: item.lowest_price },
   ];
 
   return (

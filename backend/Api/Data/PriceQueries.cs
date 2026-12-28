@@ -55,7 +55,7 @@ internal sealed class PriceQueries(SqliteStore db)
         var products = QueryPage(page, $"""
             SELECT * FROM (
               SELECT i.id,i.name,i.currency,i.current_price,
-                i.previous_price,i.target_price,i.archived_at,
+                i.previous_price,i.lowest_price,i.target_price,i.archived_at,
                 (SELECT COUNT(*) FROM item_sources s WHERE s.item_id=i.id AND s.archived_at IS NULL) AS sources,
                 (SELECT GROUP_CONCAT(s.store, ', ') FROM item_sources s
                  JOIN price_history p ON p.id=(
@@ -84,19 +84,15 @@ internal sealed class PriceQueries(SqliteStore db)
     {
         var parameter = ("$id", id);
         var item = db.Row("""
-            SELECT id,item_type,name,currency,target_price,current_price,previous_price,check_interval_minutes,
+            SELECT id,item_type,name,currency,target_price,current_price,previous_price,lowest_price,check_interval_minutes,
               last_checked_at,last_successful_price_at,last_price_changed_at,archived_at,created_at,updated_at
             FROM tracked_items WHERE id=$id
             """, parameter);
         if (item is null) return null;
 
         var sources = db.Rows("""
-            SELECT s.id,s.item_id,s.store,s.url,s.note,s.created_at,s.updated_at,s.archived_at,
-              (SELECT p.price FROM price_history p WHERE p.source_id=s.id
-              ORDER BY p.recorded_at DESC,p.id DESC LIMIT 1) AS last_price,
-              (SELECT p.recorded_at FROM price_history p WHERE p.source_id=s.id
-              ORDER BY p.recorded_at DESC,p.id DESC LIMIT 1) AS price_at
-            FROM item_sources s WHERE s.item_id=$id AND s.archived_at IS NULL ORDER BY s.store
+            SELECT id,item_id,store,url,note,created_at,updated_at,archived_at
+            FROM item_sources WHERE item_id=$id AND archived_at IS NULL ORDER BY store
             """, parameter);
         var archived = db.Rows("""
             SELECT id,store,url,archived_at
@@ -108,18 +104,6 @@ internal sealed class PriceQueries(SqliteStore db)
             WHERE item_id=$id ORDER BY recorded_at,id
             """, parameter);
         return new(item, sources, archived, history);
-    }
-
-    public ResultPage<Row>? ItemHistory(string id, string? page)
-    {
-        var parameter = ("$id", id);
-        if (db.Scalar("SELECT id FROM tracked_items WHERE id=$id", parameter) is null) return null;
-        return QueryPage(page, """
-            SELECT p.id,p.price,p.recorded_at,s.store,r.result_status
-            FROM price_history p JOIN item_sources s ON s.id=p.source_id
-            LEFT JOIN scrape_results r ON r.id=p.scrape_result_id
-            WHERE p.item_id=$id ORDER BY p.recorded_at DESC,p.id DESC
-            """, parameter);
     }
 
     public RunOverview Runs(string? id, string? page, string? resultsPage)

@@ -204,7 +204,7 @@ public class BackendDataTests
         var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
         Assert.True(product.BelowTarget);
         Assert.Equal("24.0000", product.Item["current_price"]);
-        Assert.Equal("Success", Assert.Single(queries.ItemHistory(item, null)!.Items)["result_status"]);
+        Assert.Equal("24.0000", product.Item["lowest_price"]);
 
         var stale = mutations.Apply("save-item", new FormCollection(new()
         {
@@ -216,17 +216,29 @@ public class BackendDataTests
 
         Apply("replace-source", ("item_id", item), ("current_source_id", source), ("store", "Second Shop"),
             ("url", "https://example.org/product"));
-        var newSource = queries.Item(item)!.Sources.Single()["id"]!.ToString()!;
-        Assert.Equal(source, queries.Item(item)!.ArchivedSources.Single()["id"]!.ToString());
-        Assert.Null(queries.Item(item)!.Item["current_price"]);
+        var replaced = queries.Item(item)!;
+        var newSource = Assert.IsType<long>(Assert.Single(replaced.Sources)["id"]);
+        Assert.Equal(sourceId, Assert.Single(replaced.ArchivedSources)["id"]);
+        Assert.Null(replaced.Item["current_price"]);
+        Assert.Equal("24.0000", replaced.Item["lowest_price"]);
 
-        Apply("restore-source", ("item_id", item), ("source_id", source), ("current_source_id", newSource));
+        var replacement = job with { SourceId = newSource };
+        var quote = new ScrapeResult(item, newSource, true, 30, null, TestDatabase.Observed);
+        db.InTransaction(() => new PriceStore(db).Save("run1", replacement, quote));
+        var updated = queries.Item(item)!.Item;
+        Assert.Equal("30.0000", updated["current_price"]);
+        Assert.Equal("24.0000", updated["previous_price"]);
+        Assert.Equal("24.0000", updated["lowest_price"]);
+
+        Apply("restore-source", ("item_id", item), ("source_id", source), ("current_source_id", newSource.ToString()));
         var restored = queries.Item(item)!;
         Assert.Equal("24.0000", restored.Item["current_price"]);
+        Assert.Equal("30.0000", restored.Item["previous_price"]);
+        Assert.Equal("24.0000", restored.Item["lowest_price"]);
         Assert.Null(restored.Item["archived_at"]);
         Assert.Null(Assert.Single(restored.Sources)["archived_at"]);
-        Assert.Equal(newSource, Assert.Single(restored.ArchivedSources)["id"]!.ToString());
-        Assert.Single(queries.ItemHistory(item, null)!.Items);
+        Assert.Equal(newSource, Assert.Single(restored.ArchivedSources)["id"]);
+        Assert.Equal(2L, db.Scalar("SELECT COUNT(*) FROM price_history WHERE item_id=$item", ("$item", item)));
 
         string Apply(string operation, params (string Key, string Value)[] input)
         {
@@ -245,27 +257,18 @@ public class BackendDataTests
         var queries = new PriceQueries(fixture.Db);
         var item = queries.Item("item1")!;
         Assert.Equal("10.0000", item.Item["current_price"]);
-        Assert.Equal("10.0000", Assert.Single(item.Sources)["last_price"]);
+        Assert.Equal("10.0000", item.Item["lowest_price"]);
         Assert.Equal("10.0000", Assert.Single(item.BestHistory)["price"]);
-        var history = queries.ItemHistory("item1", null)!.Items;
-        Assert.Equal(2, history.Count);
-        Assert.Equal("Success", history[0]["result_status"]);
-        Assert.Equal("10.0000", history[0]["price"]);
-        Assert.Equal("100.0000", history[1]["price"]);
-        Assert.Null(history[1]["result_status"]);
+        Assert.Equal("100.0000", fixture.Db.Scalar("SELECT price FROM price_history WHERE scrape_result_id IS NULL"));
         Assert.Empty(queries.Alerts(null).Items);
     }
 
     [Fact]
-    public void ScrapeHistoryAndRunResultsReportSuccess()
+    public void SelectedRunReportsSuccessfulScrape()
     {
         using var fixture = new TestDatabase();
         fixture.Save(10);
         var queries = new PriceQueries(fixture.Db);
-        var entry = Assert.Single(queries.ItemHistory("item1", null)!.Items);
-        Assert.Equal("Success", entry["result_status"]);
-        Assert.Equal(["id", "price", "recorded_at", "result_status", "store"],
-            entry.Keys.Order(StringComparer.Ordinal));
 
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         using var unselected = JsonDocument.Parse(JsonSerializer.Serialize(queries.Runs(null, null, null), options));

@@ -22,16 +22,11 @@ function findProduct(id: string) {
 
 function describeProduct(product: DemoProduct): ItemDetails & { item: ProductSummary } {
   const sources = product.sources.filter((source) => !source.archived_at);
-  const active = product.history.filter((price) => price.source_id === sources[0]?.id);
-  const current = active[0];
-  const previous = active.find((price) => price.price !== current?.price);
   return {
     item: {
       ...product.item,
       sources: sources.length,
-      current_stores: current?.store ?? null,
-      current_price: current?.price ?? null,
-      previous_price: previous?.price ?? null,
+      current_stores: product.item.current_price === null ? null : sources[0]?.store ?? null,
     },
     sources,
     archivedSources: product.sources.filter((source) => Boolean(source.archived_at)),
@@ -133,6 +128,9 @@ function saveItem(form: URLSearchParams) {
   }
   const item = {
     id, name, currency, target_price: target, archived_at: null,
+    current_price: currentSource?.archived_at ? null : product?.item.current_price ?? null,
+    previous_price: product?.item.previous_price ?? null,
+    lowest_price: product?.item.lowest_price ?? null,
   };
   products.set(id, { item, sources, history: product?.history ?? [] });
   return `/items/${id}`;
@@ -179,10 +177,9 @@ export function demoRequest(url: string, options?: RequestInit): unknown {
       return { scheduler: true };
     case "products":
       return productList(searchParams);
-    case "items": {
-      const product = findProduct(decodeURIComponent(id));
-      return action === "history" ? paginate(product.history, searchParams.get("page")) : describeProduct(product);
-    }
+    case "items":
+      if (action) throw new Error("Unknown demo request.");
+      return describeProduct(findProduct(decodeURIComponent(id)));
     case "runs":
       return runList(searchParams);
     case "notifications":

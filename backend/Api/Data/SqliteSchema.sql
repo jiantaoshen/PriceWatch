@@ -13,6 +13,7 @@ CREATE TABLE tracked_items (
   archived_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  lowest_price TEXT,
   PRIMARY KEY (id)
 );
 

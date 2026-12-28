@@ -25,7 +25,7 @@ To permanently remove an active or archived product, open **Item Settings**, cho
 
 The local API also supports restoring a source and replacing the current source with an archived one. The current item page has no buttons for these operations. Restoring a source leaves the item's archive status unchanged.
 
-Only successful scrapes add new observations to price history. The Status column shows a dash for historical prices without a linked scrape result. You can still edit the product's target price.
+The price card shows **—** for unavailable values, including the current price while a replacement source awaits its first successful check. The lowest price includes archived sources. Repeated prices preserve the previous price, and failed checks preserve all three values.
 
 ## Schedule a check
 

@@ -26,6 +26,7 @@ test("demo saves, edits and replaces a source using only the listed price", asyn
   const { redirect } = await save();
   const read = () => api<import("../../features/products/types.ts").ItemDetails>(`/api${redirect}`);
   const { item, sources: [source] } = await read();
+  assert.deepEqual([item.current_price, item.previous_price, item.lowest_price], [null, null, null]);
   assert.equal(item.target_price, 120);
   assert.equal(item.archived_at, null);
   body.set("id", item.id);
@@ -59,7 +60,6 @@ test("demo deletion removes only the selected product, its alerts and its run de
   await api("/api/mutations/archive-item", options);
   assert.deepEqual(await api("/api/mutations/delete-item", options), { redirect: "/product" });
   await assert.rejects(api("/api/items/coffee"), /Item not found/);
-  await assert.rejects(api("/api/items/coffee/history"), /Item not found/);
   await assert.rejects(api("/api/mutations/delete-item", options), /Item not found/);
   const after = await run();
   assert.deepEqual(after.runs, before.runs);
@@ -70,15 +70,14 @@ test("demo deletion removes only the selected product, its alerts and its run de
 test("demo counts large price drops as successes and keeps failed attempts out of history", async (t) => {
   const { api } = await loadApis(t, "demo");
   const run = (id: number) => api<import("../../features/runs/types.ts").RunsData>(`/api/runs?id=sample-run-${id}`);
-  const history = (id: string) => api<{ items: import("../../features/products/types.ts").PriceEntry[] }>(
-    `/api/items/${id}/history`,
-  );
+  const details = (id: string) => api<import("../../features/products/types.ts").ItemDetails>(`/api/items/${id}`);
   const latest = await run(1);
   assert.deepEqual(latest.stats, { total: 3, successful: 5, failed: 0 });
   assert.equal(latest.results?.items.find((result) => result.id === "keyboard-result-0")?.result_status, "Success");
-  const keyboard = await history("keyboard");
-  assert.equal(keyboard.items[0].price, 99);
-  assert.equal(keyboard.items[0].result_status, "Success");
+  const { item } = await details("keyboard");
+  assert.deepEqual([item.current_price, item.previous_price, item.lowest_price], [99, 949, 99]);
+  const lamp = await details("lamp");
+  assert.equal(lamp.item.previous_price, 479);
 
   const mixed = await run(3);
   const summary = mixed.runs.items.find((row) => row.id === mixed.selectedId);
@@ -87,16 +86,15 @@ test("demo counts large price drops as successes and keeps failed attempts out o
   assert.equal(summary.failed, 1);
   const failure = mixed.results?.items.find((result) => result.result_status === "Failed");
   assert.equal(failure?.error, "Product page timed out.");
-  assert.ok(!(await history("monitor")).items.some((entry) => entry.recorded_at === failure.observed_at));
+  assert.ok(!(await details("monitor")).bestHistory.some((entry) => entry.recorded_at === failure.observed_at));
 });
 
 test("demo chart keeps all prices beyond 80 observations in chronological order", async (t) => {
   const { api, vite } = await loadApis(t, "demo");
   const { products } = await vite.ssrLoadModule("/lib/demo/data.ts") as typeof import("../../lib/demo/data.ts");
   const { history } = products.get("coffee")!;
-  const [sample] = history;
   history.splice(0, history.length, ...Array.from({ length: 83 }, (_, index) => ({
-    ...sample, id: String(index), recorded_at: new Date(Date.UTC(2026, 9, 1 - index)).toISOString(),
+    recorded_at: new Date(Date.UTC(2026, 9, 1 - index)).toISOString(),
     price: 100 + index,
   })));
   const { bestHistory } = await api<import("../../features/products/types.ts").ItemDetails>("/api/items/coffee");
