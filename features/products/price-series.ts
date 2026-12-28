@@ -1,5 +1,14 @@
 import type { PricePoint, Product } from "./types";
 
+export function lowestRecordedPrice(points: PricePoint[]): number | null {
+  let lowest: number | null = null;
+  for (const point of points) {
+    const price = Number(point.price);
+    if (Number.isFinite(price) && price > 0) lowest = Math.min(lowest ?? price, price);
+  }
+  return lowest;
+}
+
 export function priceSeries(points: PricePoint[], currentPrice: Product["current_price"], now: number) {
   const data = points.flatMap(({ recorded_at, price: rawPrice }) => {
     const timestamp = Date.parse(recorded_at);

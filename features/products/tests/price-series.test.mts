@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { priceSeries } from "../price-series.ts";
+import { lowestRecordedPrice, priceSeries } from "../price-series.ts";
 
 const now = Date.parse("2026-10-10T12:00:00Z");
 const day = 86_400_000;
@@ -8,6 +8,23 @@ const day = 86_400_000;
 function point(timestamp: number, price: number | string) {
   return { recorded_at: new Date(timestamp).toISOString(), price };
 }
+
+test("the lowest recorded price can come from an older observation", () => {
+  assert.equal(lowestRecordedPrice([
+    point(now - 90 * day, "8.75"),
+    point(now - 2 * day, 12),
+    point(now - day, "10.0000"),
+  ]), 8.75);
+});
+
+test("the lowest recorded price is unavailable without a valid observation", () => {
+  assert.equal(lowestRecordedPrice([]), null);
+  assert.equal(lowestRecordedPrice([
+    point(now - 2 * day, ""),
+    point(now - day, "invalid"),
+    point(now, 0),
+  ]), null);
+});
 
 test("the chart keeps the full history and skips malformed observations without shifting timestamps", () => {
   const first = now - 365 * day;

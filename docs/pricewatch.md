@@ -9,7 +9,7 @@ Use **Products** to record what you want to buy, where to check it, and how much
 1. Open **Products** and expand **Add Item**. Enter the product name, currency and optional target price.
 2. Enter a store and product URL for automatic checks. Select **Add**. New items with a source URL are eligible for the next check.
 3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL archives the previous source and keeps its history.
-4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to compare its **Lowest Price History** chart with the individual observations under **Recent Price History**.
+4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to see its current price, the price before the most recent change, and the lowest price in its recorded history.
 
 **Lowest Price History** shows the complete history of lowest prices. The line steps when the price changes. If the last recorded price is still current, the line continues horizontally to **Today**. The dot marks the last actual record. Hover over the endpoint to see when that price was recorded. Archived items and items without a current price end at the last record. The dashed line marks your current target price.
 
