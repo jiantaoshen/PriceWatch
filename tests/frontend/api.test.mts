@@ -68,6 +68,21 @@ test("demo deletion removes only the selected product, its alerts and its run de
   assert.deepEqual((await alerts()).items, notifications.items.filter(({ id }) => id !== "coffee-alert"));
 });
 
+test("demo combines archive and target filters before searching and sorting", async (t) => {
+  const { api } = await loadApis(t, "demo");
+  const ids = async (query = "") => {
+    const data = await api<import("../../features/products/types.ts").ProductListData>(`/api/products?${query}`);
+    return data.items.map(({ item }) => item.id);
+  };
+  await api("/api/mutations/archive-item", { method: "POST", body: new URLSearchParams({ id: "coffee" }) });
+  await api("/api/mutations/archive-item", { method: "POST", body: new URLSearchParams({ id: "headphones" }) });
+  assert.deepEqual(await ids("sort=price"), ["keyboard", "lamp", "monitor"]);
+  assert.deepEqual(await ids("filter=below&sort=price"), ["keyboard", "lamp"]);
+  assert.deepEqual(await ids("filter=archived&sort=price"), ["coffee", "scale", "headphones"]);
+  assert.deepEqual(await ids("filter=below&filter=archived&sort=price"), ["coffee"]);
+  assert.deepEqual(await ids("filter=archived&filter=below&q=northline"), []);
+});
+
 test("demo counts large price drops as successes and keeps failed attempts out of history", async (t) => {
   const { api } = await loadApis(t, "demo");
   const run = (id: number) => api<import("../../features/runs/types.ts").RunsData>(`/api/runs?id=sample-run-${id}`);

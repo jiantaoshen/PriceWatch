@@ -6,7 +6,6 @@ namespace PriceWatch.Scheduler;
 
 internal sealed record ResultPage<T>(long Page, bool HasNext, IReadOnlyList<T> Items);
 internal sealed record ProductRow(Row Item, bool BelowTarget, string? ChangePercent);
-internal sealed record ProductPage(long Page, bool HasNext, IReadOnlyList<ProductRow> Items, Row Counts);
 internal sealed record ItemDetails(Row Item, IReadOnlyList<Row> BestHistory);
 internal sealed record RunStats(long Total, long Successful, long Failed);
 internal sealed record RunOverview(
@@ -18,25 +17,14 @@ internal sealed class PriceQueries(SqliteStore db)
 {
     private const int PageSize = 10;
     private const long MaxSafeInteger = 9_007_199_254_740_991;
-    private const string Active = "archived_at IS NULL";
     private const string Current = "CAST(current_price AS REAL)";
     private const string Target = "CAST(target_price AS REAL)";
-    private const string Previous = "CAST(previous_price AS REAL)";
     private const string Below = Current + " <= " + Target;
-    private const string Drops = Current + " < " + Previous;
-    private const string Increases = Current + " > " + Previous;
     private const string NameOrder = "lowercase(name), name, id";
 
-    public ProductPage Products(string? filter, string? search, string? sort, string? page)
+    public ResultPage<ProductRow> Products(IReadOnlyList<string?> filters, string? search, string? sort, string? page)
     {
-        var condition = filter switch
-        {
-            "archived" => "archived_at IS NOT NULL",
-            "below" => $"{Active} AND {Below}",
-            "drops" => $"{Active} AND {Drops}",
-            "increases" => $"{Active} AND {Increases}",
-            _ => Active,
-        };
+        var status = filters.Contains("archived") ? "archived_at IS NOT NULL" : "archived_at IS NULL";
         var order = sort switch
         {
             "price" => $"current_price IS NULL, {Current}, {NameOrder}",
@@ -44,20 +32,12 @@ internal sealed class PriceQueries(SqliteStore db)
             _ => NameOrder,
         };
         db.RegisterSearchFunction();
-        var counts = db.Row($"""
-            SELECT COUNT(*) FILTER (WHERE {Active}) AS active,
-              COUNT(*) FILTER (WHERE archived_at IS NOT NULL) AS archived,
-              COUNT(*) FILTER (WHERE {Active} AND {Below}) AS below,
-              COUNT(*) FILTER (WHERE {Active} AND {Drops}) AS drops,
-              COUNT(*) FILTER (WHERE {Active} AND {Increases}) AS increases
-            FROM tracked_items
-            """)!;
         var products = QueryPage(page, $"""
             SELECT id,name,currency,current_price,previous_price,lowest_price,target_price,archived_at,store
-            FROM tracked_items WHERE {condition}
+            FROM tracked_items WHERE {status} AND ($below=0 OR {Below})
               AND ($search='' OR INSTR(lowercase(name || ' ' || COALESCE(store, '')), $search)>0)
             ORDER BY {order}
-            """, ("$search", search?.ToLowerInvariant() ?? ""));
+            """, ("$below", filters.Contains("below")), ("$search", search?.ToLowerInvariant() ?? ""));
         return new(products.Page, products.HasNext, products.Items.Select(item =>
         {
             var current = Number(item["current_price"]);
@@ -67,7 +47,7 @@ internal sealed class PriceQueries(SqliteStore db)
                 ? ((price - previous.Value) / previous.Value * 100).ToString("F1", CultureInfo.InvariantCulture)
                 : null;
             return new ProductRow(item, current is not null && target is not null && current <= target, change);
-        }).ToArray(), counts);
+        }).ToArray());
     }
 
     public ItemDetails? Item(string id)

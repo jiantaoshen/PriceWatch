@@ -14,7 +14,7 @@ public class PriceDatabaseTests : IDisposable
         Assert.Equal("ok", db.Scalar("PRAGMA integrity_check"));
         Assert.Empty(db.Rows("PRAGMA foreign_key_check"));
         var queries = new PriceQueries(db);
-        Assert.Empty(queries.Products(null, null, null, null).Items);
+        Assert.Empty(queries.Products([], null, null, null).Items);
         Assert.Empty(queries.Runs(null, null, null).Runs.Items);
         Assert.Empty(queries.Alerts(null).Items);
     }

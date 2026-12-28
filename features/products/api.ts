@@ -1,8 +1,8 @@
 import { useApi } from "@/lib/api";
 import type { ItemDetails, ProductListData } from "./types";
 
-export function useProducts(query: { filter: string; q: string; sort: string; page: string }) {
-  return useApi<ProductListData>(`/api/products?${new URLSearchParams(query)}`);
+export function useProducts(params: URLSearchParams) {
+  return useApi<ProductListData>(`/api/products?${params}`);
 }
 
 export function useProduct(id: string) {

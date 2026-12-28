@@ -7,6 +7,31 @@ namespace PriceWatch.Scheduler.Tests;
 public class BackendDataTests
 {
     [Fact]
+    public void ProductFiltersCombineArchiveStatusAndTargetPrice()
+    {
+        using var fixture = new TestDatabase();
+        var queries = new PriceQueries(fixture.Db);
+        fixture.Db.Execute("""
+            UPDATE tracked_items SET target_price='100',current_price='100',previous_price='120';
+            INSERT INTO tracked_items(id,item_type,name,currency,current_price,target_price,archived_at,created_at,updated_at)
+            VALUES ('above','Product','A','SEK','110','100',NULL,'now','now'),
+                   ('low','Product','B','SEK','90','100','now','now','now'),
+                   ('high','Product','C','SEK','110','100','now','now','now'),
+                   ('unknown','Product','D','SEK',NULL,'100','now','now','now'),
+                   ('no-target','Product','E','SEK','80',NULL,'now','now','now');
+            """);
+
+        string[] Items(params string[] filters) => queries.Products(filters, null, null, null)
+            .Items.Select(row => (string)row.Item["id"]!).ToArray();
+
+        Assert.Equal(["above", "item1"], Items());
+        Assert.Equal(["item1"], Items("below"));
+        Assert.Equal(["low", "high", "unknown", "no-target"], Items("archived"));
+        Assert.Equal(["low"], Items("below", "archived"));
+        Assert.Equal("120", Assert.Single(queries.Products(["below"], null, null, null).Items).Item["previous_price"]);
+    }
+
+    [Fact]
     public void ItemChartIncludesAllBestPricesInTimeOrder()
     {
         using var fixture = new TestDatabase();
@@ -181,7 +206,7 @@ public class BackendDataTests
         var job = new ScrapeJob(item, 0, "Test", "First Shop", "https://example.com/product");
         var result = new ScrapeResult(item, true, 24, null, TestDatabase.Observed);
         Assert.Equal("Success", db.InTransaction(() => new PriceStore(db).Save("run1", job, result)).Status);
-        var product = Assert.Single(queries.Products("below", "ÅP", "price", null).Items);
+        var product = Assert.Single(queries.Products(["below"], "ÅP", "price", null).Items);
         Assert.True(product.BelowTarget);
         Assert.Equal("24.0000", product.Item["current_price"]);
         Assert.Equal("24.0000", product.Item["lowest_price"]);
@@ -198,7 +223,7 @@ public class BackendDataTests
             ("store", "Second Shop"), ("url", "https://example.org/product"));
         var replaced = queries.Item(item)!;
         Assert.Equal(1L, replaced.Item["listing_revision"]);
-        Assert.Equal(item, Assert.Single(queries.Products(null, "second shop", null, null).Items).Item["id"]);
+        Assert.Equal(item, Assert.Single(queries.Products([], "second shop", null, null).Items).Item["id"]);
         Assert.Equal("First Shop", Assert.Single(queries.Runs("run1", null, null).Results!.Items)["store"]);
         Assert.Null(replaced.Item["current_price"]);
         Assert.Equal("24.0000", replaced.Item["lowest_price"]);

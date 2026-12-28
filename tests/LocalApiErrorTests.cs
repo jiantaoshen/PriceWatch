@@ -34,6 +34,23 @@ public sealed class LocalApiErrorTests
     }
 
     [Fact]
+    public async Task ProductListAppliesBothCheckboxesInTheSameRequest()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Db.Execute("""
+            UPDATE tracked_items SET archived_at='now',current_price='90',target_price='100';
+            INSERT INTO tracked_items(id,item_type,name,currency,current_price,target_price,archived_at,created_at,updated_at)
+            VALUES ('active','Product','A','SEK','90','100',NULL,'now','now'),
+                   ('above','Product','B','SEK','110','100','now','now','now');
+            """);
+        await using var app = CreateApp(fixture);
+        using var client = await StartAsync(app);
+        using var json = JsonDocument.Parse(await client.GetStringAsync("/api/products?filter=archived&filter=below", Token));
+        var row = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal("item1", row.GetProperty("item").GetProperty("id").GetString());
+    }
+
+    [Fact]
     public async Task SuccessfulMutationReturnsOnlyRedirect()
     {
         using var fixture = new TestDatabase();

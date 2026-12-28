@@ -28,31 +28,20 @@ function describeProduct(product: DemoProduct): ItemDetails {
 }
 
 function productList(params: URLSearchParams): ProductListData {
-  const counts = { active: 0, archived: 0, below: 0, drops: 0, increases: 0 };
-  const filter = params.get("filter");
+  const archived = params.has("filter", "archived");
+  const below = params.has("filter", "below");
   const search = (params.get("q") ?? "").trim().toLowerCase();
   const sort = params.get("sort");
   const items: ProductListData["items"] = [];
 
   for (const product of products.values()) {
     const { item } = product;
-    const archived = Boolean(item.archived_at);
+    if (Boolean(item.archived_at) !== archived) continue;
     const current = item.current_price === null ? null : Number(item.current_price);
     const previous = item.previous_price === null ? null : Number(item.previous_price);
     const target = item.target_price === null ? null : Number(item.target_price);
     const belowTarget = current !== null && target !== null && current <= target;
-    const drop = current !== null && previous !== null && current < previous;
-    const increase = current !== null && previous !== null && current > previous;
-
-    counts[archived ? "archived" : "active"]++;
-    if (!archived && belowTarget) counts.below++;
-    if (!archived && drop) counts.drops++;
-    if (!archived && increase) counts.increases++;
-
-    if (archived !== (filter === "archived") ||
-      (filter === "below" && !belowTarget) ||
-      (filter === "drops" && !drop) ||
-      (filter === "increases" && !increase)) continue;
+    if (below && !belowTarget) continue;
     if (!`${item.name} ${item.store ?? ""}`.toLowerCase().includes(search)) continue;
 
     const changePercent = current !== null && previous !== null && previous > 0
@@ -69,7 +58,7 @@ function productList(params: URLSearchParams): ProductListData {
     const difference = sort === "price" || sort === "gap" ? sortValue(a) - sortValue(b) : 0;
     return difference || String(a.name).localeCompare(String(b.name));
   });
-  return { ...paginate(items, params.get("page")), counts };
+  return paginate(items, params.get("page"));
 }
 
 function runList(params: URLSearchParams): RunsData {

@@ -1,5 +1,5 @@
 import type { SubmitEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { ProductListData } from "@/features/products/types";
 import { money, text } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -10,76 +10,66 @@ import { Input, Select } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MutedText } from "@/components/ui/typography";
 
-type ProductListProps = { filter: string; search: string; sort: string; data: ProductListData };
-
-export function ProductList({ filter, search, sort, data }: ProductListProps) {
-  const navigate = useNavigate();
-  const { counts, items: visible } = data;
-  const filters = [
-    { id: "active", label: "Active", count: counts.active },
-    { id: "below", label: "Below target", count: counts.below },
-    { id: "drops", label: "Price drops", count: counts.drops },
-    { id: "increases", label: "Price increases", count: counts.increases },
-    { id: "archived", label: "Archived", count: counts.archived },
-  ];
+export function ProductFilters() {
+  const [params, setParams] = useSearchParams();
+  const search = params.get("q") ?? "";
+  const sort = params.get("sort") ?? "name";
 
   function applyFilters(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const query = new URLSearchParams({ filter, q: text(form.get("q")), sort: text(form.get("sort")) });
-    void navigate({ pathname: "/product", search: query.toString() });
+    const query = new URLSearchParams();
+    for (const [name, value] of new FormData(event.currentTarget)) {
+      if (typeof value === "string" && value) query.append(name, value);
+    }
+    setParams(query);
   }
 
   return (
-    <>
-      <nav aria-label="Item filters" className="mb-5 flex flex-wrap gap-2">
-        {filters.map(({ id, label, count }) => (
-          <Link
-            key={id}
-            to={`/product?filter=${id}`}
-            className={cn(
-              "rounded-lg border border-line px-3 py-2 text-[13px] font-semibold no-underline",
-              filter === id
-                ? "bg-[#edf3f9] text-ink"
-                : "bg-white text-muted-foreground hover:bg-soft hover:text-ink",
-            )}
-          >
-            {label} · {count}
-          </Link>
+    <form
+      role="search"
+      aria-label="Product filters"
+      onSubmit={applyFilters}
+      className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_10rem_auto]"
+    >
+      <Input
+        key={`search-${search}`}
+        name="q"
+        defaultValue={search}
+        placeholder="Search products or stores…"
+        aria-label="Search items"
+        className="col-span-full min-w-0 lg:col-span-1"
+      />
+      <div className="col-span-full flex flex-wrap items-center gap-x-5 sm:col-span-1 sm:px-2">
+        {Object.entries({ below: "Below target", archived: "Archived" }).map(([value, label]) => (
+          <label key={value} className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium">
+            <Input
+              type="checkbox"
+              name="filter"
+              value={value}
+              checked={params.has("filter", value)}
+              onChange={(event) => event.currentTarget.form?.requestSubmit()}
+            />
+            {label}
+          </label>
         ))}
-      </nav>
-
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <form
-          action="/product"
-          method="get"
-          onSubmit={applyFilters}
-          className="flex min-w-0 flex-1 flex-wrap gap-2 sm:flex-nowrap"
-        >
-          <input type="hidden" name="filter" value={filter} />
-          <Input
-            name="q"
-            defaultValue={search}
-            placeholder="Search products or stores…"
-            aria-label="Search items"
-            className="min-w-0 sm:max-w-105"
-          />
-          <Select
-            name="sort"
-            defaultValue={sort}
-            aria-label="Sort items"
-            className="w-auto min-w-40"
-          >
-            <option value="name">Name</option>
-            <option value="price">Current price</option>
-            <option value="gap">Target gap</option>
-          </Select>
-          <Button type="submit" variant="secondary-outline" size="compact">
-            Apply
-          </Button>
-        </form>
       </div>
+      <Select key={`sort-${sort}`} name="sort" defaultValue={sort} aria-label="Sort items">
+        <option value="name">Name</option>
+        <option value="price">Current price</option>
+        <option value="gap">Target gap</option>
+      </Select>
+      <Button type="submit" variant="secondary-outline" size="compact">
+        Apply
+      </Button>
+    </form>
+  );
+}
 
+export function ProductList({ data }: { data: ProductListData }) {
+  const { items: visible } = data;
+
+  return (
+    <>
       {visible.length > 0 ? (
         <div className="overflow-hidden rounded-xl border border-line bg-card">
           <Table aria-label="Products">

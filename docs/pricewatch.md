@@ -9,7 +9,7 @@ Use **Products** to record what you want to buy, where to check it, and how much
 1. Open **Products** and expand **Add Item**. Enter the product name, currency and optional target price.
 2. Enter a store and product URL for automatic checks. Select **Add**. New items with a product URL are eligible for the next check.
 3. Open the product and expand **Item Settings** to edit it. Select **Save Changes**. Changing the store or URL clears the current price until the next successful check. The previous price and all historical prices remain available.
-4. Use **Below target**, **Price drops**, or **Price increases** to narrow the list. Open the product to see its current price, the price before the most recent change, and the lowest price in its recorded history.
+4. The list shows active products by default. Check **Archived** to show only archived products. Check **Below target** to limit either list to products at or below their target price. Each checkbox applies immediately and keeps your search and sort order.
 
 **Lowest Price History** shows the complete history of lowest prices. The line steps when the price changes. If the last recorded price is still current, the line continues horizontally to **Today**. The dot marks the last actual record. Hover over the endpoint to see when that price was recorded. Archived items and items without a current price end at the last record. The dashed line marks your current target price.
 
@@ -19,7 +19,7 @@ Enter the target for the entire listing. For example, a 500 g bag of coffee list
 
 ### Archive, restore or delete
 
-**Archive Item** pauses automatic checks and alerts. If a browser check is already in progress, PriceWatch discards the result while the item is archived. To resume checks, open **Archived**, select the item, and choose **Restore item**. The next run includes it if it has a store and URL.
+**Archive Item** pauses automatic checks and alerts. If a browser check is already in progress, PriceWatch discards the result while the item is archived. To resume checks, check **Archived**, select the item, and choose **Restore item**. The next run includes it if it has a store and URL.
 
 To permanently remove an active or archived product, open **Item Settings**, choose **Delete**, then confirm with **Delete Product**. This removes the product, scrape results, price history, lowest price records and alerts in one transaction. Shared scrape runs keep their original totals, so a run may show fewer details than its totals indicate. **Cancel** leaves the product unchanged.
 

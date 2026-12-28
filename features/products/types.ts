@@ -33,9 +33,7 @@ export type ProductListData = Page<{
   item: ProductSummary;
   belowTarget: boolean;
   changePercent: string | null;
-}> & {
-  counts: Record<"active" | "archived" | "below" | "drops" | "increases", number>;
-};
+}>;
 
 export interface ItemDetails {
   item: Product;
