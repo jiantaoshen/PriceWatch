@@ -1,5 +1,14 @@
 # PriceWatch Local
 
+> [!NOTE]
+> **Development is on hold.** The main reason is that requiring keywords like `newitem:` doesn't fit how I want to use AI chat. I want a conversational workflow like Codex. I describe what I need, the assistant asks follow-up questions when necessary, and it uses the conversation so far to decide which tools to call and what arguments to pass.
+>
+> For example, I should be able to say “Lower the target for my hiking shoes by 20%.” The assistant would look up matching products, ask which pair I mean if several match, and show me the new target before I confirm the change.
+>
+> In a [CPU-only tool-calling benchmark](docs/qwen-tool-calling.md), Qwen3 4B Instruct handled 23 of 40 requests correctly (57.5%). In all four ambiguous cases, it picked a product without asking which one I meant. That's too unreliable for edits and permanent deletions.
+>
+> My GTX 1650 has only 4 GB of VRAM, which limits my ability to test larger local models at interactive speeds. I'll revisit PriceWatch when I can try a more capable small model on this hardware, such as a 4B version of Qwen4 if one becomes available.
+
 PriceWatch tracks product prices on Windows and includes a local AI chat. You can compare listed prices, schedule checks in Firefox, and get a desktop alert when a new best price meets your target. Chat runs a GGUF model on your computer and keeps conversations in a separate SQLite database.
 
 Use [`newitem:`](docs/newitem.md) in Chat to preview a product and confirm it before saving. Chat cannot query your tracked products or run the scraper.
@@ -54,4 +63,5 @@ The launcher starts Vite and both APIs. Open [Chat](http://127.0.0.1:3000/) or [
 | [Local AI chat](docs/ai-chat.md) | API contract, conversation history, retries, prompt caching, and regression tests |
 | [Create a product from chat](docs/newitem.md) | Use `newitem:`, review a draft, confirm a save, or retry safely |
 | [Engineering decisions](docs/decisions.md) | Why the stack changed and which trade-offs shaped the current design |
+| [Qwen tool-calling benchmark](docs/qwen-tool-calling.md) | Accuracy, response times, failure cases, and a comparison of three chat architectures |
 | [Historical benchmarks](docs/benchmarks.md) | Inference, prompt reuse, and speech experiments with hardware and test conditions |
