@@ -86,11 +86,9 @@ internal static class LocalApi
 
         app.MapGet("/api/capabilities", () => Results.Json(new { scheduler = SchedulerAvailable() }));
         app.MapGet("/api/products", (HttpRequest request) =>
-            Read(request, query => query.Products(Parameter(request, "filter"), Parameter(request, "q"),
+            Read(request, query => query.Products(request.Query["filter"], Parameter(request, "q"),
                 Parameter(request, "sort"), Parameter(request, "page"))));
         app.MapGet("/api/items/{id}", (HttpRequest request, string id) => Read(request, query => query.Item(id)));
-        app.MapGet("/api/items/{id}/history", (HttpRequest request, string id) =>
-            Read(request, query => query.ItemHistory(id, Parameter(request, "page"))));
         app.MapGet("/api/runs", (HttpRequest request) =>
             Read(request, query => query.Runs(Parameter(request, "id"), Parameter(request, "page"), Parameter(request, "resultsPage"))));
         app.MapGet("/api/notifications", (HttpRequest request) => Read(request, query => query.Alerts(Parameter(request, "page"))));

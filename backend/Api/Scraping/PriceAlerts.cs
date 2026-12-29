@@ -20,7 +20,7 @@ internal static class PriceAlerts
               AND b.id=(SELECT MAX(id) FROM best_price_states WHERE item_id=i.id)
             """, row => new Candidate(row.GetInt64(0), row.GetString(1),
                 new(row.GetString(2), row.GetString(3), row.GetString(4), row.GetString(5))), ("$started", started));
-        // Source changes may also create states while the scraper is running.
+        // Only notify for states created by this run.
         candidates.RemoveAll(candidate => !newStates.Contains((candidate.ItemId, candidate.Id)));
         if (candidates.Count == 0)
             return 0;

@@ -3,6 +3,40 @@ namespace PriceWatch.Scheduler.Tests;
 public class PriceStoreTests
 {
     [Fact]
+    public void SummaryTracksDistinctPriceChangesAndTheLifetimeLow()
+    {
+        using var fixture = new TestDatabase();
+        var queries = new PriceQueries(fixture.Db);
+        Check(null, null, null);
+        fixture.Save(120);
+        Check("120.0000", null, "120.0000");
+        fixture.RegisterRun("drop");
+        fixture.Save(100, "drop");
+        Check("100.0000", "120.0000", "100.0000");
+        fixture.RegisterRun("repeat");
+        fixture.Save(100, "repeat");
+        Check("100.0000", "120.0000", "100.0000");
+        Assert.Equal(2, queries.Item("item1")!.BestHistory.Count);
+        fixture.RegisterRun("rise");
+        fixture.Save(110, "rise");
+        Check("110.0000", "100.0000", "100.0000");
+        fixture.RegisterRun("failure");
+        fixture.Save(null, "failure", error: "timeout");
+        Check("110.0000", "100.0000", "100.0000");
+        fixture.RegisterRun("new-low");
+        fixture.Save(90.1234, "new-low");
+        Check("90.1234", "110.0000", "90.1234");
+
+        void Check(string? current, string? previous, string? lowest)
+        {
+            var item = queries.Item("item1")!.Item;
+            Assert.Equal(current, item["current_price"]);
+            Assert.Equal(previous, item["previous_price"]);
+            Assert.Equal(lowest, item["lowest_price"]);
+        }
+    }
+
+    [Fact]
     public void WorkerAndHistoricalDiagnosticsStayOutOfPublicResults()
     {
         using var fixture = new TestDatabase();

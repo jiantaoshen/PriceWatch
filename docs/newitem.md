@@ -8,6 +8,8 @@ To create your own product, start the local app with `npm run dev` and open **Ch
 
 Start a message with `newitem:` and include one HTTP or HTTPS link, a name and a positive target price.
 
+Use English for commands, edits and confirmations.
+
 ```text
 newitem: https://paperbay.example/products/notebook Notebook target price is 100
 ```
@@ -22,23 +24,23 @@ Each edit uses the **latest preview**. The target is the total price of the list
 
 | Message | Effect |
 | --- | --- |
-| `price 40 kr` or `target price换成40kr` | Set the target to 40 kr |
+| `price 40 kr` or `target price to 40 kr` | Set the target to 40 kr |
 | `price -20%` | Lower the current target by 20% |
 | `price +12.5%` | Raise the current target by 12.5% |
 | `name: Paper notebook` | Rename the product |
 
 Starting from **100 kr**, send these messages in order to edit the target in natural language.
 
-1. `这个价格有点贵，降低20%，其他不变。` gives **80 kr**.
+1. `Lower the price by 20% and keep everything else the same.` gives **80 kr**.
 2. `Increase the price by 12.5%.` gives **90 kr**.
 
-To change the store and price together, try `把网页换成https://inklane.example/products/notebook-40，同时target price换成40kr`. The store becomes **inklane** and the target becomes **40 kr**. The name stays the same.
+To change the store and price together, try `Change the URL to https://inklane.example/products/notebook-40 and set the target price to 40 kr`. The store becomes **inklane** and the target becomes **40 kr**. The name stays the same.
 
 ## Confirm or cancel
 
-- Review the entire preview. Reply `yes`, `ok`, `可` or `可以` on its own to save the product and source. **View product** opens its details.
+- Review the entire preview. Reply `yes` or `ok` on its own to save the product. **View product** opens its details.
 - A message such as `yes, but change price to 30` requests another preview. If another tab changes the draft, review the new preview and confirm again.
-- Reply `cancel`, `no` or `取消` to discard the draft.
+- Reply `cancel` or `no` to discard the draft.
 
 ## How edits work
 
@@ -50,7 +52,7 @@ If the model is unavailable, use one short command per message, such as `price -
 
 ## Storage and retries
 
-Chat keeps previews in the AI database. Reopen the conversation to continue. After confirmation, the local PriceWatch API saves the product and source together. The new item is eligible for the next check. Creating it does not start a scrape or change the schedule.
+Chat keeps previews in the AI database. Reopen the conversation to continue. After confirmation, the local PriceWatch API saves the store and URL on the product. The new item is eligible for the next check. Creating it does not start a scrape or change the schedule.
 
 If PriceWatch rejects the product details, correct the draft and confirm the revised preview. Repeating `ok` alone will not submit the rejected draft again. If the service is unavailable or access is denied, the preview stays open. Start both backends with `npm run dev` so they share the temporary key, then confirm again.
 

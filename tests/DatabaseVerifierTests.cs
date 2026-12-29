@@ -13,16 +13,16 @@ public sealed class DatabaseVerifierTests
     }
 
     [Fact]
-    public void ReportsAllEightTablesWithoutChangingTheSource()
+    public void ReportsAllSixTablesWithoutChangingTheSource()
     {
         using var fixture = new TestDatabase();
         var original = ReadSource(fixture.Path);
         var report = DatabaseVerifier.Check(fixture.Path);
 
         Assert.Contains("tracked_items: 1", report);
-        Assert.Contains("item_sources: 1", report);
         Assert.Contains("price_history: 0", report);
-        Assert.Equal(8, report.Split(Environment.NewLine).Count(line => line.Contains(':')));
+        Assert.Contains("best_price_states: 0", report);
+        Assert.Equal(6, report.Split(Environment.NewLine).Count(line => line.Contains(':')));
         Assert.Equal(original, ReadSource(fixture.Path));
         using var source = new SqliteStore(fixture.Path, readOnly: true);
         var error = Assert.Throws<SqliteException>(() => source.Execute("UPDATE tracked_items SET name='changed'"));
@@ -47,7 +47,7 @@ public sealed class DatabaseVerifierTests
         var missing = Assert.Throws<InvalidOperationException>(() => DatabaseVerifier.Check(fixture.Path));
         Assert.Contains("price_alert_events", missing.Message);
 
-        fixture.Db.Execute("PRAGMA foreign_keys=OFF; UPDATE item_sources SET item_id='missing'");
+        fixture.Db.Execute("PRAGMA foreign_keys=OFF; INSERT INTO price_history(item_id,price,recorded_at) VALUES ('missing','10','now')");
         var broken = Assert.Throws<InvalidOperationException>(() => DatabaseVerifier.Check(fixture.Path));
         Assert.Contains("foreign key", broken.Message);
     }
@@ -77,6 +77,5 @@ public sealed class DatabaseVerifierTests
         var error = Assert.Throws<SqliteException>(() => DatabaseVerifier.Smoke(fixture.Path));
         Assert.Contains("test price rejected", error.Message);
         Assert.Equal(1L, fixture.Db.Scalar("SELECT COUNT(*) FROM tracked_items"));
-        Assert.Equal(1L, fixture.Db.Scalar("SELECT COUNT(*) FROM item_sources"));
     }
 }

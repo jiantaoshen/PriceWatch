@@ -19,16 +19,14 @@ internal sealed class ScrapeRunner(
             using var runLock = OpenLock(database);
             using var db = new SqliteStore(database);
             var jobs = db.Query("""
-                SELECT i.id,i.name,s.id,s.store,s.url FROM tracked_items i
-                JOIN item_sources s ON s.item_id=i.id
-                WHERE i.archived_at IS NULL AND s.archived_at IS NULL
-                  AND s.url IS NOT NULL AND TRIM(s.url)!=''
-                ORDER BY i.name,s.id
+                SELECT id,name,listing_revision,store,url FROM tracked_items
+                WHERE archived_at IS NULL AND store IS NOT NULL AND TRIM(url)!=''
+                ORDER BY name,id
                 """, row => new ScrapeJob(row.GetString(0), row.GetInt64(2), row.GetString(1),
                     row.GetString(3), row.GetString(4)));
             if (jobs.Count == 0)
             {
-                await output.WriteLineAsync("No active items with a source URL; nothing to do");
+                await output.WriteLineAsync("No active items with a product URL; nothing to do");
                 return 0;
             }
 
@@ -71,12 +69,12 @@ internal sealed class ScrapeRunner(
                 WorkerFailed error => await FailedResultsAsync(error.Message),
                 WorkerTimedOut => await FailedResultsAsync(ScrapeErrors.Timeout),
             };
-            var bySource = results.GroupBy(result => (result.ItemId, result.SourceId))
+            var byItem = results.GroupBy(result => result.ItemId)
                 .ToDictionary(group => group.Key, group => group.Last());
             var store = new PriceStore(db);
             foreach (var job in jobs)
             {
-                bySource.TryGetValue((job.ItemId, job.SourceId), out var result);
+                byItem.TryGetValue(job.ItemId, out var result);
                 var (status, stateId) = db.InTransaction(() => store.Save(id, job, result));
                 if (stateId is long created) newStates.Add((job.ItemId, created));
                 switch (status)
@@ -93,7 +91,7 @@ internal sealed class ScrapeRunner(
         }
         catch
         {
-            // Each source commits independently. Count unfinished sources as failed.
+            // Each product commits independently. Count unfinished products as failed.
             var aborted = new RunSummary("Failed", successful, jobs.Count - skipped - successful);
             await TryRecordAbortAsync(db, id, aborted, errors);
             throw;
@@ -102,7 +100,7 @@ internal sealed class ScrapeRunner(
         async Task<IEnumerable<ScrapeResult>> FailedResultsAsync(string message)
         {
             await errors.WriteLineAsync($"Run {id}: {message}");
-            return jobs.Select(job => new ScrapeResult(job.ItemId, job.SourceId, false, null, message, null));
+            return jobs.Select(job => new ScrapeResult(job.ItemId, false, null, message, null));
         }
     }
 

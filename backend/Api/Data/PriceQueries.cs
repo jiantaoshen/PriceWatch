@@ -6,8 +6,7 @@ namespace PriceWatch.Scheduler;
 
 internal sealed record ResultPage<T>(long Page, bool HasNext, IReadOnlyList<T> Items);
 internal sealed record ProductRow(Row Item, bool BelowTarget, string? ChangePercent);
-internal sealed record ProductPage(long Page, bool HasNext, IReadOnlyList<ProductRow> Items, Row Counts);
-internal sealed record ItemDetails(Row Item, IReadOnlyList<Row> Sources, IReadOnlyList<Row> ArchivedSources, IReadOnlyList<Row> BestHistory);
+internal sealed record ItemDetails(Row Item, IReadOnlyList<Row> BestHistory);
 internal sealed record RunStats(long Total, long Successful, long Failed);
 internal sealed record RunOverview(
     ResultPage<Row> Runs, RunStats Stats,
@@ -17,26 +16,15 @@ internal sealed record RunOverview(
 internal sealed class PriceQueries(SqliteStore db)
 {
     private const int PageSize = 10;
-    internal const long MaxSafeInteger = 9_007_199_254_740_991;
-    private const string Active = "archived_at IS NULL";
+    private const long MaxSafeInteger = 9_007_199_254_740_991;
     private const string Current = "CAST(current_price AS REAL)";
     private const string Target = "CAST(target_price AS REAL)";
-    private const string Previous = "CAST(previous_price AS REAL)";
     private const string Below = Current + " <= " + Target;
-    private const string Drops = Current + " < " + Previous;
-    private const string Increases = Current + " > " + Previous;
     private const string NameOrder = "lowercase(name), name, id";
 
-    public ProductPage Products(string? filter, string? search, string? sort, string? page)
+    public ResultPage<ProductRow> Products(IReadOnlyList<string?> filters, string? search, string? sort, string? page)
     {
-        var condition = filter switch
-        {
-            "archived" => "archived_at IS NOT NULL",
-            "below" => $"{Active} AND {Below}",
-            "drops" => $"{Active} AND {Drops}",
-            "increases" => $"{Active} AND {Increases}",
-            _ => Active,
-        };
+        var status = filters.Contains("archived") ? "archived_at IS NOT NULL" : "archived_at IS NULL";
         var order = sort switch
         {
             "price" => $"current_price IS NULL, {Current}, {NameOrder}",
@@ -44,30 +32,12 @@ internal sealed class PriceQueries(SqliteStore db)
             _ => NameOrder,
         };
         db.RegisterSearchFunction();
-        var counts = db.Row($"""
-            SELECT COUNT(*) FILTER (WHERE {Active}) AS active,
-              COUNT(*) FILTER (WHERE archived_at IS NOT NULL) AS archived,
-              COUNT(*) FILTER (WHERE {Active} AND {Below}) AS below,
-              COUNT(*) FILTER (WHERE {Active} AND {Drops}) AS drops,
-              COUNT(*) FILTER (WHERE {Active} AND {Increases}) AS increases
-            FROM tracked_items
-            """)!;
         var products = QueryPage(page, $"""
-            SELECT * FROM (
-              SELECT i.id,i.name,i.currency,i.current_price,
-                i.previous_price,i.target_price,i.archived_at,
-                (SELECT COUNT(*) FROM item_sources s WHERE s.item_id=i.id AND s.archived_at IS NULL) AS sources,
-                (SELECT GROUP_CONCAT(s.store, ', ') FROM item_sources s
-                 JOIN price_history p ON p.id=(
-                   SELECT h.id FROM price_history h WHERE h.source_id=s.id
-                   ORDER BY h.recorded_at DESC,h.id DESC LIMIT 1)
-                 WHERE s.item_id=i.id AND s.archived_at IS NULL
-                   AND CAST(p.price AS REAL)=CAST(i.current_price AS REAL)) AS current_stores
-              FROM tracked_items i WHERE {condition}
-            )
-            WHERE $search='' OR INSTR(lowercase(name || ' ' || COALESCE(current_stores, '')), $search)>0
+            SELECT id,name,currency,current_price,previous_price,lowest_price,target_price,archived_at,store
+            FROM tracked_items WHERE {status} AND ($below=0 OR {Below})
+              AND ($search='' OR INSTR(lowercase(name || ' ' || COALESCE(store, '')), $search)>0)
             ORDER BY {order}
-            """, ("$search", search?.ToLowerInvariant() ?? ""));
+            """, ("$below", filters.Contains("below")), ("$search", search?.ToLowerInvariant() ?? ""));
         return new(products.Page, products.HasNext, products.Items.Select(item =>
         {
             var current = Number(item["current_price"]);
@@ -77,49 +47,24 @@ internal sealed class PriceQueries(SqliteStore db)
                 ? ((price - previous.Value) / previous.Value * 100).ToString("F1", CultureInfo.InvariantCulture)
                 : null;
             return new ProductRow(item, current is not null && target is not null && current <= target, change);
-        }).ToArray(), counts);
+        }).ToArray());
     }
 
     public ItemDetails? Item(string id)
     {
         var parameter = ("$id", id);
         var item = db.Row("""
-            SELECT id,item_type,name,currency,target_price,current_price,previous_price,check_interval_minutes,
-              last_checked_at,last_successful_price_at,last_price_changed_at,archived_at,created_at,updated_at
+            SELECT id,item_type,name,store,url,note,listing_revision,currency,target_price,
+              current_price,previous_price,lowest_price,check_interval_minutes,last_checked_at,last_successful_price_at,last_price_changed_at,archived_at,created_at,updated_at
             FROM tracked_items WHERE id=$id
             """, parameter);
         if (item is null) return null;
 
-        var sources = db.Rows("""
-            SELECT s.id,s.item_id,s.store,s.url,s.note,s.created_at,s.updated_at,s.archived_at,
-              (SELECT p.price FROM price_history p WHERE p.source_id=s.id
-              ORDER BY p.recorded_at DESC,p.id DESC LIMIT 1) AS last_price,
-              (SELECT p.recorded_at FROM price_history p WHERE p.source_id=s.id
-              ORDER BY p.recorded_at DESC,p.id DESC LIMIT 1) AS price_at
-            FROM item_sources s WHERE s.item_id=$id AND s.archived_at IS NULL ORDER BY s.store
-            """, parameter);
-        var archived = db.Rows("""
-            SELECT id,store,url,archived_at
-            FROM item_sources WHERE item_id=$id AND archived_at IS NOT NULL
-            ORDER BY archived_at DESC,id DESC
-            """, parameter);
         var history = db.Rows("""
             SELECT price,recorded_at FROM best_price_states
             WHERE item_id=$id ORDER BY recorded_at,id
             """, parameter);
-        return new(item, sources, archived, history);
-    }
-
-    public ResultPage<Row>? ItemHistory(string id, string? page)
-    {
-        var parameter = ("$id", id);
-        if (db.Scalar("SELECT id FROM tracked_items WHERE id=$id", parameter) is null) return null;
-        return QueryPage(page, """
-            SELECT p.id,p.price,p.recorded_at,s.store,r.result_status
-            FROM price_history p JOIN item_sources s ON s.id=p.source_id
-            LEFT JOIN scrape_results r ON r.id=p.scrape_result_id
-            WHERE p.item_id=$id ORDER BY p.recorded_at DESC,p.id DESC
-            """, parameter);
+        return new(item, history);
     }
 
     public RunOverview Runs(string? id, string? page, string? resultsPage)
@@ -139,9 +84,8 @@ internal sealed class PriceQueries(SqliteStore db)
 
         var results = QueryPage(resultsPage, """
             SELECT r.id,r.result_status,r.scraped_price,r.error,
-              r.observed_at,i.name,s.store
+              r.observed_at,i.name,r.store
             FROM scrape_results r JOIN tracked_items i ON i.id=r.item_id
-            JOIN item_sources s ON s.id=r.source_id
             WHERE r.run_id=$id ORDER BY i.name,r.id
             """, parameter);
         foreach (var row in results.Items)

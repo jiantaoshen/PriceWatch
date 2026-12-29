@@ -1,15 +1,13 @@
 import type { PriceAlert } from "@/features/notifications/types";
-import type { ItemSource, PriceEntry, ProductSettings } from "@/features/products/types";
+import type { PricePoint, Product } from "@/features/products/types";
 import type { ScrapeResult } from "@/features/runs/types";
 import { catalog, productUrl } from "./catalog";
 
-type DemoPrice = PriceEntry & { source_id: string };
 type DemoResult = ScrapeResult & { itemId: string };
 
 export type DemoProduct = {
-  item: ProductSettings;
-  sources: ItemSource[];
-  history: DemoPrice[];
+  item: Product;
+  history: PricePoint[];
 };
 
 const day = 86_400_000;
@@ -41,22 +39,23 @@ const samples: Sample[] = [
 
 export const products = new Map<string, DemoProduct>(samples.map((sample) => {
   const { id, name, store, target, prices, archived } = sample;
-  const sourceId = `${id}-source`;
-  const item: ProductSettings = {
-    id, name, currency: "SEK",
+  const quotes = prices.filter((price) => price !== null);
+  const item: Product = {
+    id, name, currency: "SEK", store, url: productUrl(sample), note: null, listing_revision: 0,
     target_price: target,
+    current_price: quotes[0] ?? null,
+    previous_price: quotes.find((price) => price !== quotes[0]) ?? null,
+    lowest_price: quotes.length ? Math.min(...quotes) : null,
     archived_at: archived ? sampleTime(10) : null,
   };
-  const source: ItemSource = { id: sourceId, store, url: productUrl(sample), archived_at: null };
-  const history: DemoPrice[] = prices.flatMap((price, index) => {
+  const history: PricePoint[] = prices.flatMap((price, index) => {
     if (price === null) return [];
     return [{
-      id: `${id}-price-${index}`, source_id: sourceId, store, price,
+      price,
       recorded_at: sampleTime(sample.daysAgo?.[index] ?? (archived ? 12 : 1) + index * 2),
-      result_status: "Success",
     }];
   });
-  return [id, { item, sources: [source], history }];
+  return [id, { item, history }];
 }));
 
 function summarizeRun(id: string, startedAt: string, results: DemoResult[]) {
@@ -75,7 +74,7 @@ export const runs = [0, 1, 2].map((index) => {
     const observation = products.get(sample.id)?.history.find((price) => price.recorded_at === startedAt);
     return {
       itemId: sample.id, id: `${sample.id}-result-${index}`, name: sample.name, store: sample.store, observed_at: startedAt,
-      result_status: observation?.result_status ?? "Failed",
+      result_status: observation ? "Success" : "Failed",
       scraped_price: observation?.price ?? null, error: observation ? null : "Product page timed out.",
     };
   });

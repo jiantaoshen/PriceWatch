@@ -77,13 +77,13 @@ public sealed class ConversationHistoryReaderTests
                     conversation.Id,
                     turnId,
                     "user",
-                    $"turn-{turn}:" + new string('你', 240),
+                    $"turn-{turn}:" + new string('€', 240),
                     turnStart),
                 PersistenceTestFixture.Message(
                     conversation.Id,
                     turnId,
                     "assistant",
-                    $"turn-{turn}:" + new string('好', 180),
+                    $"turn-{turn}:" + new string('—', 180),
                     turnStart.AddTicks(1)));
         }
 

@@ -77,7 +77,7 @@ public sealed class ConversationContextPolicy
     public int GetMaxCandidateCompletedTurns(string currentUserMessage)
     {
         var historyBudget = GetHistoryBudgetTokens(currentUserMessage);
-        var minimumCompleteTurnCost = MessageFramingReserveTokens * 2;
+        var minimumCompleteTurnCost = EstimateCompleteTurnTokens("", "");
         return historyBudget / minimumCompleteTurnCost;
     }
 
@@ -85,10 +85,10 @@ public sealed class ConversationContextPolicy
     {
         // Use a deliberately pessimistic UTF-8-byte proxy instead of an optimistic
         // characters-per-token ratio. This strongly over-reserves many inputs, especially
-        // Chinese and other multibyte scripts, but keeps budgeting deterministic until an
+        // those containing multibyte characters, but keeps budgeting deterministic until an
         // exact Qwen tokenizer is introduced. Message framing is reserved separately.
-        _ = role; // The role marker itself is covered by the framing reserve above.
-        return EstimateConservativeTextTokens(content) + MessageFramingReserveTokens;
+        var suffixCost = role == "user" ? EstimateConservativeTextTokens(ChatModelOptions.UserPromptSuffix) : 0;
+        return EstimateConservativeTextTokens(content) + MessageFramingReserveTokens + suffixCost;
     }
 
     private static int EstimateConservativeTextTokens(string text) =>

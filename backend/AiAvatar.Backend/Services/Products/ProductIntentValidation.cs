@@ -8,13 +8,11 @@ internal static class ProductIntentValidation
     private static readonly Regex Numbers = new(
         """
         (?:(?<![+\-\d])(?<sign>[+-])\s* | (?<![a-z0-9.,+-]))
-        (?<percent>百分之)?
         (?<number>
             \d+(?:[.,]\d+)?
-            | (?<![一二两三四五六七八九十百千万])[一二两三四五六七八九十](?![一二两三四五六七八九十百千万])
             | \b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b
         )
-        (?:\s*(?<percent>[%％]|percent\b))?
+        (?:\s*(?<percent>%|percent\b))?
         """, RegexOptions.IgnorePatternWhitespace | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // Reject unsupported suggestions as a whole. A model cannot supply a URL, ID or confirmation.
@@ -55,7 +53,7 @@ internal static class ProductIntentValidation
     {
         if (change.Operation is "double" or "half")
         {
-            var marker = change.Operation == "double" ? @"\bdouble\b|翻倍|加倍|两倍" : @"\b(?:half|halve)\b|减半|一半";
+            var marker = change.Operation == "double" ? @"\bdouble\b" : @"\b(?:half|halve)\b";
             if (current is null || !Regex.IsMatch(text, marker, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 return null;
             return CheckedResult(change.Operation == "double" ? current.Value * 2 : current.Value / 2);
@@ -64,7 +62,7 @@ internal static class ProductIntentValidation
         if (string.IsNullOrWhiteSpace(change.Value)) return null;
         var percentage = change.Operation is "increase_percentage" or "decrease_percentage";
         var raw = change.Value.Trim();
-        if (percentage) raw = raw.TrimEnd('%', '％');
+        if (percentage) raw = raw.TrimEnd('%');
         var amount = ParseLiteral(raw);
         if (amount is not decimal value || !HasOperand(text, change.Operation, value, percentage)) return null;
         if (change.Operation == "set") return value;
@@ -103,16 +101,16 @@ internal static class ProductIntentValidation
 
     private static decimal? ParseLiteral(string literal) => literal.ToLowerInvariant() switch
     {
-        "one" or "一" => 1,
-        "two" or "两" or "二" => 2,
-        "three" or "三" => 3,
-        "four" or "四" => 4,
-        "five" or "五" => 5,
-        "six" or "六" => 6,
-        "seven" or "七" => 7,
-        "eight" or "八" => 8,
-        "nine" or "九" => 9,
-        "ten" or "十" => 10,
+        "one" => 1,
+        "two" => 2,
+        "three" => 3,
+        "four" => 4,
+        "five" => 5,
+        "six" => 6,
+        "seven" => 7,
+        "eight" => 8,
+        "nine" => 9,
+        "ten" => 10,
         _ => ProductParser.ReadNumber(literal),
     };
 }

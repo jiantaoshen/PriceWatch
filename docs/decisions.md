@@ -46,7 +46,7 @@ The original event table remains in use. A unique claim for each best-price stat
 
 ### Scrape outcomes
 
-Each source check records `Success` when it retrieves a valid price and `Failed` otherwise. A large price change can be genuine, so its size has no effect on the result.
+Each product check records `Success` when it retrieves a valid price and `Failed` otherwise. A large price change can be genuine, so its size has no effect on the result.
 
 ### Separate databases and first launch
 

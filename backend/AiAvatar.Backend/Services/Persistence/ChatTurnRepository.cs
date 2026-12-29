@@ -47,7 +47,7 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 item => item.TurnId == turnId && item.Role == "assistant",
                 cancellationToken);
 
-        // 数据损坏（有 user 没 assistant/遥测）属于真正的系统故障，保留 InvalidOperationException 冒泡给 IExceptionHandler
+        // An incomplete stored turn indicates data corruption. Let the exception handler report it.
         if (assistant is null || (assistant.LlmTelemetry is null && assistant.ProductActionJson is null))
         {
             throw new InvalidOperationException(
@@ -88,7 +88,7 @@ public sealed class ChatTurnRepository(AvatarDbContext db) : IChatTurnRepository
                 userMessage,
                 cancellationToken);
 
-            // 找不到对话属于预期内的业务结果：先回滚事务，再直接返回 ConversationNotFound
+            // Roll back before returning the expected ConversationNotFound result.
             if (conversation is null)
             {
                 await transaction.RollbackAsync(CancellationToken.None);

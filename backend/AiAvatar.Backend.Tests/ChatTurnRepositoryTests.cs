@@ -45,7 +45,7 @@ public sealed class ChatTurnRepositoryTests
             null,
             turnId,
             "hello",
-            PersistenceTestFixture.Result("  第一条回复  "),
+            PersistenceTestFixture.Result("  First reply  "),
             cancellationToken);
 
         var first = Assert.IsType<TurnCommitted>(firstResult.Value).Response;
@@ -59,7 +59,7 @@ public sealed class ChatTurnRepositoryTests
 
         var retry = Assert.IsType<TurnCommitted>(retryResult.Value).Response;
         Assert.Equal(first, retry);
-        Assert.Equal("第一条回复", retry.Content);
+        Assert.Equal("First reply", retry.Content);
         Assert.Equal("test-model", retry.Telemetry?.Model);
 
         var archive = new ConversationArchiveReader(fixture.Db);

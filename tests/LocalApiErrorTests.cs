@@ -13,17 +13,16 @@ public sealed class LocalApiErrorTests
     [InlineData("unknown", "", 404, "Unknown operation.")]
     [InlineData("save-item", "currency=SEK", 400, "Required text is empty or too long.")]
     [InlineData("save-item", "name=Test&currency=SEK&target_price=wrong", 400, "Invalid price.")]
-    [InlineData("replace-source", "item_id=item1&current_source_id=1.0&store=Test", 400,
-        "Invalid current source. Refresh this page and try again.")]
+    [InlineData("save-item", "id=item1&name=Test&currency=SEK&listing_revision=1.0&store=Test", 400,
+        "Invalid listing revision. Refresh this page and try again.")]
     [InlineData("save-item", "name=Test&currency=123", 400, "Currency must be a three-letter code.")]
     [InlineData("save-item", "name=Test&currency=SEK&id=missing", 404, "Item not found.")]
     [InlineData("archive-item", "id=missing", 404, "Item not found.")]
     [InlineData("delete-item", "id=missing", 404, "Item not found.")]
     [InlineData("delete-item", "id=", 400, "Invalid item ID.")]
     [InlineData("delete-item", "id=item1&id=other", 400, "Invalid item ID.")]
-    [InlineData("archive-source", "item_id=item1&source_id=999", 404, "Source not found.")]
-    [InlineData("save-item", "name=Test&currency=SEK&id=item1&current_source_id=999", 409,
-        "The current source changed. Refresh this page and try again.")]
+    [InlineData("save-item", "name=Test&currency=SEK&id=item1&listing_revision=999", 409,
+        "The store or URL changed. Refresh this page and try again.")]
     public async Task MutationErrorsPreserveClientMessages(string operation, string form, int status, string message)
     {
         using var fixture = new TestDatabase();
@@ -32,6 +31,23 @@ public sealed class LocalApiErrorTests
         using var body = new StringContent(form, Encoding.UTF8, "application/x-www-form-urlencoded");
         using var response = await client.PostAsync($"/api/mutations/{operation}", body, Token);
         await AssertErrorAsync(response, (HttpStatusCode)status, message);
+    }
+
+    [Fact]
+    public async Task ProductListAppliesBothCheckboxesInTheSameRequest()
+    {
+        using var fixture = new TestDatabase();
+        fixture.Db.Execute("""
+            UPDATE tracked_items SET archived_at='now',current_price='90',target_price='100';
+            INSERT INTO tracked_items(id,item_type,name,currency,current_price,target_price,archived_at,created_at,updated_at)
+            VALUES ('active','Product','A','SEK','90','100',NULL,'now','now'),
+                   ('above','Product','B','SEK','110','100','now','now','now');
+            """);
+        await using var app = CreateApp(fixture);
+        using var client = await StartAsync(app);
+        using var json = JsonDocument.Parse(await client.GetStringAsync("/api/products?filter=archived&filter=below", Token));
+        var row = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal("item1", row.GetProperty("item").GetProperty("id").GetString());
     }
 
     [Fact]

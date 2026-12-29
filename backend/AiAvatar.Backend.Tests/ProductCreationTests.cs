@@ -18,7 +18,7 @@ public sealed class ProductCreationTests
     [Theory]
     [InlineData("https://www.webhallen.se/p?id=12&x=3\u00a0Notebook target price is 20", "webhallen", "Notebook", "SEK", "20")]
     [InlineData("https://shop.example.co.uk Book 20,50 kr", "example", "Book", "SEK", "20.50")]
-    [InlineData("https://shop.test.com 平板电脑 目标价格为30.5 USD", "test", "平板电脑", "USD", "30.5")]
+    [InlineData("https://shop.test.com Tablet target price: 30.5 USD", "test", "Tablet", "USD", "30.5")]
     [InlineData("http://example.se RTX 5070 Ti target: 599 EUR", "example", "RTX 5070 Ti", "EUR", "599")]
     [InlineData("https://example.se Please track my Lenovo ThinkPad X1 target price 150 USD", "example", "Lenovo ThinkPad X1", "USD", "150")]
     [InlineData("https://example.se Coffee 500g target price 12.50 EUR", "example", "Coffee 500g", "EUR", "12.50")]
@@ -54,9 +54,36 @@ public sealed class ProductCreationTests
         var products = Service(fixture, http);
         foreach (var message in new[] { "ok", "what is newitem:?", "https://example.se notebook 20" })
             Assert.Null(await products.TryHandleAsync(new(null, Guid.NewGuid(), message), Token));
-        foreach (var message in new[] { "newitem:", "NewItem: ajksdhka", "newitem：???!" })
+        foreach (var message in new[] { "newitem:", "NewItem: ajksdhka", "newitem:???!" })
             Assert.Equal("invalid", (await products.TryHandleAsync(new(null, Guid.NewGuid(), message), Token))?.ProductAction?.Status);
         Assert.Empty(handler.Ids);
+    }
+
+    [Fact]
+    public async Task ReplacementPromptsForTheNewProductName()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        using var http = Client(new ProductHandler());
+        var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
+            new ConversationTurnGate(), Service(fixture, http));
+        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(),
+            "newitem: https://www.amazon.se/dp/B0F2G4131M?psc=1 target price 500kr"));
+        Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(start.ConversationId, Guid.NewGuid(), message));
+
+        Assert.Equal("What is the product name?", start.Content);
+        const string productName = "adidas Men's Terrex Eastrail 3 Climaproof Hiking Shoes";
+        var preview = await Send(productName);
+        Assert.Contains("Target price: 500 kr", preview.Content);
+        Assert.Contains($"Name: {productName}", preview.Content);
+
+        var replacement = await Send("newitem: https://example.se target price 30");
+        Assert.Contains("The new draft replaces the previous one.", replacement.Content);
+        Assert.Contains("What is the product name?", replacement.Content);
+        var named = await Send("Notebook");
+        Assert.Contains("Name: Notebook", named.Content);
+        Assert.Contains("Target price: 30 kr", named.Content);
+        var cancelled = await Send("cancel");
+        Assert.Equal("Cancelled. No product was created.", cancelled.Content);
     }
 
     [Fact]
@@ -68,11 +95,11 @@ public sealed class ProductCreationTests
         var products = Service(fixture, http);
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!, new ConversationTurnGate(), products);
         var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(),
-            "  NEWITEM： https://example.se/a target price is 20"));
+            "  NEWITEM: https://example.se/a target price is 20"));
         var id = start.ConversationId;
         Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(id, Guid.NewGuid(), message));
 
-        Assert.Contains("名字", start.Content);
+        Assert.Equal("What is the product name?", start.Content);
         Assert.Equal("incomplete", (await Send("yes")).ProductAction?.Status);
         var preview = await Send("Notebook");
         Assert.Null(preview.Telemetry);
@@ -83,7 +110,9 @@ public sealed class ProductCreationTests
         Assert.NotNull(archive);
         Assert.Equal(preview.ProductAction, archive.Messages.Last().ProductAction);
         Assert.Equal(25m, (await Send("yes, but change price to 25")).ProductAction?.Draft?.TargetPrice);
-        Assert.Equal(30m, (await Send("可以把价格改为30吗")).ProductAction?.Draft?.TargetPrice);
+        var edited = await Send("Can you change the price to 30?");
+        Assert.Equal(30m, edited.ProductAction?.Draft?.TargetPrice);
+        Assert.Contains("Reply yes or ok to create this product.", edited.Content);
         var updated = (await Send("ok?")).ProductAction;
         Assert.Equal("preview", updated?.Status);
         var stale = await ExecuteOkAsync(turns, new(id, Guid.NewGuid(), "ok", preview.ProductAction!.Draft!.Id.ToString()));
@@ -92,11 +121,14 @@ public sealed class ProductCreationTests
         Assert.Empty(handler.Ids);
 
         handler.Fail = true;
-        Assert.Equal("retry", (await Send("可")).ProductAction?.Status);
+        var retry = await Send("yes");
+        Assert.Equal("retry", retry.ProductAction?.Status);
+        Assert.Contains("I couldn't confirm whether PriceWatch saved the product.", retry.Content);
         handler.Fail = false;
         var confirmation = new ChatRequest(id, Guid.NewGuid(), " OK! ", updated!.Draft!.Id.ToString());
         var result = await ExecuteOkAsync(turns, confirmation);
         Assert.Equal("created", result.ProductAction?.Status);
+        Assert.Equal("Created Notebook.", result.Content);
         Assert.Equal(result, await ExecuteOkAsync(turns, confirmation));
         Assert.Equal(2, handler.Ids.Count);
         Assert.Equal(30m, handler.Price);
@@ -120,7 +152,7 @@ public sealed class ProductCreationTests
         Assert.NotEqual(start.ProductAction?.Draft?.Id, replacement.ProductAction?.Draft?.Id);
         Assert.Null(replacement.ProductAction?.Draft?.TargetPrice);
         Assert.Equal("preview", (await Send("599")).ProductAction?.Status);
-        Assert.Equal("cancelled", (await Send("取消")).ProductAction?.Status);
+        Assert.Equal("cancelled", (await Send("no")).ProductAction?.Status);
         Assert.Null(await products.TryHandleAsync(new(id, Guid.NewGuid(), "yes"), Token));
         Assert.Empty(handler.Ids);
     }

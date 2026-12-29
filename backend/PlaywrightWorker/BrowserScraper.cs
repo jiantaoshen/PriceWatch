@@ -4,16 +4,16 @@ using Microsoft.Playwright;
 
 namespace PriceWatch.PlaywrightWorker;
 
-internal sealed record ScrapeJob(string ItemId, long SourceId, string Name, string Store, string Url);
+internal sealed record ScrapeJob(string ItemId, string Name, string Store, string Url);
 
 internal sealed record ScrapeResult(
-    string ItemId, long SourceId, bool Ok, double? Price, string? Method, string? Error, string ObservedAt)
+    string ItemId, bool Ok, double? Price, string? Method, string? Error, string ObservedAt)
 {
     public static ScrapeResult Success(ScrapeJob job, double price, string? method) =>
-        new(job.ItemId, job.SourceId, true, price, method, null, Timestamp());
+        new(job.ItemId, true, price, method, null, Timestamp());
 
     public static ScrapeResult Failed(ScrapeJob job, string error) =>
-        new(job.ItemId, job.SourceId, false, null, null, error, Timestamp());
+        new(job.ItemId, false, null, null, error, Timestamp());
 
     internal static ScrapeResult Failed(ScrapeJob job, Exception error, bool navigationBlocked) =>
         Failed(job, navigationBlocked || error is UnsafeNetworkTargetException
@@ -48,7 +48,7 @@ internal static class BrowserScraper
         var results = new List<ScrapeResult>(jobs.Length);
         foreach (var job in jobs)
         {
-            Console.Error.WriteLine($"Scraping source {job.SourceId}");
+            Console.Error.WriteLine($"Scraping product {job.ItemId}");
             results.Add(await ScrapeAsync(browser, job));
         }
         return results;
@@ -96,7 +96,7 @@ internal static class BrowserScraper
         }
         catch (Exception error)
         {
-            Console.Error.WriteLine($"Source {job.SourceId} failed: {error}");
+            Console.Error.WriteLine($"Product {job.ItemId} failed: {error}");
             return ScrapeResult.Failed(job, error, routes?.NavigationBlocked == true);
         }
     }

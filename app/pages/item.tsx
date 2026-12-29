@@ -1,7 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Link, useParams } from "react-router";
 import { useProduct } from "@/features/products/api";
-import { ItemPriceHistory } from "@/features/products/components/item-price-history";
 import { ItemForm } from "@/features/products/components/item-form";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
@@ -19,15 +18,19 @@ export function ItemPage() {
   const { id = "" } = useParams();
   const state = useProduct(id);
   if (!state?.data) return <LoadState error={state?.error} />;
-  const { item, sources, bestHistory } = state.data;
+  const { item, bestHistory } = state.data;
   const currency = text(item.currency);
+  const prices = [
+    { label: "Current price", value: item.current_price },
+    { label: "Previous price", value: item.previous_price },
+    { label: "Lowest price", value: item.lowest_price },
+  ];
 
   return (
     <>
       <PageHeading
         eyebrow="ITEM DETAILS"
         title={text(item.name)}
-        description={<>Current lowest price: {money(item.current_price, currency)}</>}
         action={(
           <Link className={buttonVariants({ variant: "secondary-outline", size: "compact" })} to="/product">
             Back to list
@@ -48,7 +51,20 @@ export function ItemPage() {
         </Alert>
       )}
 
-      <ItemForm id={id} item={item} sources={sources} />
+      <ItemForm id={id} item={item} />
+
+      <Card variant="panel" render={<section />} aria-label="Price summary" className="px-2 sm:px-5">
+        <dl className="grid grid-cols-3 divide-x divide-line">
+          {prices.map(({ label, value }) => (
+            <div key={label} className="min-w-0 px-1 text-center sm:px-4">
+              <dt className="text-xs font-medium text-muted-foreground sm:text-sm">{label}</dt>
+              <dd className="mt-1 wrap-anywhere text-base font-semibold text-ink tabular-nums sm:text-xl">
+                {money(value, currency)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
 
       <Card variant="panel" render={<section />}>
         <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-soft" aria-label="Loading chart" />}>
@@ -60,8 +76,6 @@ export function ItemPage() {
           />
         </Suspense>
       </Card>
-
-      <ItemPriceHistory id={id} currency={currency} />
     </>
   );
 }
