@@ -5,7 +5,7 @@
 >
 > For example, I should be able to say “Lower the target for my hiking shoes by 20%.” The assistant would look up matching products, ask which pair I mean if several match, and show me the new target before I confirm the change.
 >
-> In a [CPU-only tool-calling benchmark](docs/qwen-tool-calling.md), Qwen3 4B Instruct handled 23 of 40 requests correctly (57.5%). In all four ambiguous cases, it picked a product without asking which one I meant. That's too unreliable for edits and permanent deletions.
+> In the [LLamaSharp CPU benchmark](docs/qwen-tool-calling.md), Qwen3 4B Instruct and Qwen3.5 4B each passed 24 of 40 requests. Qwen3.5 9B passed 26. All three failed to ask for clarification on all four ambiguous requests. That's too unreliable for edits and permanent deletions.
 >
 > My GTX 1650 has only 4 GB of VRAM, which limits my ability to test larger local models at interactive speeds. I'll revisit PriceWatch when I can try a more capable small model on this hardware, such as a 4B version of Qwen4 if one becomes available.
 

@@ -129,7 +129,9 @@ public sealed class LLamaSharpChatGenerator(
                     template.Add(message.Role, content);
                 }
 
-                var prompt = Encoding.UTF8.GetString(template.Apply());
+                _weights.Metadata.TryGetValue("general.architecture", out var architecture);
+                var prompt = ApplyThinkingMode(Encoding.UTF8.GetString(template.Apply()), architecture,
+                    isChat && llamaOptions.Value.EnableThinking);
                 var context = _context ??= _weights.CreateContext(parameters);
                 var promptTokens = context.Tokenize(prompt, addBos: true, special: true);
                 if (promptTokens.Length == 0 || promptTokens.Length + chatOptions.Value.MaxOutputTokens > context.ContextSize)
@@ -246,6 +248,18 @@ public sealed class LLamaSharpChatGenerator(
                 "LLamaSharp", "The local model could not generate a reply. Check the GGUF file and backend logs.",
                 $"LLamaSharp failed for '{_modelPath}': {exception.Message}", exception);
         }
+    }
+
+    internal static string ApplyThinkingMode(string prompt, string? architecture, bool enableThinking)
+    {
+        if (architecture != "qwen35" || enableThinking) return prompt;
+
+        // LLamaTemplate has no enable_thinking argument. Match the GGUF template's empty block
+        // only at the start of the new assistant reply, before tokenization and prefix caching.
+        const string assistant = "<|im_start|>assistant\n";
+        if (prompt.EndsWith(assistant, StringComparison.Ordinal)) return prompt + "<think>\n\n</think>\n\n";
+        if (prompt.EndsWith(assistant + "<think>\n", StringComparison.Ordinal)) return prompt + "\n</think>\n\n";
+        return prompt;
     }
 
     internal static bool IsModelFailure(Exception error) => error switch
