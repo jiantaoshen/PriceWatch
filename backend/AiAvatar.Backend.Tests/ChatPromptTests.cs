@@ -1,5 +1,6 @@
 using AiAvatar.Backend.Options;
 using AiAvatar.Backend.Services.LocalModel;
+using LLama.Native;
 
 namespace AiAvatar.Backend.Tests;
 
@@ -35,4 +36,28 @@ public sealed class ChatPromptTests
     {
         Assert.Equal(Assistant, LLamaSharpChatGenerator.ApplyThinkingMode(Assistant, architecture, enabled));
     }
+
+    [Fact]
+    public void FixedRoutePrefixEndsBeforeTheUserMessage()
+    {
+        const string prefix = "<|im_start|>system\nClassify the request.<|im_end|>\n";
+        const string prompt = prefix + "<|im_start|>user\nDelete my shoes.<|im_end|>\n" + Assistant;
+
+        Assert.Equal(prefix, LLamaSharpChatGenerator.GetFixedRoutePrefix(prompt));
+        Assert.Null(LLamaSharpChatGenerator.GetFixedRoutePrefix("<|im_start|>user\nFirst turn"));
+        Assert.Null(LLamaSharpChatGenerator.GetFixedRoutePrefix(prefix));
+    }
+
+    [Fact]
+    public void RouteCheckpointUsesOnlyMatchingFixedTokensAndPreservesBatchBoundaries()
+    {
+        var fixedTokens = Tokens(1, 2, 3, 4, 5);
+        Assert.Equal(4, LLamaSharpChatGenerator.RoutePrefixCheckpoint(fixedTokens, Tokens(1, 2, 3, 4, 5, 6), 2));
+        Assert.Equal(2, LLamaSharpChatGenerator.RoutePrefixCheckpoint(fixedTokens, Tokens(1, 2, 9, 4, 5, 6), 2));
+        Assert.Equal(0, LLamaSharpChatGenerator.RoutePrefixCheckpoint(fixedTokens, Tokens(9, 2, 3, 4), 2));
+        Assert.Equal(2, LLamaSharpChatGenerator.RoutePrefixCheckpoint(fixedTokens, Tokens(1, 2, 3), 8));
+    }
+
+    private static LLamaToken[] Tokens(params int[] values) =>
+        values.Select(value => (LLamaToken)value).ToArray();
 }

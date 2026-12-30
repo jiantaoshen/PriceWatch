@@ -66,7 +66,7 @@ builder.Services.AddScoped<ConversationArchiveReader>();
 builder.Services.AddSingleton<ConversationContextPolicy>();
 builder.Services.AddSingleton<IChatGenerator, LLamaSharpChatGenerator>();
 builder.Services.AddScoped<ChatTurnService>();
-builder.Services.AddScoped<ProductCreationService>();
+builder.Services.AddScoped<ProductCommandService>();
 builder.Services.AddHttpClient<PriceWatchClient>(client =>
 {
     client.BaseAddress = new Uri("http://127.0.0.1:5057/");

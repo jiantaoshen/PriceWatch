@@ -41,15 +41,15 @@ export function createSampleConversations() {
 
   return [
     example("Create a product", "2026-12-18T14:00:00Z", lamp, [
-      user(`newitem: ${lamp.url} ${lamp.name} target price is ${lamp.targetPrice} kr`),
+      user(`Track ${lamp.name} at ${lamp.url} with a target of ${lamp.targetPrice} kr.`),
     ]),
     example("Fill in a missing name", "2026-12-16T09:30:00Z", coffee, [
-      user(`newitem: ${coffee.url} target price ${coffee.targetPrice} kr`),
+      user(`Track ${coffee.url} with a target of ${coffee.targetPrice} kr.`),
       reply("incomplete", { ...coffee, name: null }, "What is the product name?"),
       user(catalog.coffee.name),
     ]),
     example("Adjust the target price", "2026-12-13T10:15:00Z", keyboard, [
-      user(`newitem: ${original.url} ${original.name} target price ${original.targetPrice} kr`),
+      user(`Track ${original.name} at ${original.url} with a target of ${original.targetPrice} kr.`),
       reply("preview", original, "Review the details. You can adjust the target before confirming."),
       user("Lower the target price by 10% and keep everything else the same."),
     ]),

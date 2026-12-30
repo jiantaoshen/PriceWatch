@@ -7,6 +7,56 @@ namespace PriceWatch.Scheduler.Tests;
 public class BackendDataTests
 {
     [Fact]
+    public void ChatCommandsSearchByTermsAndRejectStaleSelectionsBeforeWriting()
+    {
+        using var fixture = new TestDatabase();
+        var db = fixture.Db;
+        db.Execute("""
+            UPDATE tracked_items SET name='Hiking shoes',store='Stadium',note='Keep me',target_price='100';
+            INSERT INTO tracked_items(id,item_type,name,currency,archived_at,created_at,updated_at)
+            VALUES ('old','Product','Running shoes','SEK','now','now','now');
+            """);
+        var query = new PriceQueries(db);
+        Assert.Empty(query.ChatProducts("missing", true, null).Items);
+        Assert.Single(query.ChatProducts("shoes", false, null).Items);
+        Assert.Equal(2, query.ChatProducts("shoes", true, null).Items.Count);
+        Assert.Equal("old", Assert.Single(query.ChatProducts("shoes", true, null, archivedOnly: true).Items)["id"]);
+        var candidate = Assert.Single(query.ChatProducts("stad SHOE", false, null).Items);
+        Assert.Equal("item1", candidate["id"]);
+        var fields = new Dictionary<string, StringValues>
+        {
+            ["id"] = "item1", ["version"] = (string)candidate["version"]!, ["listing_revision"] = "0",
+            ["name"] = "Boots", ["currency"] = "EUR", ["target_price"] = "65",
+            ["store"] = "new", ["url"] = "https://new.example/boots",
+        };
+        var mutations = new PriceMutations(db);
+        var form = new FormCollection(fields);
+        db.Execute("UPDATE tracked_items SET current_price='75.0000' WHERE id='item1'");
+        var priced = Assert.Single(query.ChatProducts("stad SHOE", false, null).Items);
+        Assert.Equal("75.0000", priced["currentPrice"]);
+        Assert.Equal("100", priced["targetPrice"]);
+        Assert.Equal(candidate["version"], priced["version"]);
+        Assert.IsType<MutationSucceeded>(mutations.Apply("save-item", form, fromChat: true).Value);
+        var edited = query.Item("item1")!.Item;
+        Assert.Equal("Keep me", edited["note"]);
+        Assert.Equal("65.0000", edited["target_price"]);
+        Assert.Equal(1L, edited["listing_revision"]);
+        Assert.Null(edited["current_price"]);
+        Assert.IsType<MutationConflict>(mutations.Apply("delete-item", form, fromChat: true).Value);
+        Assert.IsType<MutationConflict>(mutations.Apply("save-item", form, fromChat: true).Value);
+        fields["version"] = query.ChatVersion("item1");
+        db.Execute("UPDATE tracked_items SET name='Newer edit' WHERE id='item1'");
+        Assert.IsType<MutationConflict>(mutations.Apply("save-item", form, fromChat: true).Value);
+        Assert.Equal("Newer edit", query.Item("item1")!.Item["name"]);
+        fields["id"] = "old";
+        fields["version"] = query.ChatVersion("old");
+        Assert.IsType<MutationNotFound>(mutations.Apply("save-item", form, fromChat: true).Value);
+        Assert.IsType<MutationSucceeded>(mutations.Apply("delete-item", form, fromChat: true).Value);
+        Assert.Null(query.Item("old"));
+        Assert.NotNull(query.Item("item1"));
+    }
+
+    [Fact]
     public void ProductFiltersCombineArchiveStatusAndTargetPrice()
     {
         using var fixture = new TestDatabase();
@@ -61,9 +111,9 @@ public class BackendDataTests
             ["target_price"] = "20",
             ["store"] = "example", ["url"] = "https://example.se/product?variant=1",
         };
-        Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.CreateFromChat(new FormCollection(fields)).Value).ItemId);
+        Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.Apply("save-item", new FormCollection(fields), fromChat: true).Value).ItemId);
         fields["name"] = "Changed";
-        Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.CreateFromChat(new FormCollection(fields)).Value).ItemId);
+        Assert.Equal(id, Assert.IsType<MutationSucceeded>(mutations.Apply("save-item", new FormCollection(fields), fromChat: true).Value).ItemId);
         var details = new PriceQueries(fixture.Db).Item(id)!;
         Assert.Equal("Notebook", details.Item["name"]);
         Assert.Equal("20.0000", details.Item["target_price"]);
@@ -71,7 +121,7 @@ public class BackendDataTests
         Assert.Equal("example", details.Item["store"]);
         Assert.Equal("https://example.se/product?variant=1", details.Item["url"]);
         fields["id"] = "item1";
-        Assert.IsType<InvalidMutation>(mutations.CreateFromChat(new FormCollection(fields)).Value);
+        Assert.IsType<InvalidMutation>(mutations.Apply("save-item", new FormCollection(fields), fromChat: true).Value);
     }
 
     [Fact]
@@ -87,12 +137,12 @@ public class BackendDataTests
             ["store"] = "Shop", ["url"] = "invalid",
         };
 
-        var result = mutations.CreateFromChat(new FormCollection(fields));
+        var result = mutations.Apply("save-item", new FormCollection(fields), fromChat: true);
         Assert.Equal("Invalid product URL.", Assert.IsType<InvalidMutation>(result.Value).Message);
         Assert.Null(db.Scalar("SELECT id FROM tracked_items WHERE id=$id", ("$id", id)));
 
         fields["url"] = "https://example.com/product";
-        var saved = mutations.CreateFromChat(new FormCollection(fields));
+        var saved = mutations.Apply("save-item", new FormCollection(fields), fromChat: true);
         Assert.Equal(id, Assert.IsType<MutationSucceeded>(saved.Value).ItemId);
         Assert.Equal("Shop", db.Scalar("SELECT store FROM tracked_items WHERE id=$id", ("$id", id)));
     }

@@ -31,6 +31,37 @@ test("product preview shows the product name, target price and confirmation inst
   assert.match(html, /Create product\?/);
   assert.match(html, /Target price/);
   assert.match(html, /Reply yes or ok to create this product\. Reply cancel to discard it\./);
+
+  const original = { id: "item1", name: "Notebook", store: "Shop", archivedAt: null };
+  const change = renderToStaticMarkup(createElement(ProductReply, {
+    action: { status: "preview", operation: "change", original, draft }, current: true, content: "",
+  }));
+  assert.match(change, /Editing Notebook/);
+  assert.match(change, /Save changes\?/);
+  assert.match(change, /Reply yes or ok to save/);
+  const deletion = renderToStaticMarkup(createElement(ProductReply, {
+    action: { status: "preview", operation: "delete", original: { ...original, archivedAt: "now" },
+      draft: { ...draft, targetPrice: null } }, current: true, content: "",
+  }));
+  assert.match(deletion, /Archived/);
+  assert.match(deletion, /price history, scrape results and alerts/);
+  assert.match(deletion, /Reply yes or ok to delete/);
+  assert.doesNotMatch(deletion, /create this product|null kr/);
+
+  const search = renderToStaticMarkup(createElement(ProductReply, {
+    action: {
+      status: "results", operation: "search", draft: null, selection: {
+        hasNext: true, items: [{ ...draft, name: "Paper Notebook", currentPrice: 25, archivedAt: "now" }],
+      },
+    },
+    current: true, content: "",
+  }));
+  assert.match(search, /Paper Notebook · Archived/);
+  assert.match(search, /href="https:\/\/shop\.example\//);
+  assert.match(search, /Current price<\/dt><dd>25 SEK/);
+  assert.match(search, /Target price<\/dt><dd>20 SEK/);
+  assert.match(search, /<code>next<\/code>/);
+  assert.doesNotMatch(search, /Reply yes or ok/);
 });
 
 test("demo saves, edits and changes the product URL using only the listed price", async (t) => {
@@ -150,7 +181,7 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
   assert.ok(await chat.getChatModelName(new AbortController().signal));
   for (const example of archive) {
     const { messages } = await chat.getConversation(example.id);
-    assert.match(messages[0].content, /^newitem: https:\/\/[a-z]+\.example\//);
+    assert.match(messages[0].content, /^Track .*https:\/\/[a-z]+\.example\//);
     assert.equal(messages.at(-3)?.productAction?.status, "preview");
     assert.equal(messages.at(-2)?.content, "ok");
     const result = messages.at(-1)?.productAction;

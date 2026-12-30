@@ -31,6 +31,16 @@ public sealed class ChatEndpointsTests
     }
 
     [Fact]
+    public async Task UnknownChatModeReturnsBadRequest()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        await using var app = CreateApp(fixture);
+        var (status, problem) = await PostChatAsync(app, new(null, Guid.NewGuid(), "hello", Mode: "legacy"));
+        Assert.Equal(400, status);
+        Assert.Equal("Mode must be natural or fixed.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task PostChat_CommittedTurnReturnsReplyAtRoot()
     {
         await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
@@ -52,7 +62,7 @@ public sealed class ChatEndpointsTests
     {
         await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
         await using var app = CreateApp(fixture);
-        var request = new ChatRequest(null, Guid.NewGuid(), "newitem: https://example.se Notebook price 20");
+        var request = new ChatRequest(null, Guid.NewGuid(), "Track Notebook at https://example.se, for 20 kr.");
 
         var first = await PostChatAsync(app, request);
         var retry = await PostChatAsync(app, request);
@@ -62,6 +72,8 @@ public sealed class ChatEndpointsTests
         Assert.Contains("Notebook", first.Body.GetProperty("content").GetString());
         Assert.Equal(JsonValueKind.Null, first.Body.GetProperty("telemetry").ValueKind);
         Assert.Equal("preview", first.Body.GetProperty("productAction").GetProperty("status").GetString());
+        Assert.Equal("https://example.se",
+            first.Body.GetProperty("productAction").GetProperty("draft").GetProperty("url").GetString());
         Assert.True(JsonElement.DeepEquals(first.Body, retry.Body));
     }
 
@@ -171,7 +183,7 @@ public sealed class ChatEndpointsTests
         builder.Services.AddSingleton<IConversationHistoryReader, ConversationHistoryReader>();
         builder.Services.AddSingleton<IChatGenerator, TestChatGenerator>();
         builder.Services.AddHttpClient<PriceWatchClient>();
-        builder.Services.AddSingleton<ProductCreationService>();
+        builder.Services.AddSingleton<ProductCommandService>();
         builder.Services.AddSingleton<ChatTurnService>();
         var app = builder.Build();
         app.MapChatEndpoints();
@@ -204,8 +216,13 @@ public sealed class ChatEndpointsTests
         public bool CanHaveBody => true;
     }
 
-    private sealed class TestChatGenerator : IChatGenerator
+    private sealed class TestChatGenerator : IChatGenerator, IProductRequestExtractor
     {
+        public Task<ProductRequestIntent?> ExtractRequestAsync(string text, CancellationToken token) =>
+            Task.FromResult<ProductRequestIntent?>(text == "Track Notebook at [URL] for 20 kr."
+                ? new("create", Name: "Notebook", TargetPrice: new("set", "20"), Currency: "kr")
+                : null);
+
         public Task<ChatReply> GenerateReplyAsync(
             Guid? conversationId, IReadOnlyList<ChatMessage> messages, CancellationToken cancellationToken) =>
             Task.FromResult(PersistenceTestFixture.Result("answer"));

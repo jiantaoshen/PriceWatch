@@ -77,6 +77,25 @@ test("a retry of the same logical send reuses its turnId", async () => {
   assert.equal(retry?.response, "ok");
 });
 
+test("switching chat modes sends the new mode with a new turn ID", async () => {
+  const sent: string[] = [];
+  const generatedIds = ["turn-natural", "turn-fixed"];
+  const controller = new ChatTurnTransportController<string>(
+    async ({ mode, turnId }) => {
+      sent.push(`${mode}/${turnId}`);
+      if (mode === "natural") throw new Error("temporary failure");
+      return "ok";
+    },
+    () => generatedIds.shift() ?? "unexpected",
+  );
+  const options = { sessionId: 1, conversationId: null, message: "@read shoes", onStart: () => {} };
+
+  await assert.rejects(controller.execute({ ...options, mode: "natural" }), /temporary failure/);
+  await controller.execute({ ...options, mode: "fixed" });
+
+  assert.deepEqual(sent, ["natural/turn-natural", "fixed/turn-fixed"]);
+});
+
 test("reset clears retry identity so a new session receives a new turnId", async () => {
   const seenTurnIds: string[] = [];
   const generatedIds = ["turn-a", "turn-b"];

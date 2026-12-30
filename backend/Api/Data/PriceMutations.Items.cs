@@ -4,8 +4,26 @@ namespace PriceWatch.Scheduler;
 
 internal sealed partial class PriceMutations
 {
+    private MutationResult ApplyConfirmedSelection(string operation, IFormCollection form)
+    {
+        if (form["id"].Count != 1 || Required(form, "id") is not { } id || id != Value(form, "id")
+            || Required(form, "version") is not { } version || form.ContainsKey("note"))
+            return new InvalidMutation("Invalid product selection.");
+
+        // Check the preview and write under the same SQLite transaction.
+        var current = new PriceQueries(db).ChatVersion(id);
+        if (current is null) return new MutationNotFound("Item not found.");
+        if (current != version) return new MutationConflict("The product changed. Select it again.");
+        return operation switch
+        {
+            "save-item" when form.ContainsKey("target_price") && form.ContainsKey("listing_revision") => SaveItem(form),
+            "delete-item" => DeleteItem(form),
+            _ => new InvalidMutation("Invalid product command."),
+        };
+    }
+
     // A retry after a lost response must never overwrite a product that was already saved.
-    public MutationResult CreateFromChat(IFormCollection form) => Mutate(() =>
+    private MutationResult CreateFromDraft(IFormCollection form)
     {
         if (!Guid.TryParse(Value(form, "draft_id"), out var draftId) || draftId == Guid.Empty
             || form.ContainsKey("id") || Text(form, "url") is null || Text(form, "store") is null)
@@ -16,7 +34,7 @@ internal sealed partial class PriceMutations
         return db.Scalar("SELECT id FROM tracked_items WHERE id=$id", ("$id", id)) is null
             ? SaveItem(form, id)
             : Detail(id);
-    });
+    }
 
     private MutationResult SaveItem(IFormCollection form, string? newId = null)
     {

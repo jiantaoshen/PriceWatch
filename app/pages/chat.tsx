@@ -30,9 +30,11 @@ export function ChatPage() {
 
         <ChatComposer
           value={chat.input}
+          mode={chat.mode}
           canSend={chat.canSend}
           isThinking={chat.isThinking}
           onChange={chat.setInput}
+          onModeChange={chat.setMode}
           onSend={() => void chat.sendMessage()}
         />
       </div>

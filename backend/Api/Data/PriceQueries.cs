@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Row = System.Collections.Generic.Dictionary<string, object?>;
 
@@ -21,6 +23,42 @@ internal sealed class PriceQueries(SqliteStore db)
     private const string Target = "CAST(target_price AS REAL)";
     private const string Below = Current + " <= " + Target;
     private const string NameOrder = "lowercase(name), name, id";
+
+    // Keep the preview valid across scrapes, but invalidate it on changes to the listing or product.
+    private const string ChatFields = """
+        SELECT id,name,store,url,currency,target_price AS targetPrice,archived_at AS archivedAt,
+               current_price AS currentPrice,
+               listing_revision AS listingRevision,created_at AS createdAt
+        FROM tracked_items
+        """;
+
+    private static string Version(Row row)
+    {
+        var fields = row.Where(field => field.Key != "currentPrice").ToDictionary();
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(fields)));
+    }
+
+    public string? ChatVersion(string id) =>
+        db.Row(ChatFields + " WHERE id=$id", ("$id", id)) is { } row ? Version(row) : null;
+
+    public ResultPage<Row> ChatProducts(string search, bool includeArchived, string? page, bool archivedOnly = false)
+    {
+        var terms = search.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (terms.Length == 0) return new(1, false, []);
+        db.RegisterSearchFunction();
+        var result = QueryPage(page, ChatFields + """
+
+            WHERE ($archived OR archived_at IS NULL)
+              AND (NOT $archivedOnly OR archived_at IS NOT NULL)
+              AND NOT EXISTS (
+                SELECT 1 FROM json_each($terms) term
+                WHERE instr(lowercase(name || ' ' || coalesce(store, '') || ' ' || tracked_items.id), term.value)=0
+              )
+            ORDER BY archived_at IS NOT NULL,lowercase(name),store,id
+            """, ("$archived", includeArchived), ("$archivedOnly", archivedOnly), ("$terms", JsonSerializer.Serialize(terms)));
+        foreach (var row in result.Items) row["version"] = Version(row);
+        return result;
+    }
 
     public ResultPage<ProductRow> Products(IReadOnlyList<string?> filters, string? search, string? sort, string? page)
     {

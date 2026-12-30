@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import {
   chatSessionReducer,
   createInitialChatSessionState,
@@ -6,6 +6,7 @@ import {
 import { useChatTurnTransport } from "@/features/chat/hooks/use-chat-turn-transport";
 import { isDemo } from "@/lib/mode";
 import { getChatModelName, getConversation, initialConversation } from "@/features/chat/api";
+import type { ChatMode } from "@/features/chat/types";
 
 export function useChatSession() {
   const [state, dispatch] = useReducer(
@@ -14,6 +15,7 @@ export function useChatSession() {
     createInitialChatSessionState,
   );
   const sessionIdRef = useRef(0);
+  const [mode, setMode] = useState<ChatMode>("natural");
   const conversationLoadAbortRef = useRef<AbortController | null>(null);
   const { executeTurn, resetTurnTransport } = useChatTurnTransport();
   const isThinking = state.chatState === "thinking";
@@ -40,13 +42,15 @@ export function useChatSession() {
 
     const text = state.input.trim();
     const sessionId = sessionIdRef.current;
+    const action = state.messages.at(-1)?.productAction;
 
     try {
       const completed = await executeTurn({
         sessionId,
         conversationId: state.conversationId,
         message: text,
-        visibleProductId: state.messages.at(-1)?.productAction?.draft?.id ?? "",
+        mode,
+        visibleProductId: action?.draft?.id ?? action?.selectionId ?? "",
         onStart: () => dispatch({
           type: "sendStarted",
           userMessage: { role: "user", content: text },
@@ -114,6 +118,8 @@ export function useChatSession() {
     conversationId: state.conversationId,
     input: state.input,
     setInput: (value: string) => dispatch({ type: "inputChanged", value }),
+    mode,
+    setMode,
     isThinking,
     error: state.error,
     canSend,

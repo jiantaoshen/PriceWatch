@@ -8,11 +8,11 @@
 
 ## Run the 40-request eval
 
-From the repository root, use Node.js 22.22.0 or later and the .NET 11 SDK. Place your GGUFs in `tools/llm/` or supply a path with `--model`. The first run builds the [LLamaSharp CPU worker](../backend/Qwen.Eval/Program.cs) and restores the backend dependencies. The eval runs locally without starting PriceWatch or opening its databases. All products and tools are simulated.
+Run this historical benchmark from a checkout of [revision `35b1172`](https://github.com/jiantaoshen/PriceWatch/tree/35b11722d59eed2690338c7084f67c3e0ecd15fe). Use Node.js 22.22.0 or later and the .NET 11 SDK. Place your GGUFs in `tools/llm/` or supply a path with `--model`. The first run builds the [LLamaSharp CPU worker] and restores the backend dependencies. The eval runs locally without starting PriceWatch or opening its databases. All products and tools are simulated.
 
 ### Reproduce the two CPU runs
 
-Run these commands one at a time. Each runs the same [40 English requests](../scripts/qwen-tool-calling.eval.mts) with eight products, seven tools and no pending action.
+Run these commands one at a time. Each runs the same [40 English requests] with eight products, seven tools and no pending action.
 
 ```powershell
 npm run eval:qwen
@@ -90,7 +90,13 @@ Both models passed the six explicit deletion requests. A1 and X6 show why PriceW
 
 ## Test settings
 
-The [eval CLI](../scripts/qwen-tool-calling.eval.mts) uses a [Node adapter](../scripts/llamasharp-eval.mts) to send prompts to the [.NET worker](../backend/Qwen.Eval/Program.cs) over standard input. The .NET project references the chat backend to use the same LLamaSharp packages. It loads the original GGUF directly. Both of my Qwen3.5 files worked with their combined `ssm_beta_alpha` and `attn_qkv_gate` tensors intact.
+The [eval CLI] uses a [Node adapter] to send prompts to the [.NET worker] over standard input. The .NET project references the chat backend to use the same LLamaSharp packages. It loads the original GGUF directly. Both of my Qwen3.5 files worked with their combined `ssm_beta_alpha` and `attn_qkv_gate` tensors intact.
+
+[LLamaSharp CPU worker]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/backend/Qwen.Eval/Program.cs
+[.NET worker]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/backend/Qwen.Eval/Program.cs
+[40 English requests]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/scripts/qwen-tool-calling.eval.mts
+[eval CLI]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/scripts/qwen-tool-calling.eval.mts
+[Node adapter]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/scripts/llamasharp-eval.mts
 
 | Setting | Value for the published runs |
 | --- | --- |
@@ -123,7 +129,7 @@ I quantized both Qwen3.5 models to Q4_K_M myself in Google Colab. For the 4B mod
 
 ## Design implications
 
-For a conversational prototype, I would start with Qwen3.5 4B. It returned the most exact edit and creation arguments and responded faster than 9B. The [current chat](ai-chat.md) uses keywords. These tests cover individual tool decisions. A complete conversation with retrieval, selection and confirmation still needs end-to-end testing.
+For a conversational prototype, I would start with Qwen3.5 4B. It returned the most exact edit and creation arguments and responded faster than 9B. The current chat uses natural-language requests with separate selection and confirmation steps. The benchmark above measures individual model decisions against simulated tools. See [the chat workflow](ai-chat.md#product-commands).
 
 ### Three architecture options
 

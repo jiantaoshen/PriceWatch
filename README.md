@@ -1,7 +1,4 @@
 # PriceWatch Local
-
-> [!NOTE]
-> **Development is on hold.** The main reason is that requiring keywords like `newitem:` doesn't fit how I want to use AI chat. I want a conversational workflow like Codex. I describe what I need, the assistant asks follow-up questions when necessary, and it uses the conversation so far to decide which tools to call and what arguments to pass.
 >
 > For example, I should be able to say “Lower the target for my hiking shoes by 20%.” The assistant would look up matching products, ask which pair I mean if several match, and show me the new target before I confirm the change.
 >
@@ -11,7 +8,7 @@
 
 PriceWatch tracks product prices on Windows and includes a local AI chat. You can compare listed prices, schedule checks in Firefox, and get a desktop alert when a new best price meets your target. Chat runs a GGUF model on your computer and keeps conversations in a separate SQLite database.
 
-Use [`newitem:`](docs/newitem.md) in Chat to preview a product and confirm it before saving. Chat cannot query your tracked products or run the scraper.
+Chat offers **Natural language** and **Fixed commands**. Ask a price question or describe a product change in natural language. Use `@create`, `@read`, `@update`, or `@delete` in fixed command mode. Review the preview and reply `yes` or `ok` to confirm a write. See the [product commands guide](docs/ai-chat.md#product-commands).
 
 ## Try the demo
 
@@ -22,11 +19,11 @@ npm ci
 npm run dev:demo
 ```
 
-Open [PriceWatch](http://127.0.0.1:3000/). Follow the **Create a product** example from `newitem:` to confirmation. Select **View product** to inspect the sample lamp or change its target. The other examples show how to supply a missing name and adjust a price. Reloading resets demo edits.
+Open [PriceWatch](http://127.0.0.1:3000/). Follow the **Create a product** example from the request to confirmation. Select **View product** to inspect the sample lamp or change its target. The other examples show how to supply a missing name and adjust a price. Reloading resets demo edits.
 
 | Feature | Static demo | Local Windows app |
 | --- | --- | --- |
-| Chat | Explore three read-only product creation examples | Chat with a local model and create products with `newitem:` |
+| Chat | Explore three read-only product creation examples | Chat with a local model and create, edit or permanently delete products |
 | Products | Edit in-memory sample data | Save products, store details, targets, and history in SQLite |
 | Scrape runs | Inspect sample results | Review real checks and errors by product |
 | Notifications | Browse sample alerts | Test desktop notifications and review delivery history |
@@ -61,7 +58,7 @@ The launcher starts Vite and both APIs. Open [Chat](http://127.0.0.1:3000/) or [
 | [System architecture](docs/architecture.md) | Service boundaries, routes, data flow, and where to change the code |
 | [Price tracking](docs/pricewatch.md) | Prices, stores, scrape results, alerts, and scheduled checks |
 | [Local AI chat](docs/ai-chat.md) | API contract, conversation history, retries, prompt caching, and regression tests |
-| [Create a product from chat](docs/newitem.md) | Use `newitem:`, review a draft, confirm a save, or retry safely |
+| [Create a product from chat](docs/newitem.md) | Ask to track a product, review a draft, confirm a save, or retry safely |
 | [Engineering decisions](docs/decisions.md) | Why the stack changed and which trade-offs shaped the current design |
 | [Qwen tool-calling benchmark](docs/qwen-tool-calling.md) | Accuracy, response times, failure cases, and a comparison of three chat architectures |
 | [Historical benchmarks](docs/benchmarks.md) | Inference, prompt reuse, and speech experiments with hardware and test conditions |

@@ -9,7 +9,6 @@ internal static class ProductParser
     private static Regex Pattern(string pattern) => new(pattern,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
 
-    internal static readonly Regex Command = Pattern(@"^\s*newitem\s*:\s*");
     private static readonly Regex Links = Pattern(@"https?://[^\s<>""]+");
     private static readonly Regex WhiteSpace = Pattern(@"\s+");
     private const string Number = @"[+-]?\d+(?:[.,]\d+)?";
@@ -37,6 +36,32 @@ internal static class ProductParser
         @"^(?:target price|price)\s*(?<sign>[+-])\s*(?<value>\d+(?:[.,]\d+)?)\s*%$");
     private static readonly Regex UnsafeFallback = Pattern(
         @"%|\b(?:not|never|don't|keep|without|percent|increase|decrease|add|remove|more|less|fewer|double|halve)\b");
+
+    internal static string WithoutLinks(string input, string replacement = " ") => Links.Replace(input, replacement);
+
+    internal static ProductDraft? ApplyProposal(ProductProposal proposal, ProductDraft? selected = null)
+    {
+        var basis = selected ?? new ProductDraft(Guid.NewGuid());
+        var text = WhiteSpace.Replace(proposal.Text.Trim(), " ");
+        if (selected is null || proposal.ReplaceUrl)
+        {
+            var links = Links.Matches(text);
+            // A link inside a sentence can be followed by punctuation that separates the next field.
+            string? url = null;
+            if (links.Count == 1)
+            {
+                var match = links[0];
+                url = match.Index + match.Length < text.Length ? match.Value.TrimEnd(',', '.', ';') : match.Value;
+            }
+            if (url is not null && StoreName(url) is { } store)
+                basis = basis with { Url = url, Store = store };
+            else if (selected is not null)
+                return null;
+        }
+
+        var draft = ProductIntentValidation.Apply(proposal.Fields, WithoutLinks(text), basis);
+        return draft ?? (selected is null ? basis : null);
+    }
 
     internal static async Task<ProductDraft?> ParseAsync(string input, ProductDraft? previous,
         IProductIntentExtractor? extractor, CancellationToken token)
