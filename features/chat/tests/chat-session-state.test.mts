@@ -50,26 +50,27 @@ test("single-flight send failure removes exactly its optimistic user message and
 test("text replies carry the model name when the backend provides one", () => {
   const initial = createInitialChatSessionState();
   assert.equal(initial.modelName, null);
-  const ready = chatSessionReducer(initial, { type: "modelStatusLoaded", modelName: " Qwen3:4b " });
-  assert.equal(ready.modelName, "Qwen3:4b");
+  const modelName = "Qwen3.5-4B-Q4_K_M";
+  const ready = chatSessionReducer(initial, { type: "modelStatusLoaded", modelName: ` ${modelName} ` });
+  assert.equal(ready.modelName, modelName);
 
   const replied = chatSessionReducer(initial, {
     type: "sendSucceeded",
     response: {
       conversationId: "conversation-1",
       content: "Hello from the model",
-      telemetry: { model: " Qwen3:4b " },
+      telemetry: { model: ` ${modelName} ` },
     },
   });
   assert.equal(replied.conversationId, "conversation-1");
-  assert.equal(replied.modelName, "Qwen3:4b");
+  assert.equal(replied.modelName, modelName);
   assert.equal(chatSessionReducer(replied, { type: "modelStatusLoaded", modelName: null }), replied);
   assert.deepEqual(replied.messages.at(-1), {
     role: "assistant",
     content: "Hello from the model",
-    modelName: "Qwen3:4b",
+    modelName,
   });
-  assert.equal(chatSessionReducer(replied, { type: "reset" }).modelName, "Qwen3:4b");
+  assert.equal(chatSessionReducer(replied, { type: "reset" }).modelName, modelName);
 
   const unnamed = chatSessionReducer(replied, {
     type: "sendSucceeded",
@@ -81,7 +82,7 @@ test("text replies carry the model name when the backend provides one", () => {
   assert.equal(unnamed.modelName, null);
   assert.equal(unnamed.messages.at(-1)?.content, "Hello without model metadata");
   assert.equal(unnamed.messages.at(-1)?.modelName, undefined);
-  assert.equal(unnamed.messages[0]?.modelName, "Qwen3:4b");
+  assert.equal(unnamed.messages[0]?.modelName, modelName);
 });
 
 test("a failed request preserves a newer draft", () => {

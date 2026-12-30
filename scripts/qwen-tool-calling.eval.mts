@@ -13,7 +13,6 @@ import { runLLamaSharp, type Completion } from "./llamasharp-eval.mts";
 type Fields = Readonly<Record<string, string | number>>;
 type EvalCase = readonly [id: string, request: string, tool: string, fields: Fields];
 type ToolCall = { tool: string; fields: Fields };
-type Family = "qwen3" | "qwen35";
 
 const systemPrompt = `You are PriceWatch. Choose exactly one tool when requested. Use no tool for general questions, hypothetical or negated actions, or bare confirmations. Never execute a write. If several products fit, call clarify even if one looks more likely. If none fit, use not_found. kr means SEK. Use ISO currency codes. No pending action.
 Catalog (ID | Name | Store | Target | Status):
@@ -81,25 +80,6 @@ const cases: readonly EvalCase[] = [
 
 const toolDefinitions = tools.map((tool) => JSON.stringify(tool)).join("\n");
 
-const jsonPrefix = `<|im_start|>system
-${systemPrompt}
-
-# Tools
-
-You may call one or more functions to assist with the user query.
-
-You are provided with function signatures within <tools></tools> XML tags:
-<tools>
-${toolDefinitions}
-</tools>
-
-For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
-<tool_call>
-{"name": <function-name>, "arguments": <args-json-object>}
-</tool_call><|im_end|>
-<|im_start|>user
-`;
-
 const promptPrefix = `<|im_start|>system
 # Tools
 
@@ -136,37 +116,12 @@ ${systemPrompt}<|im_end|>
 <|im_start|>user
 `;
 
-function buildPrompt(request: string, thinking: boolean, family: Family = "qwen35", switchable = true): string {
-  const prefix = family === "qwen3" ? jsonPrefix : promptPrefix;
-  const prompt = prefix + request + "<|im_end|>\n<|im_start|>assistant\n";
-  if (!switchable) {
-    if (thinking) throw new Error("This GGUF template does not support --thinking. Use a switchable model.");
-    return prompt;
-  }
+function buildPrompt(request: string, thinking: boolean): string {
+  const prompt = promptPrefix + request + "<|im_end|>\n<|im_start|>assistant\n";
   return prompt + (thinking ? "<think>\n" : "<think>\n\n</think>\n\n");
 }
 
-function parseJsonCall(reply: string): ToolCall | null {
-  const wrapped = /^<tool_call>\s*([\s\S]*?)\s*<\/tool_call>$/.exec(reply);
-  if (!wrapped) return null;
-  let value: unknown;
-  try {
-    value = JSON.parse(wrapped[1]);
-  } catch {
-    return null;
-  }
-  if (!isRecord(value) || Object.keys(value).length !== 2 || typeof value.name !== "string"
-    || !tools.some((tool) => tool.function.name === value.name) || !isRecord(value.arguments)
-    || Array.isArray(value.arguments)) return null;
-  const fields: Record<string, string | number> = Object.create(null);
-  for (const [key, field] of Object.entries(value.arguments)) {
-    if (typeof field !== "string" && typeof field !== "number") return null;
-    fields[key] = field;
-  }
-  return { tool: value.name, fields };
-}
-
-function parseCall(content: string, thinking: boolean, family: Family = "qwen35"): ToolCall | null {
+function parseCall(content: string, thinking: boolean): ToolCall | null {
   if (thinking) {
     const end = content.indexOf("</think>");
     if (end < 0) return null;
@@ -176,7 +131,6 @@ function parseCall(content: string, thinking: boolean, family: Family = "qwen35"
   const reply = content.trim();
   if (!reply || /<\/?think>/i.test(reply)) return null;
   if (!/tool_call|<function=|^\{|^\x60\x60\x60(?:json)?\s*\{/i.test(reply)) return { tool: "none", fields: {} };
-  if (family === "qwen3") return parseJsonCall(reply);
   const call = /^<tool_call>\s*<function=([a-z_]+)>\s*([\s\S]*?)\s*<\/function>\s*<\/tool_call>$/.exec(reply);
   if (!call) return null;
 
@@ -328,18 +282,18 @@ function summarize(results: readonly Result[]) {
   };
 }
 
-async function evaluate(run: Run, family: Family, switchable: boolean,
+async function evaluate(run: Run,
   generate: (prompt: string, limit: number) => Promise<Completion>, runtime: string): Promise<void> {
   const { model, selected, thinking, output } = run;
-  const prompt = (request: string) => buildPrompt(request, thinking, family, switchable);
-  console.log(`${runtime} | ${family} | Thinking ${thinking ? "on" : switchable ? "off" : "N/A"} | ${selected.length} requests`);
+  const prompt = (request: string) => buildPrompt(request, thinking);
+  console.log(`${runtime} | Qwen3.5 | Thinking ${thinking ? "on" : "off"} | ${selected.length} requests`);
   await generate(prompt("Please show the current target for a sample product."), 12);
   await generate(prompt("Find a product."), 6);
 
   const results: Result[] = [];
   for (const [id, request, tool, fields] of selected) {
     const { content, stopType, milliseconds, generated, firstTextMs } = await generate(prompt(request), 1024);
-    const observed = stopType === "eos" ? parseCall(content, thinking, family) : null;
+    const observed = stopType === "eos" ? parseCall(content, thinking) : null;
     const passed = matches(observed, tool, fields);
     results.push({ id, request, expected: { tool, fields }, observed, passed, stopType, milliseconds, generated, firstTextMs });
     console.log(`${id} ${passed ? "PASS" : "FAIL"} ${(milliseconds / 1000).toFixed(2)} s`);
@@ -353,7 +307,7 @@ async function evaluate(run: Run, family: Family, switchable: boolean,
   console.log(`Strict passes ${passes}/${total} (${(100 * passes / total).toFixed(1)}%) | Truncated ${summary.truncated}`);
   console.log(`Median ${(summary.medianMs / 1000).toFixed(2)} s | P90 ${(summary.p90Ms / 1000).toFixed(2)} s`);
   if (output) {
-    const report = { runtime, model: basename(model), family, thinking: switchable ? thinking : null, summary, results };
+    const report = { runtime, model: basename(model), family: "qwen35", thinking, summary, results };
     await writeFile(output, JSON.stringify(report, null, 2) + "\n", { flag: "wx" });
     console.log(`Saved ${output}`);
   }
@@ -367,12 +321,11 @@ Options:
   --no-thinking        Disable Thinking (default)
   --case <id>          Run a single case, for example C1 (default: all 40)
   --output <file>      Write a new JSON report with scores, timings and parsed calls
-  --server <file>      Use standalone llama-server instead of LLamaSharp (Qwen3.5 only)
+  --server <file>      Use standalone llama-server instead of LLamaSharp
   --gpu-layers <n>     Vulkan layers with --server (default: 0, CPU)
   --help               Show usage
 
-LLamaSharp uses CPU and detects Qwen3 (JSON) or Qwen3.5 (XML) from GGUF metadata.
-Qwen3 Instruct 2507 only supports non-thinking inference.`;
+The eval uses Qwen3.5 XML tool calls. LLamaSharp runs on CPU by default.`;
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
@@ -412,15 +365,15 @@ async function main(): Promise<void> {
   if (!values.server) {
     if (layers !== 0) throw new Error("GPU offloading requires --server.");
     await runLLamaSharp(model, async ({ architecture, switchable, prefill, complete }) => {
-      if (architecture !== "qwen3" && architecture !== "qwen35") {
-        throw new Error(`Unsupported GGUF architecture: ${architecture}`);
+      if (architecture !== "qwen35") {
+        throw new Error(`Expected a Qwen3.5 GGUF, got architecture ${architecture}.`);
       }
       if (values.thinking && !switchable) {
         throw new Error("This GGUF template does not support --thinking. Use a switchable model.");
       }
-      const count = await prefill(architecture === "qwen3" ? jsonPrefix : promptPrefix);
+      const count = await prefill(promptPrefix);
       console.log(`Shared prefix: ${count} tokens`);
-      await evaluate(run, architecture, switchable, complete, "LLamaSharp CPU");
+      await evaluate(run, complete, "LLamaSharp CPU");
     });
     return;
   }
@@ -464,7 +417,7 @@ async function main(): Promise<void> {
       throw new Error(`Requested ${layers} GPU layers. llama-server reported ${actualLayers ?? "an unknown count"}.`);
     }
     await complete(url, promptPrefix, 1, controller.signal);
-    await evaluate(run, "qwen35", true, (prompt, limit) => complete(url, prompt, limit, controller.signal),
+    await evaluate(run, (prompt, limit) => complete(url, prompt, limit, controller.signal),
       `llama-server, ${actualLayers} GPU layers`);
   } catch (error) {
     if (logTail && !controller.signal.aborted) console.error(logTail.trim());

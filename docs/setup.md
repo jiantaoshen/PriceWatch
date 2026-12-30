@@ -52,16 +52,16 @@ Building the API also builds the worker. Repeat the browser installation when th
 
 ### Model for local chat
 
-Download [Qwen3 4B Instruct 2507 Q4_K_M GGUF](https://huggingface.co/fzhnk/qwen3-4b-instruct-2507-gguf/blob/main/qwen3-4b-instruct-2507-q4_K_M.gguf). Create the model directory if needed and save the file at the following path relative to the repository root.
+Chat and the [tool-calling eval](qwen-tool-calling.md) default to Qwen3.5 4B Q4_K_M with Thinking off. The GGUF is excluded from Git. Create the model directory if needed and place your file at this path relative to the repository root.
 
 ```text
-tools/llm/qwen3-4b-instruct-2507-q4_K_M.gguf
+tools/llm/Qwen3.5-4B-Q4_K_M.gguf
 ```
 
-To use an existing model elsewhere, set its absolute path in the PowerShell session that will launch the app.
+To use another file for chat, set its absolute path in the PowerShell session that will launch the app. The eval accepts its own `--model` argument.
 
 ```powershell
-$env:LLamaSharp__ModelPath = 'C:\models\qwen3-4b-instruct-2507-q4_K_M.gguf'
+$env:LLamaSharp__ModelPath = 'C:\models\Qwen3.5-4B-Q4_K_M.gguf'
 ```
 
 LLamaSharp loads the weights on the first chat request. The [health endpoint](http://127.0.0.1:3000/ai/health) reports whether the configured file exists. A successful health response alone does not establish that inference will succeed.

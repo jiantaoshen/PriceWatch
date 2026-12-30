@@ -8,6 +8,12 @@ public sealed class ChatPromptTests
     private const string Assistant = "<|im_start|>assistant\n";
     private const string EmptyThinking = "<think>\n\n</think>\n\n";
 
+    [Fact]
+    public void DefaultModelPathPointsToQwen35_4B()
+    {
+        Assert.Equal("../../tools/llm/Qwen3.5-4B-Q4_K_M.gguf", new LLamaSharpOptions().ModelPath);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("<think>\n")]
@@ -22,7 +28,7 @@ public sealed class ChatPromptTests
     }
 
     [Theory]
-    [InlineData("qwen3", false)]
+    [InlineData("other", false)]
     [InlineData(null, false)]
     [InlineData("qwen35", true)]
     public void OtherArchitecturesAndExplicitThinkingPreserveTheTemplate(string? architecture, bool enabled)

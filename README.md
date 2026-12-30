@@ -5,7 +5,7 @@
 >
 > For example, I should be able to say “Lower the target for my hiking shoes by 20%.” The assistant would look up matching products, ask which pair I mean if several match, and show me the new target before I confirm the change.
 >
-> In the [LLamaSharp CPU benchmark](docs/qwen-tool-calling.md), Qwen3 4B Instruct and Qwen3.5 4B each passed 24 of 40 requests. Qwen3.5 9B passed 26. All three failed to ask for clarification on all four ambiguous requests. That's too unreliable for edits and permanent deletions.
+> In the [LLamaSharp CPU benchmark](docs/qwen-tool-calling.md), Qwen3.5 4B passed 24 of 40 requests and Qwen3.5 9B passed 26. Neither model asked for clarification on any of the four ambiguous requests. That's too unreliable for edits and permanent deletions.
 >
 > My GTX 1650 has only 4 GB of VRAM, which limits my ability to test larger local models at interactive speeds. I'll revisit PriceWatch when I can try a more capable small model on this hardware, such as a 4B version of Qwen4 if one becomes available.
 
@@ -34,7 +34,7 @@ Open [PriceWatch](http://127.0.0.1:3000/). Follow the **Create a product** examp
 
 ## Run on Windows
 
-On **Windows 11 x64**, install **Node.js 22.22+** and the **.NET 11 SDK x64**. Follow the [Windows setup guide](docs/setup.md) to prepare Firefox for scraping and download a model for chat. You can explore product management before setting up either one.
+On **Windows 11 x64**, install **Node.js 22.22+** and the **.NET 11 SDK x64**. Follow the [Windows setup guide](docs/setup.md) to prepare Firefox for scraping. For chat, place your [Qwen3.5 4B GGUF](docs/setup.md#model-for-local-chat) in `tools/llm/`. PriceWatch does not download model files automatically. You can explore product management before setting up either one.
 
 ```powershell
 npm ci
@@ -50,7 +50,7 @@ The launcher starts Vite and both APIs. Open [Chat](http://127.0.0.1:3000/) or [
 | Frontend | React 19, React Router 8, Vite 8, TypeScript 7, Tailwind CSS 4, shadcn/ui, Base UI |
 | Local services | C# and ASP.NET Core on .NET 11 |
 | Price tracking | Microsoft.Data.Sqlite, Microsoft Playwright for Firefox, Windows Task Scheduler, Windows Forms notifications |
-| Text chat | LLamaSharp, Qwen3 4B Instruct GGUF, EF Core with SQLite |
+| Text chat | LLamaSharp, Qwen3.5 4B Q4_K_M GGUF by default, EF Core with SQLite |
 | Tests | Node.js test runner and xUnit |
 
 ## Documentation
