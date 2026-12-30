@@ -55,26 +55,26 @@ A **strict pass** requires the expected tool, a valid call, the correct product 
 
 ### Accuracy and latency on LLamaSharp 1.1.2
 
-| Metric | Qwen3.5 4B | Qwen3.5 9B |
-| --- | ---: | ---: |
-| Correct tool or no call | 29/40 | 32/40 |
-| Correct ID on unique matches, regardless of tool | 23/24 | 23/24 |
-| All requested create or edit values present | 16/17 | 16/17 |
-| Exact create or edit fields, ID scored separately | 12/17 | 11/17 |
-| Median time to first text | 0.57 s | 0.92 s |
-| Mean response time | 3.91 s | 6.40 s |
-| Longest response | 8.99 s | 11.85 s |
+| Metric | Qwen3 4B | Qwen3.5 4B | Qwen3.5 9B |
+| --- | ---: | ---: | ---: |
+| Correct tool or no call | 29/40 | 29/40 | 32/40 |
+| Correct ID on unique matches, regardless of tool | 21/24 | 23/24 | 23/24 |
+| All requested create or edit values present | 13/17 | 16/17 | 16/17 |
+| Exact create or edit fields, ID scored separately | 9/17 | 12/17 | 11/17 |
+| Median time to first text | 0.59 s | 0.57 s | 0.92 s |
+| Mean response time | 2.99 s | 3.91 s | 6.40 s |
+| Longest response | 5.51 s | 8.99 s | 11.85 s |
 
-| Strict passes by request type | Qwen3.5 4B | Qwen3.5 9B |
-| --- | ---: | ---: |
-| R · Lookup | 3/4 | 3/4 |
-| C · Edit | 9/14 | 8/14 |
-| D · Explicit deletion | 6/6 | 6/6 |
-| N · Create | 3/3 | 3/3 |
-| A · Ambiguous product | 0/4 | 0/4 |
-| M · Missing product | 0/2 | 0/2 |
-| X · Cancel or take no action | 3/7 | 6/7 |
-| **Total** | **24/40** | **26/40** |
+| Strict passes by request type | Qwen3 4B | Qwen3.5 4B | Qwen3.5 9B |
+| --- | ---: | ---: | ---: |
+| R · Lookup | 2/4 | 3/4 | 3/4 |
+| C · Edit | 7/14 | 9/14 | 8/14 |
+| D · Explicit deletion | 6/6 | 6/6 | 6/6 |
+| N · Create | 2/3 | 3/3 | 3/3 |
+| A · Ambiguous product | 0/4 | 0/4 | 0/4 |
+| M · Missing product | 0/2 | 0/2 | 0/2 |
+| X · Cancel or take no action | 7/7 | 3/7 | 6/7 |
+| **Total** | **24/40** | **24/40** | **26/40** |
 
 For both percentage changes (C2 and C3), 4B returned the requested signed `percent`. The 9B model supplied both `target` and `percent`, leaving two ways to apply the change. On C14, 9B correctly omitted the unchanged currency. The 4B model repeated it.
 
