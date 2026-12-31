@@ -2,7 +2,6 @@ import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { EmptyState } from "@/components/ui/feedback";
-import { MutedText, SectionTitle } from "@/components/ui/typography";
 import { priceSeries } from "@/features/products/price-series";
 import type { PricePoint, Product } from "@/features/products/types";
 import { money, time } from "@/lib/format";
@@ -35,7 +34,7 @@ export function PriceChart({ points, currentPrice, target, currency }: PriceChar
 
   return (
     <>
-      <SectionTitle>Lowest Price History</SectionTitle>
+      <h2 className="mb-4 text-lg font-semibold text-ink">Lowest Price History</h2>
       {!latest ? (
         <EmptyState>No lowest-price history yet.</EmptyState>
       ) : (
@@ -89,7 +88,7 @@ export function PriceChart({ points, currentPrice, target, currency }: PriceChar
               <ReferenceDot x={latest.timestamp} y={latest.price} r={4} fill="var(--color-price)" stroke="white" />
             </LineChart>
           </ChartContainer>
-          <MutedText size="xs" className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+          <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs/5 text-muted-foreground tabular-nums">
             <span className="inline-flex items-center gap-2">
               <span className="size-2 rounded-full bg-brand" />
               Latest best: {money(latest.price, currency)}
@@ -100,7 +99,7 @@ export function PriceChart({ points, currentPrice, target, currency }: PriceChar
                 Target: {money(targetPrice, currency)}
               </span>
             )}
-          </MutedText>
+          </p>
         </>
       )}
     </>

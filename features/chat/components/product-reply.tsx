@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import { money } from "@/lib/format";
 import { isDemo } from "@/lib/mode";
 import { buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import type { ProductAction } from "@/features/chat/types";
 
 interface ProductReplyProps {
@@ -29,18 +28,16 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
               ["Target price", money(item.targetPrice, item.currency)],
             ] as const;
             return (
-              <li key={item.id}>
-                <Card className="gap-2 rounded-xl p-3">
-                  <strong>{item.name}{item.archivedAt && " · Archived"}</strong>
-                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-                    {fields.map(([label, value]) => (
-                      <Fragment key={label}>
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd>{value}</dd>
-                      </Fragment>
-                    ))}
-                  </dl>
-                </Card>
+              <li key={item.id} className="grid gap-2 rounded-xl border bg-white p-3">
+                <strong>{item.name}{item.archivedAt && " · Archived"}</strong>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+                  {fields.map(([label, value]) => (
+                    <Fragment key={label}>
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd>{value}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
               </li>
             );
           })}
@@ -63,7 +60,7 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
     ];
 
     return (
-      <Card className="gap-3 rounded-xl p-3 text-sm [overflow-wrap:anywhere]">
+      <div className="space-y-3 rounded-xl border bg-white p-3 text-sm wrap-anywhere">
         {action.notice && <p>{action.notice}</p>}
         {original && operation === "change" && (
           <p className="text-muted-foreground">Editing {original.name} · {original.store ?? "No store"}</p>
@@ -92,7 +89,7 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
             {isDemo || status === "retry" ? content : confirmation}
           </p>
         )}
-      </Card>
+      </div>
     );
   }
 

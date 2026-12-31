@@ -1,7 +1,5 @@
 import { isDemo } from "@/lib/mode";
 import { Button, ButtonRow } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { MutedText, SectionTitle } from "@/components/ui/typography";
 import { scheduleWeekdays } from "./types";
 import type { ScheduleController } from "./use-schedule";
 
@@ -12,15 +10,15 @@ export function ScheduleForm({
   const scheduleLocked = (installed && !managed) || locked;
 
   return (
-    <Card variant="panel" render={<section />}>
-      <SectionTitle>
+    <section className="mb-5 rounded-xl border bg-white p-5">
+      <h2 className="mb-4 text-lg font-semibold text-ink">
         {installed ? "Edit automatic schedule" : "Create automatic schedule"}
-      </SectionTitle>
-      <MutedText className="mb-5 max-w-3xl leading-6">
+      </h2>
+      <p className="mb-5 max-w-3xl text-sm/6 text-muted-foreground">
         {isDemo
           ? "These settings show how a weekly schedule is configured."
           : "Runs as your current Windows user while signed in. Save will register or update only this app's task, without a command prompt."}
-      </MutedText>
+      </p>
 
       <form
         className="flex flex-col gap-3"
@@ -98,11 +96,11 @@ export function ScheduleForm({
         </ButtonRow>
       </form>
 
-      <MutedText size="xs" className="mt-5">
+      <p className="mt-5 text-xs/5 text-muted-foreground">
         {isDemo
           ? "Open the local Windows app to edit a schedule."
           : "Requires Windows, the .NET Playwright worker with Firefox, and an existing SQLite database. If permissions block registration, launch the website under the Windows account that should own the task."}
-      </MutedText>
-    </Card>
+      </p>
+    </section>
   );
 }

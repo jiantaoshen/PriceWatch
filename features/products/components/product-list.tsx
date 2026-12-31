@@ -7,7 +7,6 @@ import { TablePagination } from "@/components/table-pagination";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MutedText } from "@/components/ui/typography";
 
 export function ProductFilters() {
   const [params, setParams] = useSearchParams();
@@ -114,7 +113,7 @@ export function ProductList({ data }: { data: ProductListData }) {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {money(item.previous_price, currency)}
-                      {changePercent !== null && <MutedText size="xs">{changePercent}%</MutedText>}
+                      {changePercent !== null && <p className="text-xs/5 text-muted-foreground">{changePercent}%</p>}
                     </TableCell>
                   </TableRow>
                 );

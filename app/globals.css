@@ -20,6 +20,44 @@
 }
 
 @layer base {
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+
+  dialog {
+    @apply m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border bg-background text-foreground shadow-2xl;
+  }
+
+  dialog:modal::backdrop {
+    @apply bg-foreground/20 backdrop-blur-[2px];
+  }
+
+  #run-results {
+    @apply fixed inset-0 max-w-[26rem] overflow-hidden rounded-xl bg-white p-4 text-sm shadow-lg;
+    max-height: min(32rem, 100dvh - 2rem);
+  }
+
+  #run-results:popover-open {
+    @apply flex flex-col gap-3;
+  }
+
+  @media (width >= 48rem) {
+    @supports (position-anchor: --run-start) and (position-try-fallbacks: flip-block) {
+      button[popovertarget="run-results"][aria-expanded="true"] {
+        anchor-name: --run-start;
+      }
+
+      #run-results {
+        position-anchor: --run-start;
+        margin: 0;
+        inset: auto;
+        top: max(1rem, anchor(top));
+        left: min(anchor(right) + 12px, 100vw - 27rem);
+        position-try-fallbacks: --run-fit;
+      }
+    }
+  }
+
   body {
     @apply min-h-screen antialiased bg-background text-foreground;
   }
@@ -27,6 +65,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+}
+
+@position-try --run-fit {
+  top: auto;
+  bottom: 1rem;
 }
 
 @theme inline {
@@ -57,8 +100,6 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --color-foreground: var(--foreground);
@@ -77,8 +118,6 @@
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);

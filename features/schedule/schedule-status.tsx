@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { isDemo } from "@/lib/mode";
 import { Button, ButtonRow } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/feedback";
-import { MutedText, SectionTitle } from "@/components/ui/typography";
 import type { ScheduleController } from "./use-schedule";
 
 function readableTime(value?: string | null): string {
@@ -20,7 +18,7 @@ function readableTime(value?: string | null): string {
 function TaskMetric({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-xl border border-line bg-white p-4.5">
-      <MutedText className="text-xs">{label}</MutedText>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-2 text-base font-semibold text-ink break-words">{value}</p>
     </div>
   );
@@ -31,15 +29,15 @@ export function ScheduleStatus({
   refreshing, refresh, operate, message, error,
 }: ScheduleController["status"]) {
   return (
-    <Card variant="panel" render={<section />}>
+    <section className="mb-5 rounded-xl border bg-white p-5">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <SectionTitle>Windows Task Scheduler</SectionTitle>
-          <MutedText className="max-w-3xl leading-6">
+          <h2 className="mb-4 text-lg font-semibold text-ink">Windows Task Scheduler</h2>
+          <p className="max-w-3xl text-sm/6 text-muted-foreground">
             {isDemo
               ? "This status shows a sample Windows scheduled task."
               : "Manage the PriceWatch scheduled task here. The scraper works even when this website is closed."}
-          </MutedText>
+          </p>
         </div>
         <Button
           type="button"
@@ -122,11 +120,11 @@ export function ScheduleStatus({
         </Alert>
       )}
 
-      <MutedText size="xs" className="mt-4">
+      <p className="mt-4 text-xs/5 text-muted-foreground">
         {isDemo
           ? "Task controls are available in the local Windows app."
           : "Running or stopping a task sends a request to Windows. Check Scrape runs for results, or select Refresh for the latest task status."}
-      </MutedText>
-    </Card>
+      </p>
+    </section>
   );
 }

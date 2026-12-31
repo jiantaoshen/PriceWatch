@@ -9,15 +9,16 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 
-type Props = { pagination: PageInfo; label: string; param?: string };
+type Props = { pagination: PageInfo; label: string; param?: string; resetParams?: string[] };
 
-export function TablePagination({ pagination, label, param = "page" }: Props) {
+export function TablePagination({ pagination, label, param = "page", resetParams = [] }: Props) {
   const [params] = useSearchParams();
   const { page, hasNext } = pagination;
   if (page === 1 && !hasNext) return null;
 
   function pageLink(target: number) {
     const next = new URLSearchParams(params);
+    for (const key of resetParams) next.delete(key);
     if (target === 1) next.delete(param);
     else next.set(param, String(target));
     return { search: next.toString() };

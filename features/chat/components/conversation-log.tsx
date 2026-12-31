@@ -1,7 +1,6 @@
 // This panel shows the active conversation and scrolls to follow new messages.
 import { useEffect, useRef } from "react";
 import { isDemo } from "@/lib/mode";
-import { Card, CardContent } from "@/components/ui/card";
 import { ProductReply } from "@/features/chat/components/product-reply";
 import type { ChatMessage } from "@/features/chat/types";
 
@@ -22,16 +21,16 @@ export function ConversationLog({ messages, isThinking, error }: ConversationLog
   }, [messages, isThinking, error]);
 
   return (
-    <Card
+    <div
       role="region"
       aria-labelledby="conversation-log-title"
-      className="h-88 min-h-0 min-w-0 gap-3 overflow-hidden rounded-3xl p-4 xl:h-auto"
+      className="flex h-88 flex-col gap-3 overflow-hidden rounded-3xl border bg-white p-4 xl:h-auto"
     >
       <h2 id="conversation-log-title" className="border-b pb-3 text-xl font-semibold">
         {isDemo ? "How to create a product" : "Conversation log"}
       </h2>
 
-      <CardContent
+      <div
         ref={viewportRef}
         role="region"
         aria-label="Conversation messages"
@@ -76,7 +75,7 @@ export function ConversationLog({ messages, isThinking, error }: ConversationLog
             </p>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

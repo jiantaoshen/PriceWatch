@@ -2,7 +2,6 @@
 import { useRef, type FormEvent, type KeyboardEvent } from "react";
 import { LoaderCircleIcon, SendIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { isDemo } from "@/lib/mode";
 import type { ChatMode } from "@/features/chat/types";
 
@@ -54,92 +53,90 @@ export function ChatComposer({
   }
 
   return (
-    <Card className="rounded-3xl py-0 shadow-sm">
-      <CardContent className="p-3">
-        {isDemo && (
-          <p className="mb-2 px-2 text-sm text-muted-foreground">
-            Read-only demo. In the local app, ask to track, find, edit or delete a product.
-          </p>
-        )}
-        {!isDemo && (
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="Chat mode" className="flex gap-1 rounded-xl bg-muted p-1">
-              {modes.map(({ value, label }) => (
+    <div className="rounded-3xl border bg-white p-3">
+      {isDemo && (
+        <p className="mb-2 px-2 text-sm text-muted-foreground">
+          Read-only demo. In the local app, ask to track, find, edit or delete a product.
+        </p>
+      )}
+      {!isDemo && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Chat mode" className="flex gap-1 rounded-xl bg-muted p-1">
+            {modes.map(({ value, label }) => (
+              <Button
+                key={value}
+                type="button"
+                size="xs"
+                variant={mode === value ? "outline" : "ghost"}
+                aria-pressed={mode === value}
+                disabled={isThinking}
+                onClick={() => onModeChange(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {mode === "fixed" && (
+            <div role="group" aria-label="Product commands" className="flex flex-wrap gap-1">
+              {commands.map((command) => (
                 <Button
-                  key={value}
+                  key={command}
                   type="button"
                   size="xs"
-                  variant={mode === value ? "outline" : "ghost"}
-                  aria-pressed={mode === value}
+                  variant="ghost"
+                  className="font-mono"
                   disabled={isThinking}
-                  onClick={() => onModeChange(value)}
+                  onClick={() => insertCommand(command)}
                 >
-                  {label}
+                  {command}
                 </Button>
               ))}
             </div>
-            {mode === "fixed" && (
-              <div role="group" aria-label="Product commands" className="flex flex-wrap gap-1">
-                {commands.map((command) => (
-                  <Button
-                    key={command}
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    className="font-mono"
-                    disabled={isThinking}
-                    onClick={() => insertCommand(command)}
-                  >
-                    {command}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        <form
-          className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_9rem]"
-          onSubmit={handleSubmit}
+          )}
+        </div>
+      )}
+      <form
+        className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_9rem]"
+        onSubmit={handleSubmit}
+      >
+        <label htmlFor="chat-input" className="sr-only">
+          Message
+        </label>
+        <textarea
+          className="field-sizing-content min-h-16 w-full resize-none rounded-2xl border px-4 py-3
+            placeholder:text-muted-foreground focus:outline-2 focus:outline-brand disabled:opacity-50"
+          id="chat-input"
+          ref={inputRef}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={isDemo}
+          placeholder={isDemo ? "Choose an example to see how it works"
+            : mode === "fixed" ? "Enter a command or reply to the current step…"
+              : "Ask about a price or a product change…"}
+          rows={2}
+          maxLength={2000}
+        />
+        <Button
+          type="submit"
+          variant="brand"
+          size="lg"
+          disabled={!canSend}
+          className="min-h-16 rounded-2xl"
         >
-          <label htmlFor="chat-input" className="sr-only">
-            Message
-          </label>
-          <textarea
-            className="field-sizing-content min-h-16 w-full resize-none rounded-2xl border px-4 py-3
-              placeholder:text-muted-foreground focus:outline-2 focus:outline-brand disabled:opacity-50"
-            id="chat-input"
-            ref={inputRef}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={isDemo}
-            placeholder={isDemo ? "Choose an example to see how it works"
-              : mode === "fixed" ? "Enter a command or reply to the current step…"
-                : "Ask about a price or a product change…"}
-            rows={2}
-            maxLength={2000}
-          />
-          <Button
-            type="submit"
-            variant="brand"
-            size="lg"
-            disabled={!canSend}
-            className="min-h-16 rounded-2xl"
-          >
-            {isThinking ? (
-              <>
-                <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />
-                Thinking
-              </>
-            ) : (
-              <>
-                <SendIcon data-icon="inline-start" />
-                Send
-              </>
-            )}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+          {isThinking ? (
+            <>
+              <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />
+              Thinking
+            </>
+          ) : (
+            <>
+              <SendIcon data-icon="inline-start" />
+              Send
+            </>
+          )}
+        </Button>
+      </form>
+    </div>
   );
 }

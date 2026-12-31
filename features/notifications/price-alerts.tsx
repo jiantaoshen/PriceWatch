@@ -4,10 +4,8 @@ import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
 import { TablePagination } from "@/components/table-pagination";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Alert, EmptyState } from "@/components/ui/feedback";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MutedText, SectionTitle } from "@/components/ui/typography";
 import { useApi } from "@/lib/api";
 import type { PriceAlert } from "./types";
 import type { Page } from "@/lib/contracts";
@@ -31,18 +29,18 @@ export function PriceAlerts() {
       )}
 
       {!isDemo && (
-        <Card variant="panel" render={<section />}>
-          <SectionTitle>Desktop notification</SectionTitle>
+        <section className="mb-5 rounded-xl border bg-white p-5">
+          <h2 className="mb-4 text-lg font-semibold text-ink">Desktop notification</h2>
           <MutationForm endpoint="/api/notifications/test" onSubmitCapture={() => setSubmitted(true)}>
             <Button type="submit" variant="secondary-outline" size="compact">
               Send test notification
             </Button>
           </MutationForm>
-        </Card>
+        </section>
       )}
 
-      <Card variant="panel" render={<section />}>
-        <SectionTitle>Recent price alerts</SectionTitle>
+      <section className="mb-5 rounded-xl border bg-white p-5">
+        <h2 className="mb-4 text-lg font-semibold text-ink">Recent price alerts</h2>
         <Table aria-label="Recent price alerts">
           <TableHeader>
             <TableRow>
@@ -68,7 +66,7 @@ export function PriceAlerts() {
                     }`}>
                       {event.status === "Sent" ? "Notified" : text(event.status)}
                     </span>
-                    {event.error && <MutedText size="xs">{text(event.error)}</MutedText>}
+                    {event.error && <p className="text-xs/5 text-muted-foreground">{text(event.error)}</p>}
                   </TableCell>
                   <TableCell>
                     {time(event.sent_at || event.created_at)}
@@ -83,7 +81,7 @@ export function PriceAlerts() {
           <EmptyState>No price alerts yet.</EmptyState>
         )}
         <TablePagination pagination={state.data} label="Price alerts pagination" />
-      </Card>
+      </section>
     </>
   );
 }

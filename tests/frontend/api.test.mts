@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { createServer } from "vite";
+import { useDeleteDialog } from "../../components/use-delete-dialog.ts";
 
 async function loadApis(t: TestContext, mode: "demo" | "test") {
   const vite = await createServer({
@@ -18,6 +20,18 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
   const { api } = await vite.ssrLoadModule("/lib/api.ts") as typeof import("../../lib/api.ts");
   return { chat, schedule, api, vite };
 }
+
+test("the archive scroll region is labelled by the sidebar heading", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { ConversationSidebar } = await vite.ssrLoadModule("/features/chat/components/conversation-sidebar.tsx") as
+    typeof import("../../features/chat/components/conversation-sidebar.tsx");
+  const html = renderToStaticMarkup(createElement(ConversationSidebar, {
+    activeConversationId: null, archiveRevision: 0, isConversationLoading: false,
+    onSelectConversation() {}, onNewConversation() {},
+  }));
+  assert.match(html, /<h2 id="conversation-archive-title"/);
+  assert.match(html, /<div role="region" aria-labelledby="conversation-archive-title"[^>]*overflow-y-auto/);
+});
 
 test("chat distinguishes senders with bubbles and accessible names without visible labels", async (t) => {
   const { vite } = await loadApis(t, "test");
@@ -78,6 +92,39 @@ test("product preview shows the product name, target price and confirmation inst
   assert.doesNotMatch(search, /Reply yes or ok/);
 });
 
+test("native delete dialogs block dismissal and announce busy state only during deletion", () => {
+  function Confirmation({ pending }: { pending: boolean }) {
+    return createElement("dialog", useDeleteDialog(true, pending, () => {}));
+  }
+
+  const ready = renderToStaticMarkup(createElement(Confirmation, { pending: false }));
+  assert.match(ready, /closedby="any"/);
+  assert.match(ready, /aria-busy="false"/);
+  const busy = renderToStaticMarkup(createElement(Confirmation, { pending: true }));
+  assert.match(busy, /closedby="none"/);
+  assert.match(busy, /aria-busy="true"/);
+});
+
+test("collapsed product panels keep the add and edit forms mounted", async (t) => {
+  const { api, vite } = await loadApis(t, "demo");
+  const { AddItemPanel, ItemForm } = await vite.ssrLoadModule("/features/products/components/item-form.tsx") as
+    typeof import("../../features/products/components/item-form.tsx");
+  const { item } = await api<import("../../features/products/types.ts").ItemDetails>("/api/items/coffee");
+  const add = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(AddItemPanel)));
+  const edit = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(ItemForm, { id: item.id, item })));
+
+  for (const html of [add, edit]) {
+    assert.match(html, /^<details[^>]*><summary/);
+    assert.doesNotMatch(html, /<details[^>]* open/);
+    assert.match(html, /<\/summary>.*<form.*id="item-name".*<\/details>/s);
+  }
+  assert.match(add, /Add Item/);
+  assert.match(edit, /aria-haspopup="dialog"/);
+  assert.doesNotMatch(edit, /<dialog/);
+  assert.ok(item.store && edit.split("</summary>")[0].includes(item.store));
+  assert.ok(edit.includes(`value="${item.name}"`));
+});
+
 test("demo saves, edits and changes the product URL using only the listed price", async (t) => {
   const { api } = await loadApis(t, "demo");
   const body = new URLSearchParams({
@@ -110,6 +157,25 @@ test("demo saves, edits and changes the product URL using only the listed price"
   const restored = await read();
   assert.equal(restored.item.archived_at, null);
   assert.equal(restored.item.url, replaced.item.url);
+});
+
+test("run results pagination keeps the selected run and list pagination clears it", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { TablePagination } = await vite.ssrLoadModule("/components/table-pagination.tsx") as
+    typeof import("../../components/table-pagination.tsx");
+  const router = { initialEntries: ["/runs?page=2&id=run-1&resultsPage=2&extra=keep"] };
+  const pagination = { page: 2, hasNext: true };
+  const results = renderToStaticMarkup(createElement(MemoryRouter, router, createElement(TablePagination, {
+    pagination, label: "Run results pagination", param: "resultsPage",
+  })));
+  assert.ok(results.includes('href="/runs?page=2&amp;id=run-1&amp;extra=keep"'));
+  assert.ok(results.includes('href="/runs?page=2&amp;id=run-1&amp;resultsPage=3&amp;extra=keep"'));
+
+  const runs = renderToStaticMarkup(createElement(MemoryRouter, router, createElement(TablePagination, {
+    pagination, label: "Scrape runs pagination", resetParams: ["id", "resultsPage"],
+  })));
+  assert.ok(runs.includes('href="/runs?extra=keep"'));
+  assert.ok(runs.includes('href="/runs?page=3&amp;extra=keep"'));
 });
 
 test("demo deletion removes only the selected product, its alerts and its run details", async (t) => {
@@ -225,6 +291,17 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
   }
   await assert.rejects(schedule.updateSchedule({ operation: "save", frequency: "daily", at: "12:00", days: [] }), /local app/);
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("the schedule keeps its heading hierarchy and loading text is announced", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { Schedule } = await vite.ssrLoadModule("/app/pages/schedule.tsx") as typeof import("../../app/pages/schedule.tsx");
+  const { LoadState } = await vite.ssrLoadModule("/components/load-state.tsx") as typeof import("../../components/load-state.tsx");
+  const html = renderToStaticMarkup(createElement(Schedule));
+  assert.match(html, /<h1\b[^>]*>Schedule<\/h1>/);
+  assert.match(html, /<h2\b[^>]*>Windows Task Scheduler<\/h2>/);
+  assert.match(html, /<h2\b[^>]*>Create automatic schedule<\/h2>/);
+  assert.match(renderToStaticMarkup(createElement(LoadState, {})), /<p\b[^>]*role="status"[^>]*>Loading…<\/p>/);
 });
 
 test("the schedule shows All and seven weekdays and prevents saving an empty selection", async (t) => {
