@@ -17,7 +17,7 @@ function TaskMetric({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-xl border border-line bg-white p-4.5">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-2 text-base font-semibold text-ink break-words">{value}</p>
+      <p className="mt-2 text-base font-semibold text-ink wrap-break-word">{value}</p>
     </div>
   );
 }

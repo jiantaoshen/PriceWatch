@@ -47,7 +47,7 @@
   }
 
   #run-results {
-    @apply fixed inset-0 max-w-[26rem] overflow-hidden rounded-xl bg-white p-4 text-sm shadow-lg;
+    @apply fixed inset-0 max-w-104 overflow-hidden rounded-xl bg-white p-4 text-sm shadow-lg;
     max-height: min(32rem, 100dvh - 2rem);
   }
 

@@ -8,7 +8,7 @@ const tabs = [
   { href: "/schedule", title: "Schedule" },
 ];
 
-export function SiteHeader({ scheduler, connected }: { scheduler: boolean; connected: boolean }) {
+export function SiteHeader({scheduler}: { scheduler: boolean }) {
   const { pathname } = useLocation();
 
   return (
@@ -23,7 +23,7 @@ export function SiteHeader({ scheduler, connected }: { scheduler: boolean; conne
 
         <nav
           aria-label="Main navigation"
-          className="order-3 flex w-full items-center gap-1 overflow-x-auto md:order-none md:w-auto"
+          className="order-3 flex w-full items-center gap-1 overflow-x-auto md:order-0 md:w-auto"
         >
           {tabs.filter((tab) => tab.href !== "/schedule" || scheduler).map((tab) => {
             const active = pathname === tab.href || pathname === `${tab.href}/`
@@ -43,12 +43,6 @@ export function SiteHeader({ scheduler, connected }: { scheduler: boolean; conne
             );
           })}
         </nav>
-
-        {connected && (
-          <span className="shrink-0 rounded-lg border border-line bg-[#edf4fc] px-2.5 py-1.5 text-xs font-semibold text-brand">
-            Local · SQLite
-          </span>
-        )}
       </div>
     </header>
   );

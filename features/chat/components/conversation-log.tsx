@@ -70,7 +70,7 @@ export function ConversationLog({ messages, isThinking, error }: ConversationLog
           )}
 
           {error && (
-            <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]">
+            <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive wrap-anywhere">
               {error}
             </p>
           )}
