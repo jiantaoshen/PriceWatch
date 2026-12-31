@@ -3,7 +3,6 @@ import type { ComponentProps, SubmitEvent } from "react";
 import { useNavigate } from "react-router";
 import { api } from "@/lib/api";
 import { isDemo } from "@/lib/mode";
-import { Alert } from "@/components/ui/feedback";
 
 type Props = Omit<ComponentProps<"form">, "action" | "method" | "onSubmit"> & {
   endpoint: string;
@@ -49,7 +48,11 @@ export function MutationForm({ endpoint, children, onPendingChange, ...props }: 
     <form {...props} method="post" action={isDemo ? undefined : endpoint} onSubmit={submit} aria-busy={pending}>
       {children}
       {pending && <p role="status" className="text-xs/5 text-muted-foreground">Working…</p>}
-      {error && <Alert variant="error" render={<p role="alert" />}>{error}</Alert>}
+      {error && (
+        <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-[13px]/6 text-red-800">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

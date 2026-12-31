@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 import { isDemo } from "@/lib/mode";
-import { Button, ButtonRow } from "@/components/ui/button";
-import { Alert } from "@/components/ui/feedback";
 import type { ScheduleController } from "./use-schedule";
 
 function readableTime(value?: string | null): string {
@@ -39,15 +37,14 @@ export function ScheduleStatus({
               : "Manage the PriceWatch scheduled task here. The scraper works even when this website is closed."}
           </p>
         </div>
-        <Button
+        <button
           type="button"
-          variant="secondary-outline"
-          size="compact"
+          className="rounded-lg border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-ink enabled:cursor-pointer enabled:hover:bg-soft focus-visible:outline-brand disabled:opacity-50"
           disabled={locked || refreshing}
           onClick={() => void refresh()}
         >
           {refreshing ? "Refreshing…" : "Refresh"}
-        </Button>
+        </button>
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
@@ -70,54 +67,51 @@ export function ScheduleStatus({
       </div>
 
       {installed && !managed && (
-        <Alert variant="error" className="mt-4" render={<p role="alert" />}>
+        <p role="alert" className="mt-4 mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-[13px]/6 text-red-800">
           This Windows task does not match the PriceWatch configuration. For
           safety it cannot be modified from this page.
           {task?.mismatchReason && <> Reason: {task.mismatchReason}</>}
-        </Alert>
+        </p>
       )}
 
-      <ButtonRow className="mt-4">
-        <Button
+      <div className="mt-4 flex flex-wrap items-center gap-2.5 text-[13px] font-semibold">
+        <button
           type="button"
-          variant="brand"
-          size="compact"
+          className="rounded-lg bg-brand px-4 py-2.5 text-white enabled:cursor-pointer enabled:hover:bg-brand-dark focus-visible:outline-brand disabled:opacity-50"
           disabled={!managed || disabled || running || locked}
           onClick={() => void operate("run")}
         >
           {busy === "run" ? "Starting…" : running ? "Scraping…" : "Run now"}
-        </Button>
-        <Button
+        </button>
+        <button
           type="button"
-          variant="secondary-outline"
-          size="compact"
+          className="rounded-lg border border-line bg-white px-4 py-2.5 text-ink enabled:cursor-pointer enabled:hover:bg-soft focus-visible:outline-brand disabled:opacity-50"
           disabled={!managed || !running || locked}
           onClick={() => void operate("stop")}
         >
           Stop current run
-        </Button>
+        </button>
         {installed && (
-          <Button
+          <button
             type="button"
-            variant="secondary-outline"
-            size="compact"
+            className="rounded-lg border border-line bg-white px-4 py-2.5 text-ink enabled:cursor-pointer enabled:hover:bg-soft focus-visible:outline-brand disabled:opacity-50"
             disabled={!managed || locked}
             onClick={() => void operate(disabled ? "enable" : "disable")}
           >
             {disabled ? "Enable schedule" : "Disable schedule"}
-          </Button>
+          </button>
         )}
-      </ButtonRow>
+      </div>
 
       {message && (!installed || managed) && (
-        <Alert variant="success" className="mt-4" render={<p role="status" />}>
+        <p role="status" className="mt-4 mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-[13px]/6 text-green-800">
           {message}
-        </Alert>
+        </p>
       )}
       {error && (
-        <Alert variant="error" className="mt-4" render={<p role="alert" />}>
+        <p role="alert" className="mt-4 mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-[13px]/6 text-red-800">
           {error}
-        </Alert>
+        </p>
       )}
 
       <p className="mt-4 text-xs/5 text-muted-foreground">

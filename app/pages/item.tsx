@@ -4,8 +4,6 @@ import { useProduct } from "@/features/products/api";
 import { ItemForm } from "@/features/products/components/item-form";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Alert } from "@/components/ui/feedback";
 import { money, text } from "@/lib/format";
 
 const PriceChart = lazy(async () => ({
@@ -31,22 +29,22 @@ export function ItemPage() {
           <p className="mb-2 text-[11px] font-bold tracking-widest text-brand">ITEM DETAILS</p>
           <h1 className="mb-2 text-3xl font-semibold tracking-tight text-ink">{text(item.name)}</h1>
         </div>
-        <Link className={buttonVariants({ variant: "secondary-outline", size: "compact" })} to="/product">
+        <Link to="/product" className="rounded-lg border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-ink hover:bg-soft focus-visible:outline-brand">
           Back to list
         </Link>
       </header>
 
       {item.archived_at && (
-        <Alert
-          render={<MutationForm endpoint="/api/mutations/restore-item" />}
-          className="flex flex-wrap items-center justify-between gap-3"
+        <MutationForm
+          endpoint="/api/mutations/restore-item"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-[#f3f7fc] p-4 text-[13px]/6 text-[#344968]"
         >
           <span>This item is archived. Automatic checks are paused.</span>
           <input type="hidden" name="id" value={id} />
-          <Button type="submit" variant="brand" size="compact">
+          <button type="submit" className="cursor-pointer rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-brand-dark focus-visible:outline-brand">
             Restore item
-          </Button>
-        </Alert>
+          </button>
+        </MutationForm>
       )}
 
       <ItemForm id={id} item={item} />

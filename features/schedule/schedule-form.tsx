@@ -1,5 +1,4 @@
 import { isDemo } from "@/lib/mode";
-import { Button, ButtonRow } from "@/components/ui/button";
 import { scheduleWeekdays } from "./types";
 import type { ScheduleController } from "./use-schedule";
 
@@ -69,11 +68,10 @@ export function ScheduleForm({
           </label>
         </div>
 
-        <ButtonRow className="mt-3">
-          <Button
+        <div className="mt-3 flex flex-wrap items-center gap-2.5 text-[13px] font-semibold">
+          <button
             type="submit"
-            variant="brand"
-            size="compact"
+            className="rounded-lg bg-brand px-4 py-2.5 text-white enabled:cursor-pointer enabled:hover:bg-brand-dark focus-visible:outline-brand disabled:opacity-50"
             disabled={scheduleLocked || days.length === 0}
           >
             {busy === "save"
@@ -81,19 +79,18 @@ export function ScheduleForm({
               : installed
                 ? "Save schedule"
                 : "Install schedule"}
-          </Button>
+          </button>
           {installed && (
-            <Button
+            <button
               type="button"
-              variant="destructive-outline"
-              size="compact"
+              className="rounded-lg border border-red-200 bg-white px-4 py-2.5 text-red-700 enabled:cursor-pointer enabled:hover:bg-red-50 focus-visible:outline-brand disabled:opacity-50"
               disabled={!managed || locked}
               onClick={() => void operate("remove")}
             >
               Delete scheduled task
-            </Button>
+            </button>
           )}
-        </ButtonRow>
+        </div>
       </form>
 
       <p className="mt-5 text-xs/5 text-muted-foreground">

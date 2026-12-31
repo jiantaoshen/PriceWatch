@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import { Link } from "react-router";
 import { money } from "@/lib/format";
 import { isDemo } from "@/lib/mode";
-import { buttonVariants } from "@/components/ui/button";
 import type { ProductAction } from "@/features/chat/types";
 
 interface ProductReplyProps {
@@ -97,7 +96,10 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
     <div className="space-y-2 text-sm leading-6 [overflow-wrap:anywhere]">
       <p className="whitespace-pre-wrap">{content}</p>
       {(status === "created" || status === "changed") && draft && (
-        <Link className={buttonVariants({ variant: "brand", size: "sm" })} to={`/items/${encodeURIComponent(original?.id ?? draft.id)}`}>
+        <Link
+          to={`/items/${encodeURIComponent(original?.id ?? draft.id)}`}
+          className="inline-block rounded-xl bg-brand px-3 py-1 font-semibold text-white hover:bg-brand-dark focus-visible:outline-brand"
+        >
           View product
         </Link>
       )}

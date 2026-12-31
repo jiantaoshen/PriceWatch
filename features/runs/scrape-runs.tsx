@@ -3,8 +3,6 @@ import { useLayoutEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { LoadState } from "@/components/load-state";
 import { TablePagination } from "@/components/table-pagination";
-import { EmptyState } from "@/components/ui/feedback";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { money, text, time } from "@/lib/format";
 import { useApi } from "@/lib/api";
 import type { RunsData } from "./types";
@@ -83,55 +81,57 @@ export function ScrapeRuns() {
   return (
     <section className="mb-5 rounded-xl border bg-white p-5">
       <h2 className="mb-4 text-lg font-semibold text-ink">Recent runs</h2>
-      <Table aria-label="Recent runs">
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">Started</TableHead>
-            <TableHead scope="col">Status</TableHead>
-            <TableHead scope="col">Successful</TableHead>
-            <TableHead scope="col">Failed</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {runs.items.map((run) => {
-            const selected = run.id === id;
-            const started = time(run.started_at);
+      <div className="overflow-x-auto">
+        <table aria-label="Recent runs" className="w-full text-sm whitespace-nowrap">
+          <thead>
+            <tr className="h-10 border-b hover:bg-muted/50 *:px-2 *:text-left *:font-medium">
+              <th scope="col">Started</th>
+              <th scope="col">Status</th>
+              <th scope="col">Successful</th>
+              <th scope="col">Failed</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {runs.items.map((run) => {
+              const selected = run.id === id;
+              const started = time(run.started_at);
 
-            return (
-              <TableRow key={run.id}>
-                <TableCell>
-                  <button
-                    ref={selected ? trigger : null}
-                    type="button"
-                    popoverTarget={selected ? "run-results" : undefined}
-                    aria-haspopup="dialog"
-                    aria-expanded={selected}
-                    aria-label={`View run results for ${started}`}
-                    className="cursor-pointer font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
-                    onClick={(event) => {
-                      if (selected) return;
-                      event.preventDefault();
-                      selectRun(run.id);
-                    }}
-                  >
-                    {started}
-                  </button>
-                </TableCell>
-                <TableCell>
-                  <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${
-                    run.status === "Success" ? "bg-green-50 text-green-800"
-                      : run.status === "Failed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800"
-                  }`}>
-                    {run.status}
-                  </span>
-                </TableCell>
-                <TableCell>{run.successful}</TableCell>
-                <TableCell>{run.failed}</TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+              return (
+                <tr key={run.id} className="hover:bg-muted/50 has-aria-expanded:bg-muted/50 *:p-2">
+                  <td>
+                    <button
+                      ref={selected ? trigger : null}
+                      type="button"
+                      popoverTarget={selected ? "run-results" : undefined}
+                      aria-haspopup="dialog"
+                      aria-expanded={selected}
+                      aria-label={`View run results for ${started}`}
+                      className="cursor-pointer font-semibold text-brand underline underline-offset-4 hover:text-brand-dark"
+                      onClick={(event) => {
+                        if (selected) return;
+                        event.preventDefault();
+                        selectRun(run.id);
+                      }}
+                    >
+                      {started}
+                    </button>
+                  </td>
+                  <td>
+                    <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${
+                      run.status === "Success" ? "bg-green-50 text-green-800"
+                        : run.status === "Failed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800"
+                    }`}>
+                      {run.status}
+                    </span>
+                  </td>
+                  <td>{run.successful}</td>
+                  <td>{run.failed}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
       {selectedRun && (
         <dialog
           key={selectedRun.id}
@@ -174,7 +174,11 @@ export function ScrapeRuns() {
           </div>
         </dialog>
       )}
-      {runs.items.length === 0 && <EmptyState>No scrape runs recorded yet.</EmptyState>}
+      {runs.items.length === 0 && (
+        <p className="rounded-xl border border-dashed border-line px-6 py-10 text-center text-sm text-muted-foreground">
+          No scrape runs recorded yet.
+        </p>
+      )}
       <TablePagination pagination={runs} label="Scrape runs pagination" resetParams={["id", "resultsPage"]} />
     </section>
   );

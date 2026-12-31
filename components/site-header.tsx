@@ -1,5 +1,4 @@
 import { Link, useLocation } from "react-router";
-import { cn } from "@/lib/utils";
 
 const tabs = [
   { href: "/", title: "Chat" },
@@ -8,10 +7,6 @@ const tabs = [
   { href: "/notifications", title: "Notifications" },
   { href: "/schedule", title: "Schedule" },
 ];
-
-const navLink =
-  "inline-flex shrink-0 items-center rounded-lg px-3 py-2.5 text-sm " +
-  "font-semibold no-underline transition-colors hover:bg-soft hover:text-ink";
 
 export function SiteHeader({ scheduler, connected }: { scheduler: boolean; connected: boolean }) {
   const { pathname } = useLocation();
@@ -39,12 +34,9 @@ export function SiteHeader({ scheduler, connected }: { scheduler: boolean; conne
                 key={tab.href}
                 to={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  navLink,
-                  active
-                    ? "bg-[#f0f4f9] text-ink"
-                    : "text-muted-foreground",
-                )}
+                className={`flex shrink-0 items-center rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors hover:bg-soft hover:text-ink ${
+                  active ? "bg-[#f0f4f9] text-ink" : "text-muted-foreground"
+                }`}
               >
                 {tab.title}
               </Link>

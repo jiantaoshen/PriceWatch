@@ -3,9 +3,6 @@ import { useSearchParams } from "react-router";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
 import { TablePagination } from "@/components/table-pagination";
-import { Button } from "@/components/ui/button";
-import { Alert, EmptyState } from "@/components/ui/feedback";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useApi } from "@/lib/api";
 import type { PriceAlert } from "./types";
 import type { Page } from "@/lib/contracts";
@@ -23,62 +20,64 @@ export function PriceAlerts() {
   return (
     <>
       {!isDemo && !submitted && params.get("message") === "sent" && (
-        <Alert variant="success">
+        <p className="mb-5 rounded-lg border border-green-200 bg-green-50 p-4 text-[13px]/6 text-green-800">
           Notification submitted to Windows. Visibility depends on Windows notification settings.
-        </Alert>
+        </p>
       )}
 
       {!isDemo && (
         <section className="mb-5 rounded-xl border bg-white p-5">
           <h2 className="mb-4 text-lg font-semibold text-ink">Desktop notification</h2>
           <MutationForm endpoint="/api/notifications/test" onSubmitCapture={() => setSubmitted(true)}>
-            <Button type="submit" variant="secondary-outline" size="compact">
+            <button type="submit" className="cursor-pointer rounded-lg border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-ink hover:bg-soft focus-visible:outline-brand">
               Send test notification
-            </Button>
+            </button>
           </MutationForm>
         </section>
       )}
 
       <section className="mb-5 rounded-xl border bg-white p-5">
         <h2 className="mb-4 text-lg font-semibold text-ink">Recent price alerts</h2>
-        <Table aria-label="Recent price alerts">
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Item</TableHead>
-              <TableHead scope="col">Price / target</TableHead>
-              <TableHead scope="col">Status</TableHead>
-              <TableHead scope="col">When</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.map((event) => {
-              const { currency } = event;
-              return (
-                <TableRow key={text(event.id)}>
-                  <TableCell>{event.name}</TableCell>
-                  <TableCell>
-                    {money(event.price, currency)} / {money(event.target_price, currency)}
-                  </TableCell>
-                  <TableCell className="whitespace-normal">
-                    <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${
-                      event.status === "Sent" ? "bg-green-50 text-green-800"
-                        : event.status === "Failed" ? "bg-red-50 text-red-800" : "bg-slate-100 text-muted-foreground"
-                    }`}>
-                      {event.status === "Sent" ? "Notified" : text(event.status)}
-                    </span>
-                    {event.error && <p className="text-xs/5 text-muted-foreground">{text(event.error)}</p>}
-                  </TableCell>
-                  <TableCell>
-                    {time(event.sent_at || event.created_at)}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <div className="overflow-x-auto">
+          <table aria-label="Recent price alerts" className="w-full text-sm whitespace-nowrap">
+            <thead>
+              <tr className="h-10 border-b hover:bg-muted/50 *:px-2 *:text-left *:font-medium">
+                <th scope="col">Item</th>
+                <th scope="col">Price / target</th>
+                <th scope="col">Status</th>
+                <th scope="col">When</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {events.map((event) => {
+                const { currency } = event;
+                return (
+                  <tr key={text(event.id)} className="hover:bg-muted/50 *:p-2">
+                    <td>{event.name}</td>
+                    <td>
+                      {money(event.price, currency)} / {money(event.target_price, currency)}
+                    </td>
+                    <td className="whitespace-normal">
+                      <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${
+                        event.status === "Sent" ? "bg-green-50 text-green-800"
+                          : event.status === "Failed" ? "bg-red-50 text-red-800" : "bg-slate-100 text-muted-foreground"
+                      }`}>
+                        {event.status === "Sent" ? "Notified" : text(event.status)}
+                      </span>
+                      {event.error && <p className="text-xs/5 text-muted-foreground">{text(event.error)}</p>}
+                    </td>
+                    <td>{time(event.sent_at || event.created_at)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
         {events.length === 0 && (
-          <EmptyState>No price alerts yet.</EmptyState>
+          <p className="rounded-xl border border-dashed border-line px-6 py-10 text-center text-sm text-muted-foreground">
+            No price alerts yet.
+          </p>
         )}
         <TablePagination pagination={state.data} label="Price alerts pagination" />
       </section>

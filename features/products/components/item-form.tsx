@@ -2,7 +2,6 @@ import { ChevronDown, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { MutationForm } from "@/components/mutation-form";
 import { useDeleteDialog } from "@/components/use-delete-dialog";
-import { Button, ButtonRow } from "@/components/ui/button";
 import type { Product } from "@/features/products/types";
 import { text } from "@/lib/format";
 import { isDemo } from "@/lib/mode";
@@ -126,10 +125,12 @@ export function AddItemForm({ children }: { children?: ReactNode }) {
     <MutationForm className="flex flex-col gap-3" endpoint="/api/mutations/save-item">
       <ItemFields />
       <ListingFields />
-      <ButtonRow>
-        <Button type="submit" variant="brand" size="compact">Add</Button>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button type="submit" className="cursor-pointer rounded-lg bg-brand px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-dark focus-visible:outline-brand">
+          Add
+        </button>
         {children}
-      </ButtonRow>
+      </div>
     </MutationForm>
   );
 }
@@ -149,11 +150,9 @@ function DeleteProductDialog({ item }: { item: Product }) {
 
   return (
     <>
-      <Button
+      <button
         type="button"
-        variant="destructive"
-        size="compact"
-        className="sm:ml-auto"
+        className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-destructive px-4 py-2.5 text-white hover:bg-destructive/90 focus-visible:outline-brand sm:ml-auto"
         aria-haspopup="dialog"
         onClick={(event) => {
           event.currentTarget.focus();
@@ -162,14 +161,14 @@ function DeleteProductDialog({ item }: { item: Product }) {
       >
         <Trash2 aria-hidden="true" className="size-4" />
         Delete
-      </Button>
+      </button>
       {open && (
         <dialog
           {...dialog}
           aria-labelledby="delete-product-title"
           aria-describedby="delete-product-description"
         >
-          <div className="p-6">
+          <div className="p-6 font-normal">
             <h2 id="delete-product-title" className="text-lg font-semibold">Delete product?</h2>
             <p id="delete-product-description" className="mt-3 text-sm wrap-anywhere text-muted-foreground">
               This will permanently delete <strong>{item.name}</strong> and its
@@ -178,11 +177,22 @@ function DeleteProductDialog({ item }: { item: Product }) {
             </p>
             <MutationForm endpoint="/api/mutations/delete-item" onPendingChange={setPending} className="mt-6 grid gap-3">
               <input type="hidden" name="id" value={item.id} />
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button type="button" variant="secondary-outline" disabled={pending} onClick={() => dialog.ref.current?.close()}>
+              <div className="flex flex-col-reverse gap-2 text-sm font-semibold sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => dialog.ref.current?.close()}
+                  className="rounded-xl border border-line bg-white px-4 py-2 text-ink enabled:hover:bg-soft focus-visible:outline-brand disabled:opacity-50"
+                >
                   Cancel
-                </Button>
-                <Button type="submit" variant="destructive" disabled={pending}>Delete Product</Button>
+                </button>
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className="rounded-xl bg-destructive px-4 py-2 text-white enabled:hover:bg-destructive/90 focus-visible:outline-brand disabled:opacity-50"
+                >
+                  Delete Product
+                </button>
               </div>
             </MutationForm>
           </div>
@@ -202,17 +212,26 @@ export function ItemForm({ id, item }: Props) {
         <ListingFields item={item} />
       </MutationForm>
 
-      <ButtonRow className="mt-3">
-        <Button type="submit" variant="brand" size="compact" form="save-item-form" disabled={Boolean(item.archived_at)}>
+      <div className="mt-3 flex flex-wrap items-center gap-2.5 text-[13px] font-semibold">
+        <button
+          type="submit"
+          form="save-item-form"
+          disabled={Boolean(item.archived_at)}
+          className="rounded-lg bg-brand px-4 py-2.5 text-white enabled:cursor-pointer enabled:hover:bg-brand-dark focus-visible:outline-brand disabled:opacity-50"
+        >
           Save Changes
-        </Button>
+        </button>
         {!item.archived_at && (
-          <Button type="submit" variant="secondary-outline" size="compact" form="archive-item-form">
+          <button
+            type="submit"
+            form="archive-item-form"
+            className="cursor-pointer rounded-lg border border-line bg-white px-4 py-2.5 text-ink hover:bg-soft focus-visible:outline-brand"
+          >
             Archive Item
-          </Button>
+          </button>
         )}
         <DeleteProductDialog item={item} />
-      </ButtonRow>
+      </div>
 
       {!item.archived_at && (
         <MutationForm id="archive-item-form" endpoint="/api/mutations/archive-item">

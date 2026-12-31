@@ -30,7 +30,21 @@ test("the archive scroll region is labelled by the sidebar heading", async (t) =
     onSelectConversation() {}, onNewConversation() {},
   }));
   assert.match(html, /<h2 id="conversation-archive-title"/);
+  assert.match(html, /<button[^>]*type="button"[^>]*aria-label="New conversation"/);
   assert.match(html, /<div role="region" aria-labelledby="conversation-archive-title"[^>]*overflow-y-auto/);
+});
+
+test("chat mode and command buttons never submit and are disabled during a turn", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { ChatComposer } = await vite.ssrLoadModule("/features/chat/components/chat-composer.tsx") as
+    typeof import("../../features/chat/components/chat-composer.tsx");
+  const html = renderToStaticMarkup(createElement(ChatComposer, {
+    value: "", mode: "fixed", isThinking: true, canSend: false,
+    onChange() {}, onModeChange() {}, onSend() {},
+  }));
+  assert.match(html, /<button[^>]*aria-pressed="true"[^>]*>Fixed commands<\/button>/);
+  assert.equal(html.match(/<button[^>]*type="button"[^>]*disabled=""/g)?.length, 6);
+  assert.match(html, /<button[^>]*type="submit"[^>]*disabled=""/);
 });
 
 test("chat distinguishes senders with bubbles and accessible names without visible labels", async (t) => {
@@ -119,7 +133,10 @@ test("collapsed product panels keep the add and edit forms mounted", async (t) =
     assert.match(html, /<\/summary>.*<form.*id="item-name".*<\/details>/s);
   }
   assert.match(add, /Add Item/);
-  assert.match(edit, /aria-haspopup="dialog"/);
+  assert.match(add, /<button[^>]*type="submit"[^>]*>Add<\/button>/);
+  assert.match(edit, /<button[^>]*type="submit"[^>]*form="save-item-form"[^>]*>Save Changes<\/button>/);
+  assert.match(edit, /<button[^>]*type="submit"[^>]*form="archive-item-form"[^>]*>Archive Item<\/button>/);
+  assert.match(edit, /<button[^>]*type="button"[^>]*aria-haspopup="dialog"/);
   assert.doesNotMatch(edit, /<dialog/);
   assert.ok(item.store && edit.split("</summary>")[0].includes(item.store));
   assert.ok(edit.includes(`value="${item.name}"`));
@@ -159,23 +176,66 @@ test("demo saves, edits and changes the product URL using only the listed price"
   assert.equal(restored.item.url, replaced.item.url);
 });
 
-test("run results pagination keeps the selected run and list pagination clears it", async (t) => {
+test("price history shows the latest price and optional target only with valid observations", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { PriceChart } = await vite.ssrLoadModule("/features/products/components/price-chart.tsx") as
+    typeof import("../../features/products/components/price-chart.tsx");
+  const props = {
+    points: [{ recorded_at: "2026-03-18T00:00:00Z", price: 119 }],
+    currentPrice: 119, target: 120, currency: "SEK",
+  };
+  const chart = renderToStaticMarkup(createElement(PriceChart, props));
+  assert.match(chart, /Latest best: 119 SEK/);
+  assert.match(chart, /Target: 120 SEK/);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(PriceChart, { ...props, target: null })), /Target:/);
+  const empty = renderToStaticMarkup(createElement(PriceChart, { ...props, points: [] }));
+  assert.match(empty, /No lowest-price history yet/);
+  assert.doesNotMatch(empty, /Latest best:|Target:/);
+});
+
+test("the product table labels five columns and highlights prices at or below target", async (t) => {
+  const { api, vite } = await loadApis(t, "demo");
+  const { ProductList } = await vite.ssrLoadModule("/features/products/components/product-list.tsx") as
+    typeof import("../../features/products/components/product-list.tsx");
+  const data = await api<import("../../features/products/types.ts").ProductListData>("/api/products");
+  const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(ProductList, { data })));
+  assert.match(html, /<table\b[^>]*aria-label="Products"/);
+  assert.equal(html.match(/<th scope="col"/g)?.length, 5);
+  const rows = [...html.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].slice(1);
+  assert.equal(rows.length, data.items.length);
+  rows.forEach(([, row], index) => {
+    assert.equal(row.match(/<td\b/g)?.length, 5);
+    assert.equal(row.includes("text-price-good"), data.items[index].belowTarget);
+  });
+});
+
+test("pagination labels each link and keeps the selected run only when paging results", async (t) => {
   const { vite } = await loadApis(t, "test");
   const { TablePagination } = await vite.ssrLoadModule("/components/table-pagination.tsx") as
     typeof import("../../components/table-pagination.tsx");
   const router = { initialEntries: ["/runs?page=2&id=run-1&resultsPage=2&extra=keep"] };
-  const pagination = { page: 2, hasNext: true };
   const results = renderToStaticMarkup(createElement(MemoryRouter, router, createElement(TablePagination, {
-    pagination, label: "Run results pagination", param: "resultsPage",
+    pagination: { page: 2, hasNext: true }, label: "Run results pagination", param: "resultsPage",
   })));
+  assert.match(results, /<nav[^>]*aria-label="Run results pagination"[^>]*><ul\b/);
+  assert.equal(results.match(/<li><a\b/g)?.length, 3);
+  assert.match(results, /<a[^>]*rel="prev"[^>]*aria-label="Go to previous page"/);
+  assert.match(results, /<a[^>]*aria-current="page"[^>]*aria-label="Page 2"/);
+  assert.match(results, /<a[^>]*rel="next"[^>]*aria-label="Go to next page"/);
   assert.ok(results.includes('href="/runs?page=2&amp;id=run-1&amp;extra=keep"'));
   assert.ok(results.includes('href="/runs?page=2&amp;id=run-1&amp;resultsPage=3&amp;extra=keep"'));
 
-  const runs = renderToStaticMarkup(createElement(MemoryRouter, router, createElement(TablePagination, {
-    pagination, label: "Scrape runs pagination", resetParams: ["id", "resultsPage"],
-  })));
+  function renderRuns(page: number, hasNext: boolean) {
+    return renderToStaticMarkup(createElement(MemoryRouter, router, createElement(TablePagination, {
+      pagination: { page, hasNext }, label: "Scrape runs pagination", resetParams: ["id", "resultsPage"],
+    })));
+  }
+  const runs = renderRuns(2, true);
   assert.ok(runs.includes('href="/runs?extra=keep"'));
   assert.ok(runs.includes('href="/runs?page=3&amp;extra=keep"'));
+  assert.equal(renderRuns(1, false), "");
+  assert.doesNotMatch(renderRuns(1, true), /rel="prev"/);
+  assert.doesNotMatch(renderRuns(3, false), /rel="next"/);
 });
 
 test("demo deletion removes only the selected product, its alerts and its run details", async (t) => {
@@ -293,7 +353,7 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("the schedule keeps its heading hierarchy and loading text is announced", async (t) => {
+test("the schedule keeps its heading hierarchy and load states are announced", async (t) => {
   const { vite } = await loadApis(t, "test");
   const { Schedule } = await vite.ssrLoadModule("/app/pages/schedule.tsx") as typeof import("../../app/pages/schedule.tsx");
   const { LoadState } = await vite.ssrLoadModule("/components/load-state.tsx") as typeof import("../../components/load-state.tsx");
@@ -302,6 +362,8 @@ test("the schedule keeps its heading hierarchy and loading text is announced", a
   assert.match(html, /<h2\b[^>]*>Windows Task Scheduler<\/h2>/);
   assert.match(html, /<h2\b[^>]*>Create automatic schedule<\/h2>/);
   assert.match(renderToStaticMarkup(createElement(LoadState, {})), /<p\b[^>]*role="status"[^>]*>Loading…<\/p>/);
+  const failed = renderToStaticMarkup(createElement(LoadState, { error: "Could not load" }));
+  assert.match(failed, /<p\b[^>]*role="alert"[^>]*>Could not load<\/p>/);
 });
 
 test("the schedule shows All and seven weekdays and prevents saving an empty selection", async (t) => {

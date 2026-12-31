@@ -1,7 +1,6 @@
 // This component renders only the chat text input and send button; session state and network behavior stay in useChatSession.
 import { useRef, type FormEvent, type KeyboardEvent } from "react";
 import { LoaderCircleIcon, SendIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { isDemo } from "@/lib/mode";
 import type { ChatMode } from "@/features/chat/types";
 
@@ -60,36 +59,33 @@ export function ChatComposer({
         </p>
       )}
       {!isDemo && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
           <div role="group" aria-label="Chat mode" className="flex gap-1 rounded-xl bg-muted p-1">
             {modes.map(({ value, label }) => (
-              <Button
+              <button
                 key={value}
                 type="button"
-                size="xs"
-                variant={mode === value ? "outline" : "ghost"}
+                className="h-7 rounded-xl px-2.5 enabled:hover:bg-accent focus-visible:outline-brand disabled:opacity-50 aria-pressed:border aria-pressed:bg-background aria-pressed:shadow-sm"
                 aria-pressed={mode === value}
                 disabled={isThinking}
                 onClick={() => onModeChange(value)}
               >
                 {label}
-              </Button>
+              </button>
             ))}
           </div>
           {mode === "fixed" && (
             <div role="group" aria-label="Product commands" className="flex flex-wrap gap-1">
               {commands.map((command) => (
-                <Button
+                <button
                   key={command}
                   type="button"
-                  size="xs"
-                  variant="ghost"
-                  className="font-mono"
+                  className="h-7 rounded-xl px-2.5 font-mono enabled:hover:bg-accent focus-visible:outline-brand disabled:opacity-50"
                   disabled={isThinking}
                   onClick={() => insertCommand(command)}
                 >
                   {command}
-                </Button>
+                </button>
               ))}
             </div>
           )}
@@ -117,25 +113,23 @@ export function ChatComposer({
           rows={2}
           maxLength={2000}
         />
-        <Button
+        <button
           type="submit"
-          variant="brand"
-          size="lg"
           disabled={!canSend}
-          className="min-h-16 rounded-2xl"
+          className="flex min-h-16 items-center justify-center gap-2.5 rounded-2xl bg-brand text-sm font-semibold text-white enabled:hover:bg-brand-dark focus-visible:outline-brand disabled:opacity-50"
         >
           {isThinking ? (
             <>
-              <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />
+              <LoaderCircleIcon className="animate-spin" />
               Thinking
             </>
           ) : (
             <>
-              <SendIcon data-icon="inline-start" />
+              <SendIcon />
               Send
             </>
           )}
-        </Button>
+        </button>
       </form>
     </div>
   );

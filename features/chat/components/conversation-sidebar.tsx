@@ -8,7 +8,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { useDeleteDialog } from "@/components/use-delete-dialog";
-import { Button } from "@/components/ui/button";
 import { isDemo } from "@/lib/mode";
 import { deleteConversation } from "@/features/chat/api";
 import { useConversationArchive } from "@/features/chat/hooks/use-conversation-archive";
@@ -106,18 +105,17 @@ export function ConversationSidebar({
           <h2 id="conversation-archive-title" className="truncate text-xl font-semibold">
             {isDemo ? "Examples" : "Conversation archive"}
           </h2>
-          <Button
+          <button
             ref={newConversationButton}
             type="button"
-            size="icon"
-            variant="outline"
+            className="grid size-9 shrink-0 place-items-center rounded-xl border bg-background shadow-sm enabled:hover:bg-accent focus-visible:outline-brand disabled:opacity-50"
             title="New conversation"
             aria-label="New conversation"
             disabled={isDemo}
             onClick={onNewConversation}
           >
             <PlusIcon />
-          </Button>
+          </button>
         </div>
 
         <div
@@ -145,16 +143,14 @@ export function ConversationSidebar({
 
               return (
                 <div key={conversation.id} className="relative">
-                  <Button
+                  <button
                     type="button"
-                    variant={null}
-                    size={null}
                     disabled={isConversationLoading || isDeleting}
                     onClick={() => onSelectConversation(conversation.id)}
-                    className={`block w-full whitespace-normal rounded-2xl border px-3 py-3 pr-11 text-left transition-colors disabled:pointer-events-auto disabled:cursor-wait disabled:opacity-60 ${
+                    className={`block w-full rounded-2xl border p-3 pr-11 text-left font-semibold focus-visible:outline-brand disabled:cursor-wait disabled:opacity-60 ${
                       isActive
                         ? "border-primary/50 bg-primary/10"
-                        : "border-border bg-card hover:bg-muted"
+                        : "bg-card hover:bg-muted"
                     }`}
                     aria-current={isActive ? "true" : undefined}
                   >
@@ -175,13 +171,11 @@ export function ConversationSidebar({
                         </span>
                       </span>
                     </span>
-                  </Button>
+                  </button>
 
-                  <Button
+                  <button
                     type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    className="absolute right-1.5 top-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="absolute top-1.5 right-1.5 rounded-xl p-1 text-destructive enabled:hover:bg-destructive/10 focus-visible:outline-brand disabled:opacity-50"
                     title="Delete conversation"
                     aria-haspopup="dialog"
                     aria-label={`Delete conversation: ${conversation.title || "Untitled conversation"}`}
@@ -192,7 +186,7 @@ export function ConversationSidebar({
                     }}
                   >
                     <Trash2Icon />
-                  </Button>
+                  </button>
                 </div>
               );
             })}
@@ -202,10 +196,15 @@ export function ConversationSidebar({
               </p>
             )}
             {(hasNext || failed) && (
-              <Button type="button" variant="outline" disabled={isLoading || isDeleting} onClick={() => void loadMore()}>
+              <button
+                type="button"
+                disabled={isLoading || isDeleting}
+                onClick={() => void loadMore()}
+                className="flex h-9 items-center justify-center gap-2 rounded-xl border bg-background text-sm font-semibold enabled:hover:bg-accent focus-visible:outline-brand disabled:opacity-50"
+              >
                 {isLoading && <LoaderCircleIcon className="animate-spin" />}
                 {failed ? "Retry" : "Load more"}
-              </Button>
+              </button>
             )}
           </div>
         </div>
@@ -223,26 +222,34 @@ export function ConversationSidebar({
               Delete “{conversationToDelete.title || "Untitled conversation"}”? This conversation and its message history will be permanently deleted. This action cannot be undone.
             </p>
             {deleteError && <p role="alert" className="mt-4 text-sm text-destructive">{deleteError}</p>}
-            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" disabled={isDeleting} onClick={() => dialog.ref.current?.close()}>
+            <div className="mt-6 flex flex-col-reverse gap-2 text-sm font-semibold sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => dialog.ref.current?.close()}
+                className="rounded-xl border bg-background px-4 py-2 enabled:hover:bg-accent focus-visible:outline-brand disabled:opacity-50"
+              >
                 Cancel
-              </Button>
-              <Button type="button" variant="destructive" disabled={isDeleting} onClick={() => void confirmDelete()}>
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => void confirmDelete()}
+                className="flex items-center justify-center gap-2 rounded-xl bg-destructive px-4 py-2 text-white enabled:hover:bg-destructive/90 focus-visible:outline-brand disabled:opacity-50"
+              >
                 {isDeleting && <LoaderCircleIcon className="animate-spin" />}
                 Delete
-              </Button>
+              </button>
             </div>
             {!isDeleting && (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="absolute top-3 right-3"
+                className="absolute top-3 right-3 rounded-xl p-1 hover:bg-accent focus-visible:outline-brand"
                 aria-label="Close"
                 onClick={() => dialog.ref.current?.close()}
               >
                 <XIcon />
-              </Button>
+              </button>
             )}
           </div>
         </dialog>
