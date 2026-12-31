@@ -1,7 +1,5 @@
 # PriceWatch Local
->
-> For example, I should be able to say “Lower the target for my hiking shoes by 20%.” The assistant would look up matching products, ask which pair I mean if several match, and show me the new target before I confirm the change.
->
+
 > In the [LLamaSharp CPU benchmark](docs/qwen-tool-calling.md), Qwen3.5 4B passed 24 of 40 requests and Qwen3.5 9B passed 26. Neither model asked for clarification on any of the four ambiguous requests. That's too unreliable for edits and permanent deletions.
 >
 > My GTX 1650 has only 4 GB of VRAM, which limits my ability to test larger local models at interactive speeds. I'll revisit PriceWatch when I can try a more capable small model on this hardware, such as a 4B version of Qwen4 if one becomes available.
