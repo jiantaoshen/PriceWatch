@@ -6,17 +6,19 @@ To create your own product, start the local app with `npm run dev` and open **Ch
 
 ## Create a draft
 
-Start a message with `newitem:` and include one HTTP or HTTPS link, a name and a positive target price.
+Ask to track a product. Include one HTTP or HTTPS link, a name and a positive target price when available.
 
 Use English for commands, edits and confirmations.
 
 ```text
-newitem: https://paperbay.example/products/notebook Notebook target price is 100
+Track Notebook at https://paperbay.example/products/notebook with a target of 100 kr.
 ```
+
+In **Fixed commands**, send `@create Notebook https://paperbay.example/products/notebook 100 kr`.
 
 The preview shows **Notebook**, store **paperbay**, the full URL and a target of **100 kr**. The store comes from the domain. Currency defaults to SEK. Nothing has been saved to Products yet.
 
-Answer any missing-field question in the same conversation. For example, reply `Notebook` when asked for a name. A new `newitem:` replaces the pending draft. With no draft, other messages go to normal chat.
+Answer any missing-field question in the same conversation. For example, reply `Notebook` when asked for a name. Reply `cancel` before starting a different [product request](ai-chat.md#product-commands).
 
 ## Edit the preview
 
@@ -44,7 +46,7 @@ To change the store and price together, try `Change the URL to https://inklane.e
 
 ## How edits work
 
-C# handles simple commands directly and extracts the URL before looking for numbers. For conversational requests, the local model proposes structured changes, such as a percentage decrease. It sees a placeholder for the link and cannot authorize a save.
+The local model identifies the initial tracking request and proposes draft fields. C# handles simple follow-up edits and extracts the URL before looking for numbers. The model sees a placeholder for the link and can propose operations such as a percentage decrease.
 
 C# checks the requested amounts against the message and calculates the result. Adjusted prices are rounded to four decimal places and must stay positive. If an adjustment fails validation, the previous draft stays in place. Check the preview and try a simpler command.
 

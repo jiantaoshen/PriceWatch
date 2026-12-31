@@ -1,8 +1,5 @@
 import { useState } from "react";
-import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import { EmptyState } from "@/components/ui/feedback";
-import { MutedText, SectionTitle } from "@/components/ui/typography";
+import { CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { priceSeries } from "@/features/products/price-series";
 import type { PricePoint, Product } from "@/features/products/types";
 import { money, time } from "@/lib/format";
@@ -13,11 +10,6 @@ type PriceChartProps = {
   target: Product["target_price"];
   currency: string;
 };
-
-const config = {
-  price: { label: "Lowest price", color: "var(--color-brand)" },
-  target: { label: "Target", color: "var(--color-amber-700)" },
-} satisfies ChartConfig;
 
 const dateTick = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const yearTick = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" });
@@ -35,61 +27,77 @@ export function PriceChart({ points, currentPrice, target, currency }: PriceChar
 
   return (
     <>
-      <SectionTitle>Lowest Price History</SectionTitle>
+      <h2 className="mb-4 text-lg font-semibold text-ink">Lowest Price History</h2>
       {!latest ? (
-        <EmptyState>No lowest-price history yet.</EmptyState>
+        <p className="rounded-xl border border-dashed border-line px-6 py-10 text-center text-sm text-muted-foreground">
+          No lowest-price history yet.
+        </p>
       ) : (
         <>
-          <ChartContainer config={config} className="aspect-auto h-56 w-full sm:h-72">
-            <LineChart accessibilityLayer data={data} margin={{ top: 12, right: 12, bottom: 4 }}>
-              <CartesianGrid vertical={false} syncWithTicks strokeDasharray="3 5" />
-              <XAxis
-                dataKey="timestamp"
-                type="number"
-                scale="time"
-                domain={["dataMin", "dataMax"]}
-                ticks={duration === 0 ? [latest.timestamp] : undefined}
-                tickFormatter={(timestamp: number) => timestamp > latest.timestamp ? "Today" : tickFormat.format(timestamp)}
-                tickLine={false}
-                axisLine={false}
-                tickMargin={10}
-                minTickGap={24}
-              />
-              <YAxis
-                width="auto"
-                domain={["auto", "auto"]}
-                tickFormatter={priceTick.format}
-                tickLine={false}
-                axisLine={false}
-                tickMargin={10}
-                padding={{ top: 8, bottom: 8 }}
-              />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    labelFormatter={(label) => Number(label) > latest.timestamp
-                      ? `Last recorded: ${time(new Date(latest.timestamp))}`
-                      : time(new Date(Number(label)))}
-                    formatter={(value) => money(value, currency)}
-                  />
-                }
-              />
-              {targetPrice != null && (
-                <ReferenceLine y={targetPrice} ifOverflow="extendDomain" stroke="var(--color-target)" strokeDasharray="6 5" />
-              )}
-              <Line
-                dataKey="price"
-                type="stepAfter"
-                stroke="var(--color-price)"
-                strokeWidth={2.5}
-                dot={false}
-                activeDot={{ r: 5 }}
-                animationDuration={350}
-              />
-              <ReferenceDot x={latest.timestamp} y={latest.price} r={4} fill="var(--color-price)" stroke="white" />
-            </LineChart>
-          </ChartContainer>
-          <MutedText size="xs" className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+          <div className="h-56 text-xs sm:h-72">
+            <ResponsiveContainer initialDimension={{ width: 320, height: 200 }}>
+              <LineChart
+                accessibilityLayer
+                aria-label="Lowest Price History"
+                data={data}
+                margin={{ top: 12, right: 12, bottom: 4 }}
+              >
+                <CartesianGrid vertical={false} syncWithTicks stroke="var(--color-line)" strokeDasharray="3 5" />
+                <XAxis
+                  dataKey="timestamp"
+                  type="number"
+                  scale="time"
+                  domain={["dataMin", "dataMax"]}
+                  ticks={duration === 0 ? [latest.timestamp] : undefined}
+                  tickFormatter={(timestamp: number) => timestamp > latest.timestamp ? "Today" : tickFormat.format(timestamp)}
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={10}
+                  minTickGap={24}
+                />
+                <YAxis
+                  width="auto"
+                  domain={["auto", "auto"]}
+                  tickFormatter={priceTick.format}
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={10}
+                  padding={{ top: 8, bottom: 8 }}
+                />
+                <Tooltip
+                  cursor={{ stroke: "var(--color-line)" }}
+                  content={({ active, payload, label }) => active && payload.length > 0 ? (
+                    <div role="status" className="grid min-w-32 gap-1.5 rounded-lg border border-line/50 bg-background px-2.5 py-1.5 shadow-xl">
+                      <div className="font-medium">
+                        {Number(label) > latest.timestamp
+                          ? `Last recorded: ${time(new Date(latest.timestamp))}`
+                          : time(new Date(Number(label)))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="size-2.5 rounded-xs bg-brand" />
+                        <span className="text-muted-foreground">Lowest price</span>
+                        <span className="ml-auto font-mono font-medium tabular-nums">{money(payload[0].value, currency)}</span>
+                      </div>
+                    </div>
+                  ) : null}
+                />
+                {targetPrice != null && (
+                  <ReferenceLine y={targetPrice} ifOverflow="extendDomain" stroke="var(--color-amber-700)" strokeDasharray="6 5" />
+                )}
+                <Line
+                  dataKey="price"
+                  type="stepAfter"
+                  stroke="var(--color-brand)"
+                  strokeWidth={2.5}
+                  dot={false}
+                  activeDot={{ r: 5 }}
+                  animationDuration={350}
+                />
+                <ReferenceDot x={latest.timestamp} y={latest.price} r={4} fill="var(--color-brand)" stroke="white" />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs/5 text-muted-foreground tabular-nums">
             <span className="inline-flex items-center gap-2">
               <span className="size-2 rounded-full bg-brand" />
               Latest best: {money(latest.price, currency)}
@@ -100,7 +108,7 @@ export function PriceChart({ points, currentPrice, target, currency }: PriceChar
                 Target: {money(targetPrice, currency)}
               </span>
             )}
-          </MutedText>
+          </p>
         </>
       )}
     </>

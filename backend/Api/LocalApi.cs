@@ -11,8 +11,11 @@ internal static class LocalApi
     public const int Port = 5057;
     private const int FormLimit = 32_768;
     private const int ScheduleLimit = 2_048;
+    private const string ChatSearchRoute = "/internal/chat/products";
+    private const string ChatAccessHeader = "X-PriceWatch-Chat";
 
-    public static WebApplication Build(string root, ScheduleManager scheduler, int port = Port, string? databasePath = null)
+    public static WebApplication Build(string root, ScheduleManager scheduler, int port = Port, string? databasePath = null,
+        string? chatKey = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = root });
         builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
@@ -26,8 +29,7 @@ internal static class LocalApi
         var app = builder.Build();
         var database = ScrapeLauncher.GetDatabasePath(root, databasePath ?? Environment.GetEnvironmentVariable("PRICEWATCH_SQLITE_PATH"));
         PriceDatabase.EnsureCreated(database);
-        const string chatRoute = "/internal/chat/products";
-        var chatKey = Environment.GetEnvironmentVariable("PRICEWATCH_CHAT_KEY");
+        chatKey ??= Environment.GetEnvironmentVariable("PRICEWATCH_CHAT_KEY");
         var scheduleWrites = new SemaphoreSlim(1);
 
         app.UseExceptionHandler();
@@ -51,11 +53,13 @@ internal static class LocalApi
                 await Error("Method not allowed.", 405).ExecuteAsync(context);
                 return;
             }
-            if (post && request.Path == chatRoute)
+            if (post && (request.Path == ChatSearchRoute || request.Headers.ContainsKey(ChatAccessHeader)))
             {
-                if (string.IsNullOrEmpty(chatKey) || request.Headers.ContainsKey("Origin")
+                var chatPath = request.Path == ChatSearchRoute || request.Path == "/api/mutations/save-item"
+                    || request.Path == "/api/mutations/delete-item";
+                if (!chatPath || string.IsNullOrEmpty(chatKey) || request.Headers.ContainsKey("Origin")
                     || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(chatKey),
-                        Encoding.UTF8.GetBytes(request.Headers["X-PriceWatch-Chat"].ToString())))
+                        Encoding.UTF8.GetBytes(request.Headers[ChatAccessHeader].ToString())))
                 {
                     await Error("Chat access denied.", 403).ExecuteAsync(context);
                     return;
@@ -71,6 +75,9 @@ internal static class LocalApi
                     await Error("Cross-origin operations are blocked.", 403).ExecuteAsync(context);
                     return;
                 }
+            }
+            if (post)
+            {
                 var limit = request.Path.Equals("/api/scheduler", StringComparison.OrdinalIgnoreCase) ? ScheduleLimit : FormLimit;
                 if (request.ContentLength > limit)
                 {
@@ -92,16 +99,20 @@ internal static class LocalApi
         app.MapGet("/api/runs", (HttpRequest request) =>
             Read(request, query => query.Runs(Parameter(request, "id"), Parameter(request, "page"), Parameter(request, "resultsPage"))));
         app.MapGet("/api/notifications", (HttpRequest request) => Read(request, query => query.Alerts(Parameter(request, "page"))));
-        app.MapPost(chatRoute, async (HttpRequest request) =>
+        app.MapPost(ChatSearchRoute, async (HttpRequest request) =>
         {
             // Require the exact path checked above, including when routing accepts a trailing slash.
-            if (request.Path != chatRoute) return Error("Chat access denied.", 403);
+            if (request.Path != ChatSearchRoute) return Error("Chat access denied.", 403);
             if (MediaType(request) != "application/x-www-form-urlencoded") return Error("Expected form data.", 415);
             var form = await ReadFormAsync(request);
             if (form is null) return Error("Invalid form data.", 400);
-            using var db = OpenDatabase(request);
-            return MutationResponse(new PriceMutations(db).CreateFromChat(form),
-                static saved => Results.Json(new { id = saved.ItemId }));
+            var query = form["q"].ToString().Trim();
+            var intent = form["intent"].ToString();
+            if (query.Length is 0 or > 200 || intent is not ("search" or "change" or "delete"))
+                return Error("Invalid product search.", 400);
+            using var db = OpenDatabase(request, readOnly: true);
+            var archivedOnly = intent != "change" && form["archived_only"] == "1";
+            return Results.Json(new PriceQueries(db).ChatProducts(query, intent != "change", form["page"], archivedOnly));
         });
         app.MapPost("/api/mutations/{operation}", async (HttpRequest request, string operation) =>
         {
@@ -110,7 +121,7 @@ internal static class LocalApi
             var form = await ReadFormAsync(request);
             if (form is null) return Error("Invalid form data.", 400);
             using var db = OpenDatabase(request);
-            return MutationResponse(new PriceMutations(db).Apply(operation, form),
+            return MutationResponse(new PriceMutations(db).Apply(operation, form, fromChat: request.Headers.ContainsKey(ChatAccessHeader)),
                 static saved => Results.Json(new { redirect = saved.Redirect }));
         });
         app.MapGet("/api/scheduler", async (CancellationToken cancellationToken) =>

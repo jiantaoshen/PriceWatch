@@ -5,4 +5,5 @@ public sealed record ChatRequest(
     Guid? ConversationId,
     Guid TurnId,
     string Message,
-    string? VisibleProductId = null);
+    string? VisibleProductId = null,
+    string? Mode = null);

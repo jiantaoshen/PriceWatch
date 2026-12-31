@@ -46,16 +46,15 @@ public sealed class ProductCreationTests
     }
 
     [Fact]
-    public async Task UnrelatedMessagesAndEmptyCommandsCannotWrite()
+    public async Task UnrelatedMessagesCannotWriteAndMissingDetailsRequireAFollowUp()
     {
         await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
         var handler = new ProductHandler();
         using var http = Client(handler);
         var products = Service(fixture, http);
-        foreach (var message in new[] { "ok", "what is newitem:?", "https://example.se notebook 20" })
+        foreach (var message in new[] { "ok", "How do I track a product?", "https://example.se notebook 20" })
             Assert.Null(await products.TryHandleAsync(new(null, Guid.NewGuid(), message), Token));
-        foreach (var message in new[] { "newitem:", "NewItem: ajksdhka", "newitem:???!" })
-            Assert.Equal("invalid", (await products.TryHandleAsync(new(null, Guid.NewGuid(), message), Token))?.ProductAction?.Status);
+        Assert.Equal("incomplete", (await products.TryHandleAsync(new(null, Guid.NewGuid(), "Track a new product."), Token))?.ProductAction?.Status);
         Assert.Empty(handler.Ids);
     }
 
@@ -67,7 +66,7 @@ public sealed class ProductCreationTests
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
             new ConversationTurnGate(), Service(fixture, http));
         var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(),
-            "newitem: https://www.amazon.se/dp/B0F2G4131M?psc=1 target price 500kr"));
+            "Track https://www.amazon.se/dp/B0F2G4131M?psc=1 at a target price of 500 kr."));
         Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(start.ConversationId, Guid.NewGuid(), message));
 
         Assert.Equal("What is the product name?", start.Content);
@@ -76,8 +75,8 @@ public sealed class ProductCreationTests
         Assert.Contains("Target price: 500 kr", preview.Content);
         Assert.Contains($"Name: {productName}", preview.Content);
 
-        var replacement = await Send("newitem: https://example.se target price 30");
-        Assert.Contains("The new draft replaces the previous one.", replacement.Content);
+        await Send("cancel");
+        var replacement = await Send("Track https://example.se at a target of 30 kr.");
         Assert.Contains("What is the product name?", replacement.Content);
         var named = await Send("Notebook");
         Assert.Contains("Name: Notebook", named.Content);
@@ -95,12 +94,13 @@ public sealed class ProductCreationTests
         var products = Service(fixture, http);
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!, new ConversationTurnGate(), products);
         var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(),
-            "  NEWITEM: https://example.se/a target price is 20"));
+            "Track https://example.se/a at a target price of 20 kr."));
         var id = start.ConversationId;
         Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(id, Guid.NewGuid(), message));
 
         Assert.Equal("What is the product name?", start.Content);
         Assert.Equal("incomplete", (await Send("yes")).ProductAction?.Status);
+        Assert.Null((await Send("okay")).ProductAction?.Draft?.Name);
         var preview = await Send("Notebook");
         Assert.Null(preview.Telemetry);
         Assert.Contains("Target price: 20 kr", preview.Content);
@@ -118,6 +118,8 @@ public sealed class ProductCreationTests
         var stale = await ExecuteOkAsync(turns, new(id, Guid.NewGuid(), "ok", preview.ProductAction!.Draft!.Id.ToString()));
         Assert.Equal("preview", stale.ProductAction?.Status);
         Assert.NotNull(stale.ProductAction?.Notice);
+        foreach (var phrase in new[] { "y", "OK!", "yes.", "sure", "okay", "confirm", "create it", "go ahead", "do it" })
+            Assert.Equal("preview", (await Send(phrase)).ProductAction?.Status);
         Assert.Empty(handler.Ids);
 
         handler.Fail = true;
@@ -125,7 +127,7 @@ public sealed class ProductCreationTests
         Assert.Equal("retry", retry.ProductAction?.Status);
         Assert.Contains("I couldn't confirm whether PriceWatch saved the product.", retry.Content);
         handler.Fail = false;
-        var confirmation = new ChatRequest(id, Guid.NewGuid(), " OK! ", updated!.Draft!.Id.ToString());
+        var confirmation = new ChatRequest(id, Guid.NewGuid(), " OK ", updated!.Draft!.Id.ToString());
         var result = await ExecuteOkAsync(turns, confirmation);
         Assert.Equal("created", result.ProductAction?.Status);
         Assert.Equal("Created Notebook.", result.Content);
@@ -144,11 +146,12 @@ public sealed class ProductCreationTests
         using var http = Client(handler);
         var products = Service(fixture, http);
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!, new ConversationTurnGate(), products);
-        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "newitem: Notebook price 20"));
+        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "Track Notebook for 20 kr."));
         var id = start.ConversationId;
         Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(id, Guid.NewGuid(), message));
         Assert.Equal("preview", (await Send("https://example.se")).ProductAction?.Status);
-        var replacement = await Send("newitem: https://example.se/item RTX 5070");
+        await Send("cancel");
+        var replacement = await Send("Track this RTX 5070 at https://example.se/item");
         Assert.NotEqual(start.ProductAction?.Draft?.Id, replacement.ProductAction?.Draft?.Id);
         Assert.Null(replacement.ProductAction?.Draft?.TargetPrice);
         Assert.Equal("preview", (await Send("599")).ProductAction?.Status);
@@ -165,7 +168,7 @@ public sealed class ProductCreationTests
         using var http = Client(handler);
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
             new ConversationTurnGate(), Service(fixture, http));
-        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "newitem: https://example.se Notebook price 100"));
+        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "Track Notebook at https://example.se for 100 kr."));
         var id = start.ConversationId;
         var discount = new ChatRequest(id, Guid.NewGuid(), "price -20%");
         var discounted = await ExecuteOkAsync(turns, discount);
@@ -195,7 +198,7 @@ public sealed class ProductCreationTests
         using var http = Client(handler);
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
             new ConversationTurnGate(), Service(fixture, http));
-        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "newitem: https://example.se Notebook price 20"));
+        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "Track Notebook at https://example.se for 20 kr."));
         Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(start.ConversationId, Guid.NewGuid(), message));
         var rejected = await Send("ok");
         Assert.Equal("invalid", rejected.ProductAction?.Status);
@@ -222,7 +225,7 @@ public sealed class ProductCreationTests
         using var http = Client(handler);
         var turns = new ChatTurnService(null!, new ChatTurnRepository(fixture.Db), null!,
             new ConversationTurnGate(), Service(fixture, http));
-        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "newitem: https://example.se Notebook price 20"));
+        var start = await ExecuteOkAsync(turns, new(null, Guid.NewGuid(), "Track Notebook at https://example.se for 20 kr."));
         Task<ChatResponse> Send(string message) => ExecuteOkAsync(turns, new(start.ConversationId, Guid.NewGuid(), message));
         var unavailable = await Send("ok");
         Assert.Equal("preview", unavailable.ProductAction?.Status);
@@ -253,7 +256,7 @@ public sealed class ProductCreationTests
         Assert.Empty(handler.Ids);
         handler.Respond = () => new(HttpStatusCode.OK) { Content = new StringContent("not JSON") };
         Assert.IsType<ProductOutcomeUnknown>((await client.CreateAsync(draft, Token)).Value);
-        handler.Respond = () => new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = Guid.NewGuid() }) };
+        handler.Respond = () => new(HttpStatusCode.OK) { Content = JsonContent.Create(new { redirect = $"/items/{Guid.NewGuid()}" }) };
         Assert.IsType<ProductOutcomeUnknown>((await client.CreateAsync(draft, Token)).Value);
         handler.Respond = () => throw new TaskCanceledException();
         Assert.IsType<ProductOutcomeUnknown>((await client.CreateAsync(draft, Token)).Value);
@@ -269,10 +272,22 @@ public sealed class ProductCreationTests
 
     private static HttpClient Client(ProductHandler handler) => new(handler) { BaseAddress = new("http://localhost/") };
 
-    private static ProductCreationService Service(PersistenceTestFixture fixture, HttpClient http)
+    private static ProductCommandService Service(PersistenceTestFixture fixture, HttpClient http)
     {
         var config = new ConfigurationManager { ["PRICEWATCH_CHAT_KEY"] = "test-key" };
-        return new ProductCreationService(fixture.Db, new PriceWatchClient(http, config, NullLogger<PriceWatchClient>.Instance));
+        var generator = new ProductRequestStub(text => text switch
+        {
+            "Track a new product." => new("create"),
+            "Track [URL] at a target price of 500 kr." => new("create", TargetPrice: new("set", "500")),
+            "Track [URL] at a target of 30 kr." => new("create", TargetPrice: new("set", "30")),
+            "Track [URL] at a target price of 20 kr." => new("create", TargetPrice: new("set", "20")),
+            "Track Notebook for 20 kr." or "Track Notebook at [URL] for 20 kr." =>
+                new("create", Name: "Notebook", TargetPrice: new("set", "20")),
+            "Track Notebook at [URL] for 100 kr." => new("create", Name: "Notebook", TargetPrice: new("set", "100")),
+            "Track this RTX 5070 at [URL]" => new("create", Name: "RTX 5070"),
+            _ => null,
+        });
+        return new ProductCommandService(fixture.Db, new PriceWatchClient(http, config, NullLogger<PriceWatchClient>.Instance), generator);
     }
 
     private sealed class ProductHandler : HttpMessageHandler
@@ -283,6 +298,7 @@ public sealed class ProductCreationTests
         public decimal Price { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            Assert.Equal("/api/mutations/save-item", request.RequestUri!.AbsolutePath);
             Assert.Equal("test-key", request.Headers.GetValues("X-PriceWatch-Chat").Single());
             var form = QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(token));
             var id = Guid.Parse(form["draft_id"].ToString());
@@ -290,7 +306,7 @@ public sealed class ProductCreationTests
             Price = decimal.Parse(form["target_price"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
             Assert.Equal(["currency", "draft_id", "name", "store", "target_price", "url"], form.Keys.Order(StringComparer.Ordinal));
             if (Fail) throw new HttpRequestException();
-            return Respond?.Invoke() ?? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id }) };
+            return Respond?.Invoke() ?? new(HttpStatusCode.OK) { Content = JsonContent.Create(new { redirect = $"/items/{id}" }) };
         }
     }
 }

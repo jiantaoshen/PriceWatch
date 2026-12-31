@@ -1,17 +1,9 @@
 // This file owns the deterministic pending-request/retry state machine used by useChatTurnTransport and is testable without React.
 
-export interface ChatTransportRequest {
-  conversationId: string | null;
-  turnId: string;
-  message: string;
-  visibleProductId?: string;
-}
+import type { ChatRequest } from "../types";
 
-export interface ExecuteTurnOptions {
+export interface ExecuteTurnOptions extends Omit<ChatRequest, "turnId"> {
   sessionId: number;
-  conversationId: string | null;
-  message: string;
-  visibleProductId?: string;
   onStart: () => void;
 }
 
@@ -26,16 +18,12 @@ interface ActiveTurn {
   controller: AbortController;
 }
 
-interface RetryableTurn {
+interface RetryableTurn extends ChatRequest {
   sessionId: number;
-  conversationId: string | null;
-  turnId: string;
-  message: string;
-  visibleProductId?: string;
 }
 
 type SendRequest<TResponse> = (
-  request: ChatTransportRequest,
+  request: ChatRequest,
   signal?: AbortSignal,
 ) => Promise<TResponse>;
 
@@ -65,6 +53,7 @@ export class ChatTurnTransportController<TResponse> {
     sessionId,
     conversationId,
     message,
+    mode,
     visibleProductId,
     onStart,
   }: ExecuteTurnOptions): Promise<CompletedTurn<TResponse> | null> {
@@ -80,6 +69,7 @@ export class ChatTurnTransportController<TResponse> {
       retryable?.sessionId === sessionId &&
       retryable.conversationId === conversationId &&
       retryable.message === message &&
+      (retryable.mode ?? "natural") === (mode ?? "natural") &&
       retryable.visibleProductId === visibleProductId;
     const turnId = isRetry && retryable ? retryable.turnId : this.createTurnId();
 
@@ -89,7 +79,7 @@ export class ChatTurnTransportController<TResponse> {
 
     try {
       const response = await this.sendRequest(
-        { conversationId, turnId, message, ...(visibleProductId !== undefined && { visibleProductId }) },
+        { conversationId, turnId, message, mode, visibleProductId },
         controller.signal,
       );
 
@@ -111,6 +101,7 @@ export class ChatTurnTransportController<TResponse> {
         conversationId,
         turnId,
         message,
+        mode,
         visibleProductId,
       };
       throw caught;

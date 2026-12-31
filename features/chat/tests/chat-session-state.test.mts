@@ -47,41 +47,15 @@ test("single-flight send failure removes exactly its optimistic user message and
   assert.deepEqual(failed.messages, initial.messages);
 });
 
-test("text replies carry the model name when the backend provides one", () => {
-  const initial = createInitialChatSessionState();
-  assert.equal(initial.modelName, null);
-  const ready = chatSessionReducer(initial, { type: "modelStatusLoaded", modelName: " Qwen3:4b " });
-  assert.equal(ready.modelName, "Qwen3:4b");
-
-  const replied = chatSessionReducer(initial, {
+test("a successful turn appends the assistant reply after the user's message", () => {
+  const thinking = chatSessionReducer(createInitialChatSessionState(), { type: "sendStarted", userMessage });
+  const replied = chatSessionReducer(thinking, {
     type: "sendSucceeded",
-    response: {
-      conversationId: "conversation-1",
-      content: "Hello from the model",
-      telemetry: { model: " Qwen3:4b " },
-    },
+    response: { conversationId: "conversation-1", content: "Hello" },
   });
   assert.equal(replied.conversationId, "conversation-1");
-  assert.equal(replied.modelName, "Qwen3:4b");
-  assert.equal(chatSessionReducer(replied, { type: "modelStatusLoaded", modelName: null }), replied);
-  assert.deepEqual(replied.messages.at(-1), {
-    role: "assistant",
-    content: "Hello from the model",
-    modelName: "Qwen3:4b",
-  });
-  assert.equal(chatSessionReducer(replied, { type: "reset" }).modelName, "Qwen3:4b");
-
-  const unnamed = chatSessionReducer(replied, {
-    type: "sendSucceeded",
-    response: {
-      conversationId: "conversation-1",
-      content: "Hello without model metadata",
-    },
-  });
-  assert.equal(unnamed.modelName, null);
-  assert.equal(unnamed.messages.at(-1)?.content, "Hello without model metadata");
-  assert.equal(unnamed.messages.at(-1)?.modelName, undefined);
-  assert.equal(unnamed.messages[0]?.modelName, "Qwen3:4b");
+  assert.equal(replied.chatState, "idle");
+  assert.deepEqual(replied.messages, [userMessage, { role: "assistant", content: "Hello" }]);
 });
 
 test("a failed request preserves a newer draft", () => {
@@ -96,8 +70,8 @@ test("a failed request preserves a newer draft", () => {
   assert.deepEqual(failed.messages, []);
 });
 
-test("product previews survive a reload and preserve the connected model", () => {
-  const ready = chatSessionReducer(createInitialChatSessionState(), { type: "modelStatusLoaded", modelName: "Qwen" });
+test("product previews survive a reload", () => {
+  const ready = createInitialChatSessionState();
   const productAction = {
     status: "preview" as const,
     draft: {
@@ -107,10 +81,9 @@ test("product previews survive a reload and preserve the connected model", () =>
   };
   const replied = chatSessionReducer(ready, {
     type: "sendSucceeded",
-    response: { conversationId: "chat", content: "Create", productAction, telemetry: null },
+    response: { conversationId: "chat", content: "Create", productAction },
   });
   assert.equal(replied.conversationId, "chat");
-  assert.equal(replied.modelName, "Qwen");
   assert.equal(replied.messages.at(-1)?.content, "Create");
   assert.deepEqual(replied.messages.at(-1)?.productAction, productAction);
   const loaded = chatSessionReducer(ready, {

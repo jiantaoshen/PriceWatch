@@ -17,12 +17,14 @@ internal sealed partial class PriceMutations(SqliteStore db)
     private MutationResult Mutate(Func<MutationResult> work) =>
         db.InTransaction(work, static result => result is MutationSucceeded);
 
-    public MutationResult Apply(string operation, IFormCollection form) => Mutate(() => operation switch
+    public MutationResult Apply(string operation, IFormCollection form, bool fromChat = false) => Mutate(() => (operation, fromChat) switch
     {
-        "save-item" => SaveItem(form),
-        "delete-item" => DeleteItem(form),
-        "archive-item" => SetArchived(form, true),
-        "restore-item" => SetArchived(form, false),
+        ("save-item", true) when form.ContainsKey("draft_id") => CreateFromDraft(form),
+        ("save-item" or "delete-item", true) => ApplyConfirmedSelection(operation, form),
+        ("save-item", false) => SaveItem(form),
+        ("delete-item", false) => DeleteItem(form),
+        ("archive-item", false) => SetArchived(form, true),
+        ("restore-item", false) => SetArchived(form, false),
         _ => new MutationNotFound("Unknown operation."),
     });
 

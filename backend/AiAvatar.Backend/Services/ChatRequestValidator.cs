@@ -26,6 +26,11 @@ public static class ChatRequestValidator
             return "TurnId must be a non-empty GUID.";
         }
 
+        if (request.Mode is not (null or "natural" or "fixed"))
+        {
+            return "Mode must be natural or fixed.";
+        }
+
         if (string.IsNullOrWhiteSpace(request.Message))
         {
             return "Message must be non-empty.";
@@ -49,7 +54,7 @@ public static class ChatRequestValidator
             return structuralError;
         }
 
-        if (!contextPolicy.CanFitCurrentUserMessage(request!.Message))
+        if (request!.Mode != "fixed" && !contextPolicy.CanFitCurrentUserMessage(request.Message))
         {
             return "Message cannot fit within the configured model context window after " +
                    "reserving the system prompt, output tokens, and context safety margin.";

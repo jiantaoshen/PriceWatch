@@ -1,7 +1,7 @@
 import { jsonPost, request, requestJson } from "@/lib/http";
 import type { Page } from "@/lib/contracts";
 import { isDemo } from "@/lib/mode";
-import { createSampleConversations, sampleModel } from "./demo";
+import { createSampleConversations } from "./demo";
 import type { ChatRequest, ChatResponse, ConversationArchiveItem, ConversationSnapshot } from "./types";
 
 // Use the build-time flag for every branch so demo bundles omit the local API client and its URL.
@@ -9,12 +9,6 @@ const base = isDemo ? "" : (import.meta.env.VITE_API_BASE_URL ?? "/ai").replace(
 const archive = `${base}/api/conversations`;
 const samples = isDemo ? createSampleConversations() : [];
 export const initialConversation = samples[0] ?? null;
-
-export async function getChatModelName(signal: AbortSignal): Promise<string | null> {
-  if (isDemo) return sampleModel;
-  const status = await requestJson<{ modelName?: string | null }>(`${base}/health`, { signal, cache: "no-store" });
-  return status.modelName ?? null;
-}
 
 export async function sendChatRequest(turn: ChatRequest, signal?: AbortSignal): Promise<ChatResponse> {
   if (isDemo) throw new Error("Sample conversations are read-only.");

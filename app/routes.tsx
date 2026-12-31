@@ -1,7 +1,6 @@
 import { Link, Route, Routes, useOutletContext } from "react-router";
 import { SiteLayout, type CapabilityState } from "./layout";
 import { LoadState } from "@/components/load-state";
-import { buttonVariants } from "@/components/ui/button";
 import { isDemo } from "@/lib/mode";
 import { ChatPage } from "./pages/chat";
 import { Products } from "./pages/products";
@@ -27,7 +26,12 @@ export function AppRoutes() {
         <Route path="notifications" element={<Notifications />} />
         <Route path="schedule" element={<ScheduleRoute />} />
         <Route path="*" element={(
-          <p>Page not found. <Link className={buttonVariants({ variant: "secondary-outline", size: "compact" })} to="/product">Back to products</Link></p>
+          <p>
+            Page not found.{" "}
+            <Link to="/product" className="inline-block rounded-lg border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-ink hover:bg-soft focus-visible:outline-brand">
+              Back to products
+            </Link>
+          </p>
         )} />
       </Route>
     </Routes>

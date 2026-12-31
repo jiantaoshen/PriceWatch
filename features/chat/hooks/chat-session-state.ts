@@ -2,7 +2,6 @@ import type { ChatMessage, ChatResponse, ConversationSnapshot } from "@/features
 
 export interface ChatSessionState {
   messages: ChatMessage[];
-  modelName: string | null;
   conversationId: string | null;
   input: string;
   chatState: "idle" | "thinking" | "error";
@@ -12,7 +11,6 @@ export interface ChatSessionState {
 }
 
 export type ChatSessionAction =
-  | { type: "modelStatusLoaded"; modelName: string | null }
   | { type: "inputChanged"; value: string }
   | { type: "sendStarted"; userMessage: ChatMessage }
   | { type: "sendSucceeded"; response: ChatResponse }
@@ -25,7 +23,6 @@ export type ChatSessionAction =
 export function createInitialChatSessionState(conversation?: ConversationSnapshot | null): ChatSessionState {
   return {
     messages: conversation?.messages ?? [],
-    modelName: null,
     conversationId: conversation?.id ?? null,
     input: "",
     chatState: "idle",
@@ -40,12 +37,6 @@ export function chatSessionReducer(
   action: ChatSessionAction,
 ): ChatSessionState {
   switch (action.type) {
-    case "modelStatusLoaded":
-      // A completed reply reports the model that actually handled the turn.
-      return state.archiveRevision === 0 || !state.messages.some((message) => message.modelName)
-        ? { ...state, modelName: action.modelName?.trim() || null }
-        : state;
-
     case "inputChanged":
       return { ...state, input: action.value };
 
@@ -59,18 +50,15 @@ export function chatSessionReducer(
       };
 
     case "sendSucceeded": {
-      const modelName = action.response.telemetry?.model?.trim() || null;
       const reply: ChatMessage = {
         role: "assistant",
         content: action.response.content,
-        modelName: modelName ?? undefined,
         ...(action.response.productAction && { productAction: action.response.productAction }),
       };
       return {
         ...state,
         conversationId: action.response.conversationId,
         messages: [...state.messages, reply],
-        modelName: reply.productAction ? state.modelName : modelName,
         chatState: "idle",
         archiveRevision: state.archiveRevision + 1,
       };
@@ -117,7 +105,6 @@ export function chatSessionReducer(
     case "reset":
       return {
         ...createInitialChatSessionState(),
-        modelName: state.modelName,
         archiveRevision: state.archiveRevision,
       };
   }

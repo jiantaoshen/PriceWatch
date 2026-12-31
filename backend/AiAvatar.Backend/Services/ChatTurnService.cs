@@ -11,7 +11,7 @@ public sealed class ChatTurnService(
     IChatTurnRepository chatTurns,
     IConversationHistoryReader historyReader,
     ConversationTurnGate turnGate,
-    Products.ProductCreationService? products = null)
+    Products.ProductCommandService? products = null)
 {
     public async Task<CommitTurnResult> ExecuteAsync(
         ChatRequest request,

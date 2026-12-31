@@ -23,16 +23,17 @@ export function ChatPage() {
       <div className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
         <ConversationLog
           messages={chat.messages}
-          modelName={chat.modelName}
           isThinking={chat.isThinking}
           error={chat.error}
         />
 
         <ChatComposer
           value={chat.input}
+          mode={chat.mode}
           canSend={chat.canSend}
           isThinking={chat.isThinking}
           onChange={chat.setInput}
+          onModeChange={chat.setMode}
           onSend={() => void chat.sendMessage()}
         />
       </div>

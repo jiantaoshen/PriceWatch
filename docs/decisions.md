@@ -58,7 +58,7 @@ The original tracker installation required a preexisting SQLite file. The web AP
 
 ### Ollama to LLamaSharp
 
-The project kept the Qwen3 4B Instruct 2507 Q4_K_M GGUF and moved inference into the .NET backend. LLamaSharp ships through NuGet, eliminating a separate Ollama installation and service. The [provider measurements](benchmarks.md#raw-inference) show trade-offs across cold load, first text, and throughput. Simpler deployment was the primary reason for the change.
+The project moved inference into the .NET backend. LLamaSharp ships through NuGet, eliminating a separate Ollama installation and service. The [historical provider measurements](benchmarks.md#raw-inference) show trade-offs across cold load, first text, and throughput. Simpler deployment was the primary reason for the change. The current [default model](setup.md#model-for-local-chat) is Qwen3.5 4B Q4_K_M.
 
 ### Reusing the prompt prefix
 

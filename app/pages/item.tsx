@@ -4,10 +4,6 @@ import { useProduct } from "@/features/products/api";
 import { ItemForm } from "@/features/products/components/item-form";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Alert } from "@/components/ui/feedback";
-import { PageHeading } from "@/components/ui/typography";
 import { money, text } from "@/lib/format";
 
 const PriceChart = lazy(async () => ({
@@ -28,32 +24,32 @@ export function ItemPage() {
 
   return (
     <>
-      <PageHeading
-        eyebrow="ITEM DETAILS"
-        title={text(item.name)}
-        action={(
-          <Link className={buttonVariants({ variant: "secondary-outline", size: "compact" })} to="/product">
-            Back to list
-          </Link>
-        )}
-      />
+      <header className="mb-6 flex flex-col items-start gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p className="mb-2 text-[11px] font-bold tracking-widest text-brand">ITEM DETAILS</p>
+          <h1 className="mb-2 text-3xl font-semibold tracking-tight text-ink">{text(item.name)}</h1>
+        </div>
+        <Link to="/product" className="rounded-lg border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-ink hover:bg-soft focus-visible:outline-brand">
+          Back to list
+        </Link>
+      </header>
 
       {item.archived_at && (
-        <Alert
-          render={<MutationForm endpoint="/api/mutations/restore-item" />}
-          className="flex flex-wrap items-center justify-between gap-3"
+        <MutationForm
+          endpoint="/api/mutations/restore-item"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-[#f3f7fc] p-4 text-[13px]/6 text-[#344968]"
         >
           <span>This item is archived. Automatic checks are paused.</span>
           <input type="hidden" name="id" value={id} />
-          <Button type="submit" variant="brand" size="compact">
+          <button type="submit" className="cursor-pointer rounded-lg bg-brand px-4 py-2.5 font-semibold text-white hover:bg-brand-dark focus-visible:outline-brand">
             Restore item
-          </Button>
-        </Alert>
+          </button>
+        </MutationForm>
       )}
 
       <ItemForm id={id} item={item} />
 
-      <Card variant="panel" render={<section />} aria-label="Price summary" className="px-2 sm:px-5">
+      <section aria-label="Price summary" className="mb-5 rounded-xl border bg-white px-2 py-5 sm:px-5">
         <dl className="grid grid-cols-3 divide-x divide-line">
           {prices.map(({ label, value }) => (
             <div key={label} className="min-w-0 px-1 text-center sm:px-4">
@@ -64,9 +60,9 @@ export function ItemPage() {
             </div>
           ))}
         </dl>
-      </Card>
+      </section>
 
-      <Card variant="panel" render={<section />}>
+      <section className="mb-5 rounded-xl border bg-white p-5">
         <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-soft" aria-label="Loading chart" />}>
           <PriceChart
             points={bestHistory}
@@ -75,7 +71,7 @@ export function ItemPage() {
             currency={currency}
           />
         </Suspense>
-      </Card>
+      </section>
     </>
   );
 }

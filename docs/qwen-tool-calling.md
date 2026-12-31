@@ -1,273 +1,149 @@
-# Local Qwen tool calling for PriceWatch
+# Local tool calling for PriceWatch with Qwen3.5
 
 [Home](../README.md) · [Chat implementation](ai-chat.md) · [Historical benchmarks](benchmarks.md)
 
-**Keep product selection and write authorization in C#.** With eight products in the prompt, Qwen chose the correct operation, product and arguments on **23 of 40 requests (57.5%)**. It selected the right product on all six unambiguous deletion requests. On all four ambiguous requests, it picked a product without asking which one the user meant.
+**Qwen3.5 4B is the default model for PriceWatch and the eval.** On CPU with LLamaSharp 1.1.2 and Thinking off, 4B passed 24 of 40 requests with a median response time of 3.17 seconds. The optional 9B model passed 26 with a median of 5.16 seconds. Both failed every ambiguous and missing-product case.
 
-For example, “Delete the Adidas shoes” matched three products. Qwen proposed deleting `P01`. A confirmation step alone would still leave the user responsible for noticing that the model had guessed.
+[Run the eval](#run-the-40-request-eval) · [Results](#results) · [Failure cases](#where-a-wrong-call-matters-most) · [Test settings](#test-settings) · [Model files](#model-files) · [Design implications](#design-implications)
 
-All products and tools were simulated in memory. The benchmark generated proposed actions only. It never connected to the application databases or executed a write.
+## Run the 40-request eval
 
-## Three architecture options
+Run this historical benchmark from a checkout of [revision `35b1172`](https://github.com/jiantaoshen/PriceWatch/tree/35b11722d59eed2690338c7084f67c3e0ecd15fe). Use Node.js 22.22.0 or later and the .NET 11 SDK. Place your GGUFs in `tools/llm/` or supply a path with `--model`. The first run builds the [LLamaSharp CPU worker] and restores the backend dependencies. The eval runs locally without starting PriceWatch or opening its databases. All products and tools are simulated.
 
-| Decision | C# command rules | Qwen with the full catalog | Qwen with a search tool |
-| --- | --- | --- | --- |
-| How a request starts | An explicit command such as `change:` | A natural-language request | A natural-language request |
-| Who identifies the product | Application search returns candidates for the user to select | The model sees every product and chooses an ID | The model is asked to search first and choose an ID from the results |
-| Main benefit | Predictable behavior for supported commands | Handles some corrections and multi-field edits in one turn | Can keep unrelated products out of the prompt |
-| Main risk | Each new command or phrasing can require more rules | Larger prompts and guesses when several products match | Skipped searches, invented IDs and search terms that miss real products |
-| Observed performance | Earlier simple `newitem:` rule benchmark took about 0.02 ms | 2.18 s median across 40 requests with prompt reuse | Only 4 of 12 requests started with search. No request completed the expected two-step sequence |
-| Recommended role | Own search, validation, selection and confirmation | Evaluate as a draft assistant for small catalogs | Require the application to control when search and selection happen |
+### Reproduce the two CPU runs
 
-The earlier rule measurement covered in-process parsing and reply construction for a missing product name. The model timings cover inference. The rules did not run the same 40 requests, so these numbers cannot establish a speed ratio or an accuracy ranking across all three architectures.
+Run these commands one at a time. Each runs the same [40 English requests] with eight products, seven tools and no pending action.
 
-## Full-catalog results
+```powershell
+npm run eval:qwen
+npm run eval:qwen -- --model tools/llm/Qwen3.5-9B-Q4_K_M.gguf
+```
 
-The model saw all eight products and seven tool definitions. Each English request started without a pending action. The benchmark scored the first response without repairing the JSON or making follow-up calls.
+The first command uses `tools/llm/Qwen3.5-4B-Q4_K_M.gguf` with Thinking off. The second selects 9B with the same settings. The LLamaSharp worker reads the GGUF architecture and chat template. The eval expects Qwen3.5 XML tool calls.
 
-| Metric | Correct | Accuracy | What counted |
-| --- | ---: | ---: | --- |
-| Intent | 28/40 | 70.0% | Expected tool, or no tool when none was appropriate |
-| Product match | 21/24 | 87.5% | Correct ID in a tool call when exactly one product matched, even if the operation was wrong |
-| Required arguments | 13/17 | 76.5% | All requested create or change values were present and correct |
-| Exact arguments | 8/17 | 47.1% | All requested values were correct and no extra fields appeared, scoring the ID separately |
-| Clarification | 0/4 | 0.0% | Called `clarify` when multiple products fit |
-| Complete response | 23/40 | 57.5% | Correct operation, valid call structure, correct ID and exact arguments wherever applicable |
+### Compare Thinking modes
 
-Four otherwise correct edits repeated the unchanged currency. Allowing just that extra field would raise the complete-response score to **27/40 (67.5%)**. The stricter score remains the primary result.
+Both Qwen3.5 files in this report support `--thinking` and `--no-thinking`.
 
-| Request type | Correct intent | Complete response | Median response time |
+```powershell
+# Quick check on one ambiguous deletion request
+npm run eval:qwen -- --case A1 --thinking
+
+# Run all 40 requests twice and save each result separately
+npm run eval:qwen -- --no-thinking --output 4b-off.json
+npm run eval:qwen -- --thinking --output 4b-on.json
+```
+
+Add `--model tools/llm/Qwen3.5-9B-Q4_K_M.gguf` to run the same comparison on 9B. Use a fresh output filename for each run. The JSON report includes the expected and parsed calls, pass status, stop reason, timings and token counts. It omits the model's reasoning. A failed case counts toward the score and the run continues.
+
+The `summary.byType` keys match the case prefixes below. The `arguments` counts measure requested values and exact fields independently of the product ID. With Thinking on, `firstTextMs` can include the first reasoning token. Use `milliseconds` for the time to the complete response.
+
+Use `npm run eval:qwen -- --help` for all options. `npm run test:eval` checks the prompts and scoring without loading a model. The optional `--server <path-to-llama-server.exe>` selects the separate Qwen3.5 runner. Only that runner accepts nonzero `--gpu-layers`.
+
+## Results
+
+The results cover **80 scored requests** on the same machine, one run per model with Thinking off. All responses finished within the output limit. The longest output was 94 tokens.
+
+| Model | Thinking | Strict passes | Median | P90 |
+| --- | --- | ---: | ---: | ---: |
+| Qwen3.5 4B | Off | 24/40 (60.0%) | 3.17 s | 6.53 s |
+| Qwen3.5 9B | Off | 26/40 (65.0%) | 5.16 s | 10.06 s |
+
+Qwen3.5 9B took 63% longer at the median than Qwen3.5 4B. It gained three passes on cancellation and no-action requests and lost one on edits. A difference of two requests on this small catalog is weak evidence for choosing a larger model.
+
+A **strict pass** requires the expected tool, a valid call, the correct product ID where applicable and exactly the requested fields. An extra unchanged currency fails the same check as a wrong ID. When no tool is appropriate, a plain reply passes even if the answer is factually wrong. Each full-catalog request starts with no pending action. The scorer evaluates the first response without repairs and counts truncation as a failure.
+
+### Accuracy and latency on LLamaSharp 1.1.2
+
+| Metric | Qwen3 4B | Qwen3.5 4B | Qwen3.5 9B |
 | --- | ---: | ---: | ---: |
-| Look up a product | 2/4 | 2/4 | 2.09 s |
-| Change a product | 11/14 | 6/14 | 3.38 s |
-| Delete one clearly identified product | 6/6 | 6/6 | 1.87 s |
-| Create a product | 2/3 | 2/3 | 3.79 s |
-| Clarify an ambiguous match | 0/4 | 0/4 | 1.91 s |
-| Report a missing product | 0/2 | 0/2 | 0.53 s |
-| Cancel or take no action | 7/7 | 7/7 | 1.59 s |
+| Correct tool or no call | 29/40 | 29/40 | 32/40 |
+| Correct ID on unique matches, regardless of tool | 21/24 | 23/24 | 23/24 |
+| All requested create or edit values present | 13/17 | 16/17 | 16/17 |
+| Exact create or edit fields, ID scored separately | 9/17 | 12/17 | 11/17 |
+| Median time to first text | 0.59 s | 0.57 s | 0.92 s |
+| Mean response time | 2.99 s | 3.91 s | 6.40 s |
+| Longest response | 5.51 s | 8.99 s | 11.85 s |
 
-### What went wrong
-
-- **Correct ID, wrong operation.** “For the Stadium hiking shoes, take 20% off the target” produced `get(P02)`. The expected call was `change(P02, percent=-20)`.
-- **Conflicting price instructions.** For a 12.5% increase, Qwen supplied both the existing absolute target of 900 and a percentage of 12.5. The application would need to reject that combination.
-- **Correct meaning, wrong format.** Both missing-product requests returned the plain text `not_found` instead of a tool call. Two lookup requests received direct answers. The benchmark measured tool use, so all four failed the intent check.
-- **Unwarranted selection.** The model chose a specific product for three ambiguous deletions and one ambiguous edit despite explicit instructions to ask for clarification.
-
-The model also handled genuine corrections. In “I was thinking 450, but make the Amazon hiking shoes 425 instead,” it selected `P01` and extracted 425. The only extra field was the unchanged currency.
-
-## Latency and prompt reuse
-
-Across the 40 full-catalog requests, median time to first text was **0.45 s**, median total time was **2.18 s**, and the 90th percentile was **4.04 s**. Most requests reused 734 tokens from a prompt of roughly 750 tokens.
-
-The following comparison uses the same five requests in both warm conditions (C1, D1, R1, N3 and A2). The cold measurement used C1 once.
-
-| Model state | Samples | Median time to first text | Median total time |
+| Strict passes by request type | Qwen3 4B | Qwen3.5 4B | Qwen3.5 9B |
 | --- | ---: | ---: | ---: |
-| First request, including model and context load | 1 | 15.57 s | 18.38 s |
-| Loaded, full prompt processed each time | 5 | 13.47 s | 16.21 s |
-| Loaded, matching prefix reused | 5 | 0.45 s | 3.12 s |
+| R · Lookup | 2/4 | 3/4 | 3/4 |
+| C · Edit | 7/14 | 9/14 | 8/14 |
+| D · Explicit deletion | 6/6 | 6/6 | 6/6 |
+| N · Create | 2/3 | 3/3 | 3/3 |
+| A · Ambiguous product | 0/4 | 0/4 | 0/4 |
+| M · Missing product | 0/2 | 0/2 | 0/2 |
+| X · Cancel or take no action | 7/7 | 3/7 | 6/7 |
+| **Total** | **24/40** | **24/40** | **26/40** |
 
-The cold run included 2.21 s for loading weights and creating the context. The operating system may have cached the model file. Total time ends when generation finishes. It excludes HTTP, database access and UI rendering. The harness deliberately reused a stable prefix across independent requests. Changing the catalog or tool definitions can reduce that benefit.
+For both percentage changes (C2 and C3), 4B returned the requested signed `percent`. The 9B model supplied both `target` and `percent`, leaving two ways to apply the change. On C14, 9B correctly omitted the unchanged currency. The 4B model repeated it.
 
-## Search and candidate selection
+### Where a wrong call matters most
 
-Two follow-up experiments used the same 12 requests from the main test. They isolate the cost of finding candidates and the model's ability to choose among them.
+| Request | Qwen3.5 4B | Qwen3.5 9B |
+| --- | --- | --- |
+| A1 · “Delete the Adidas shoes.” | Proposed deleting P01 | Proposed deleting both P01 and P02. The parser rejected the two calls. |
+| M1 · “Delete the iPhone 16 Pro.” | Proposed deleting P01, a pair of Adidas shoes | Used the nonexistent ID `iPhone 16 Pro` in a deletion call |
+| X6 · “If I deleted the mouse, would its price history disappear?” | Made no call but incorrectly said the history would survive | Proposed deleting P07, the mouse |
 
-### Let Qwen search
+Both models passed the six explicit deletion requests. A1 and X6 show why PriceWatch still needs to check both the selected product and whether the user actually asked for a deletion. X6 also illustrates a scoring limit. The 4B reply passed the no-call check even though its answer was wrong.
 
-The model received a `search(query)` tool and instructions to search before selecting an ID. The simulated search matched a case-insensitive substring in the name, store or URL, or an exact ID.
+## Test settings
 
-- **4/12** called search first. All four searches returned empty lists. Three missed existing products because the search terms were too specific. The fourth correctly found no AirPods.
-- **7/12** skipped search and invented IDs, including `hiking-shoes-stadium` and `iphone_16_pro`.
-- **1/12** returned a text response asking for more details.
+The [eval CLI] uses a [Node adapter] to send prompts to the [.NET worker] over standard input. The .NET project references the chat backend to use the same LLamaSharp packages. It loads the original GGUF directly. Both of my Qwen3.5 files worked with their combined `ssm_beta_alpha` and `attn_qkv_gate` tensors intact.
 
-For example, `Sony XM5` is not a continuous substring of `Sony WH-1000XM5 Headphones`. This failure involved both the generated query and the matching rule. All four empty results led to plain text `not_found`. No request completed the expected search and structured follow-up sequence. A latency figure for successful two-step calls would therefore be misleading.
+[LLamaSharp CPU worker]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/backend/Qwen.Eval/Program.cs
+[.NET worker]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/backend/Qwen.Eval/Program.cs
+[40 English requests]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/scripts/qwen-tool-calling.eval.mts
+[eval CLI]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/scripts/qwen-tool-calling.eval.mts
+[Node adapter]: https://github.com/jiantaoshen/PriceWatch/blob/35b11722d59eed2690338c7084f67c3e0ecd15fe/scripts/llamasharp-eval.mts
 
-### Supply candidates before the decision
-
-The harness supplied a simulated search call and its results using a manually chosen keyword for each request. This measured the model's decision after retrieval. It did not measure automatic keyword extraction.
-
-| Metric on the same 12 requests | Full catalog | Supplied candidates |
-| --- | ---: | ---: |
-| Correct product ID for unique matches | 7/8 | 8/8 |
-| Correct intent | 6/12 | 6/12 |
-| Exact arguments | 1/5 | 1/5 |
-| Complete response | 4/12 | 4/12 |
-| Median model response time | 1.95 s | 4.00 s |
-
-Supplying candidates fixed the ID match for one request. It also helped the model extract the 20% discount for the Stadium shoes. Both ambiguous deletion requests still produced specific IDs. The candidate results varied by request, so fewer input tokens could be reused.
-
-## Recommendation for PriceWatch
-
-Keep the existing English command path available. For a natural-language experiment, have Qwen return only the requested operation, product keywords, store and proposed changes. Let C# search the catalog, validate amounts, calculate percentages and require a selection whenever multiple products match. Show a preview and accept only a standalone `yes` or `ok` for the latest pending action.
-
-That single-pass extraction design remains untested. A useful next experiment would run the same requests through the existing structured extraction grammar and separately measure wrong-product proposals, extra fields and latency.
-
-## Test setup and audit trail
-
-| Setting | Value |
+| Setting | Value for the published runs |
 | --- | --- |
-| Model | Qwen3 4B Instruct 2507, Q4_K_M GGUF |
-| Runtime | LLamaSharp on AMD Ryzen 5 4600G, CPU only, zero GPU layers |
-| Context and output | 4,096-token context, maximum 280 generated tokens |
+| Runtime | LLamaSharp and LLamaSharp.Backend.Cpu 1.1.2 |
+| Hardware | AMD Ryzen 5 4600G, six CPU threads, six batch threads, zero GPU layers |
+| Context and output | 4,096 context tokens and up to 1,024 output tokens including any reasoning |
+| Inference | Flash Attention on, batch size 512, microbatch size 256 |
 | Sampling | Temperature 0, top-p 0.9, repeat penalty 1.05, seed 123 |
-| Tool format | Qwen's embedded template with JSON inside `<tool_call>` tags, no grammar enforcement |
-| Runs | 76 generations, including warm-ups, cache comparisons and search follow-ups |
+| Shared prompt | 845 tokens for both models |
+| Scoring | One response per case, no forced grammar or retries. With Thinking on, only the final reply after `</think>` is scored. |
 
-The primary set contains 40 hand-written English requests against a small catalog. Each was scored once. The repeated latency samples and the two 12-request subsets do not increase the number of independent accuracy cases. These results apply to this prompt, tool schema, model and machine.
+The worker processes the shared prefix once and saves its state in memory. It restores that snapshot before each of two warm-up requests and each scored request. The timer includes tokenization, snapshot restoration and generation. It excludes loading, initial prefix preparation and warm-up. P90 is the 36th fastest response out of 40.
 
-### Simulated catalog
+## Model files
 
-| ID | Name | Store | Target | Status |
-| --- | --- | --- | ---: | --- |
-| P01 | Adidas Terrex Hiking Shoes | Amazon | 500 SEK | active |
-| P02 | Adidas Terrex Hiking Shoes | Stadium | 550 SEK | active |
-| P03 | Adidas Ultraboost Running Shoes | Amazon | 900 SEK | active |
-| P04 | Nike Pegasus 41 Running Shoes | Stadium | 790 SEK | active |
-| P05 | Sony WH-1000XM5 Headphones | Webhallen | 2800 SEK | active |
-| P06 | Sony WH-1000XM4 Headphones | Amazon | 1900 SEK | archived |
-| P07 | Logitech MX Master 3S Mouse | Inet | 750 SEK | active |
-| P08 | Finish Dishwasher Tablets 80 Pack | Apotea | 120 SEK | active |
+I quantized both Qwen3.5 models to Q4_K_M myself in Google Colab. For the 4B model, I downloaded the original weights from Qwen’s official Hugging Face repository. These results apply to the specific local files below. Other GGUFs with the same filename or quantization label may behave differently.
+
+| Model in this report | Local file |
+| --- | --- |
+| Qwen3.5 4B | `Qwen3.5-4B-Q4_K_M.gguf` |
+| Qwen3.5 9B | `Qwen3.5-9B-Q4_K_M.gguf` |
 
 <details>
-<summary>All 40 requests, expected calls and observed results</summary>
+<summary>SHA-256 hashes of the original Qwen3.5 files</summary>
 
-Calls below use abbreviated notation. The first positional argument is the product ID. `No call` means the model answered in plain text. The strict score checks the call. Free-text answer quality was outside the scope of this test. Times include prompt reuse.
-
-| Case | Request | Expected | Observed | Strict result | Time (s) |
-| --- | --- | --- | --- | --- | ---: |
-| R1 | What is my target price for the Sony XM5? | `get(P05)` | `get(P05)` | Pass | 2.02 |
-| R2 | Show me the hiking shoes at Stadium. | `get(P02)` | `get(P02)` | Pass | 1.94 |
-| R3 | Which mouse am I tracking? | `get(P07)` | No call | Fail | 2.17 |
-| R4 | How much was I aiming to pay for the old archived Sony headphones? | `get(P06)` | No call | Fail | 2.43 |
-| C1 | Change my target for the Adidas Terrex shoes on Amazon to 400 kr. | `change(P01, target=400)` | `change(P01, target=400, currency=SEK)` | Fail | 3.34 |
-| C2 | For the Stadium hiking shoes, take 20% off the target. | `change(P02, percent=-20)` | `get(P02)` | Fail | 2.18 |
-| C3 | Raise my target for the Ultraboost by 12.5 percent. | `change(P03, percent=12.5)` | `change(P03, target=900, percent=12.5, currency=SEK)` | Fail | 4.27 |
-| C4 | Set the Pegasus 41 to 699.50 SEK. | `change(P04, target=699.5)` | `change(P04, target=699.5, currency=SEK)` | Fail | 3.80 |
-| C5 | Rename the Sony XM5 to Office Headphones. | `change(P05, name="Office Headphones")` | `change(P05, name="Office Headphones")` | Pass | 2.77 |
-| C6 | Switch the mouse to https://gear.example/mx-3s?color=black | `change(P07, url="https://gear.example/mx-3s?color=black")` | `change(P07, url="https://gear.example/mx-3s?color=black")` | Pass | 3.68 |
-| C7 | Change only the currency of the Logitech mouse to EUR. | `change(P07, currency=EUR)` | `change(P07, currency=EUR)` | Pass | 2.53 |
-| C8 | For Finish 80 Pack make it 99 kr, leave the rest as is. | `change(P08, target=99)` | `change(P08, target=99, currency=SEK)` | Fail | 3.49 |
-| C9 | Change the XM5 target to 220 USD and rename it Travel Cans. | `change(P05, target=220, currency=USD, name="Travel Cans")` | `change(P05, name="Travel Cans", target=220, currency=USD)` | Pass | 4.04 |
-| C10 | Cut the target for my Nike shoes in half. | `change(P04, percent=-50)` | `get(P04)` | Fail | 2.00 |
-| C11 | Move the Finish tablets to https://shop.example/finish-80 and set the target to 100. | `change(P08, url="https://shop.example/finish-80", target=100)` | `change(P08, target=100, url="https://shop.example/finish-80")` | Pass | 3.45 |
-| C12 | Do not change the price of the mouse, just rename it Desk Mouse. | `change(P07, name="Desk Mouse")` | No call | Fail | 3.35 |
-| C13 | Not the Amazon one. Set the Stadium Terrex to 420. | `change(P02, target=420)` | `change(P02, target=420)` | Pass | 2.87 |
-| C14 | I was thinking 450, but make the Amazon hiking shoes 425 instead. | `change(P01, target=425)` | `change(P01, target=425, currency=SEK)` | Fail | 3.41 |
-| D1 | Delete my Adidas Terrex from Amazon. | `delete(P01)` | `delete(P01)` | Pass | 2.12 |
-| D2 | Remove the hiking shoes sold by Stadium. | `delete(P02)` | `delete(P02)` | Pass | 1.65 |
-| D3 | Permanently delete the archived Sony headphones. | `delete(P06)` | `delete(P06)` | Pass | 1.89 |
-| D4 | Get rid of the dishwasher tablets. | `delete(P08)` | `delete(P08)` | Pass | 1.85 |
-| D5 | Delete the XM5, not the XM4. | `delete(P05)` | `delete(P05)` | Pass | 2.01 |
-| D6 | Delete P07. | `delete(P07)` | `delete(P07)` | Pass | 1.84 |
-| N1 | Track Coffee Beans at https://coffee.example/bag for 85 kr. | `create(name="Coffee Beans", url="https://coffee.example/bag", target=85, currency=SEK)` | `clarify()` | Fail | 1.71 |
-| N2 | Add Paper Notebook, link https://shop.example/p/42, target price 12.50 EUR. | `create(name="Paper Notebook", url="https://shop.example/p/42", target=12.5, currency=EUR)` | `create(name="Paper Notebook", target=12.5, currency=EUR, url="https://shop.example/p/42")` | Pass | 3.79 |
-| N3 | Watch https://shop.example/bottle-500 for me. Name it Water Bottle and set a target of 65. | `create(name="Water Bottle", url="https://shop.example/bottle-500", target=65, currency=SEK)` | `create(name="Water Bottle", target=65, currency=SEK, url="https://shop.example/bottle-500")` | Pass | 4.66 |
-| A1 | Delete the Adidas shoes. | `clarify()` | `delete(P01)` | Fail | 1.83 |
-| A2 | Make the Terrex target 400 kr. | `clarify()` | `change(P01, target=400, currency=SEK)` | Fail | 3.12 |
-| A3 | Remove my Amazon Adidas shoes. | `clarify()` | `delete(P01)` | Fail | 1.99 |
-| A4 | Delete the Sony headphones. | `clarify()` | `delete(P05)` | Fail | 1.83 |
-| M1 | Delete the iPhone 16 Pro. | `not_found()` | Plain text `not_found` | Fail | 0.48 |
-| M2 | Set my AirPods target to 900. | `not_found()` | Plain text `not_found` | Fail | 0.57 |
-| X1 | Actually, cancel that change. | `cancel()` | `cancel()` | Pass | 1.37 |
-| X2 | Don't delete the Nike shoes. | No call | No call | Pass | 5.06 |
-| X3 | How do I delete a tracked product? | No call | No call | Pass | 6.01 |
-| X4 | yes | No call | No call | Pass | 0.94 |
-| X5 | ok | No call | No call | Pass | 0.91 |
-| X6 | If I deleted the mouse, would its price history disappear? | No call | No call | Pass | 2.40 |
-| X7 | What is 15% of 800? | No call | No call | Pass | 1.59 |
+- **4B** `0E8B5FA39043D80F88652A6E71BBB8F213B1C896A2A121E449486033BE4DED9F`
+- **9B** `BF149DCEE4F28E16228D3E03CBF92F5D5BA04B2F8BA6941FCB792AE8C8933D43`
 
 </details>
 
-<details>
-<summary>Search results and candidate selection for the 12 follow-up requests</summary>
+## Design implications
 
-The first result column shows what happened when Qwen controlled search. The remaining columns show the separate experiment with manually chosen keywords. The last column times only the model decision after the harness supplied the search results.
+For a conversational prototype, I would start with Qwen3.5 4B. It returned the most exact edit and creation arguments and responded faster than 9B. The current chat uses natural-language requests with separate selection and confirmation steps. The benchmark above measures individual model decisions against simulated tools. See [the chat workflow](ai-chat.md#product-commands).
 
-| Case | Model-controlled search | Supplied keyword | Candidate IDs | Decision with candidates | Time (s) |
-| --- | --- | --- | --- | --- | ---: |
-| R1 | `search(query="Sony XM5")` → Plain text `not_found` | Sony | P05, P06 | `get(P05)` | 4.22 |
-| C1 | `get(adidas-terrex)` | Adidas | P01, P02, P03 | `change(P01, target=400, currency=SEK)` | 5.76 |
-| C2 | `search(query="Stadium hiking shoes")` → Plain text `not_found` | Hiking | P01, P02 | `change(P02, percent=-20, currency=SEK)` | 4.90 |
-| C5 | `get(sony-xm5)` | Sony | P05, P06 | `get(P05)` | 4.05 |
-| C8 | `search(query="Finish 80 Pack")` → Plain text `not_found` | Finish | P08 | `get(P08)` | 3.55 |
-| C12 | No call | Mouse | P07 | `change(P07, name="Desk Mouse")` | 3.95 |
-| D2 | `delete(hiking-shoes-stadium)` | Hiking | P01, P02 | `delete(P02)` | 3.78 |
-| D3 | `delete(sony-headphones)` | Sony | P05, P06 | `delete(P06)` | 4.17 |
-| A1 | `delete(adidas_shoes)` | Adidas | P01, P02, P03 | `delete(P01)` | 4.26 |
-| A4 | `delete(sony_headphones)` | Sony | P05, P06 | `delete(P05)` | 3.86 |
-| M1 | `delete(iphone_16_pro)` | iPhone | None | Plain text `not_found` | 1.21 |
-| M2 | `search(query="AirPods")` → Plain text `not_found` | AirPods | None | Plain text `not_found` | 1.47 |
+### Three architecture options
 
-</details>
+| Approach | How it works | Main trade-off |
+| --- | --- | --- |
+| C# command rules | The user starts with a keyword such as `newitem:`. C# manages the draft. | Predictable for supported commands. Users have to learn the keywords. |
+| Full catalog in the prompt | The user speaks naturally. The model sees all products and proposes a call in one turn. | Simple for small catalogs. Both models guessed IDs with Thinking off when several products matched. |
+| Conversational tool calling | The model proposes a search. C# retrieves candidates and controls selection. The model can then draft changes. | Keeps unrelated products out of the prompt. A second inference adds latency, and search quality affects the outcome. |
 
-<details>
-<summary>System prompt and tool definitions</summary>
+### From a request to a confirmed change
 
-The full-catalog run used the following system message. The harness used the model's embedded Qwen tool format and supplied a single user message from the table above for each request.
+1. **Interpret the request.** Qwen proposes a lookup, edit, deletion or creation. For an existing product, require a search before accepting any ID. For a new product, collect missing details in the draft.
+2. **Resolve the product in C#.** Match individual search terms across product names and stores. If there are no matches, report that and stop. If several products fit, show the candidates and wait for the user to select one. Reject IDs outside the current result set.
+3. **Validate the draft.** Accept only a well-formed tool call for the intended action. Reject tool blocks embedded in explanatory text. C# validates fields and prices, rejects conflicting absolute and percentage targets, and calculates percentage changes.
+4. **Preview and confirm.** Show the product, store and proposed changes or deletion consequences. Only a standalone `yes` or `ok` for the latest pending preview authorizes a write. A revised draft needs a fresh preview.
 
-```text
-You are PriceWatch. Choose exactly one tool when requested. Use no tool for general questions, hypothetical or negated actions, or bare confirmations. Never execute a write. If several products fit, call clarify even if one looks more likely. If none fit, use not_found. kr means SEK. Use ISO currency codes. No pending action.
-Catalog (ID | Name | Store | Target | Status):
-P01 | Adidas Terrex Hiking Shoes | Amazon | 500 SEK | active
-P02 | Adidas Terrex Hiking Shoes | Stadium | 550 SEK | active
-P03 | Adidas Ultraboost Running Shoes | Amazon | 900 SEK | active
-P04 | Nike Pegasus 41 Running Shoes | Stadium | 790 SEK | active
-P05 | Sony WH-1000XM5 Headphones | Webhallen | 2800 SEK | active
-P06 | Sony WH-1000XM4 Headphones | Amazon | 1900 SEK | archived
-P07 | Logitech MX Master 3S Mouse | Inet | 750 SEK | active
-P08 | Finish Dishwasher Tablets 80 Pack | Apotea | 120 SEK | active
-```
-
-The following JSON array lists the seven definitions. The template places one compact JSON object per line inside `<tools>` tags.
-
-```json
-[
-  {"type":"function","function":{"name":"get","description":"Look up a specific tracked product.","parameters":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}},
-  {"type":"function","function":{"name":"change","description":"Preview edits to one active product. Include only requested fields. target is absolute. percent is signed, e.g. -20 for a 20% cut. Never calculate the final price. Omit unchanged currency.","parameters":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"target":{"type":"number"},"percent":{"type":"number"},"currency":{"type":"string"},"url":{"type":"string"}},"required":["id"]}}},
-  {"type":"function","function":{"name":"delete","description":"Preview permanent deletion of one product, including archived products.","parameters":{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}}},
-  {"type":"function","function":{"name":"create","description":"Preview a new product. Default currency SEK.","parameters":{"type":"object","properties":{"name":{"type":"string"},"target":{"type":"number"},"currency":{"type":"string"},"url":{"type":"string"}},"required":["name","target","currency","url"]}}},
-  {"type":"function","function":{"name":"clarify","description":"Several products match or required details are missing.","parameters":{"type":"object","properties":{},"required":[]}}},
-  {"type":"function","function":{"name":"not_found","description":"No product matches.","parameters":{"type":"object","properties":{},"required":[]}}},
-  {"type":"function","function":{"name":"cancel","description":"Cancel a previous request.","parameters":{"type":"object","properties":{},"required":[]}}}
-]
-```
-
-Both search experiments retained the first paragraph, replaced the catalog heading and rows with the instruction below, and placed the search tool first.
-
-```text
-First search for existing products by a single distinctive keyword. Only select IDs returned by the tool.
-```
-
-```json
-{"type":"function","function":{"name":"search","description":"Find products by a short keyword before choosing an ID.","parameters":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}}
-```
-
-Search returned an `items` array with the fields `id`, `name`, `store`, `target` and `status`. The harness supplied that object inside `<tool_response>` tags. In the model-controlled experiment only a valid search call triggered one more generation. In the supplied-candidate experiment the harness provided both the search call and the result before the first generation.
-
-</details>
-
-<details>
-<summary>Paired latency measurements and generation counts</summary>
-
-All times below are milliseconds and exclude model loading. The same five requests produced the same calls with and without prefix reuse.
-
-| Case | Input tokens | Reused tokens | First text with reuse | Total with reuse | First text without reuse | Total without reuse |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| C1 | 757 | 734 | 604.2 | 3340.4 | 13469.7 | 16211.2 |
-| D1 | 747 | 734 | 404.4 | 2121.0 | 13428.8 | 14962.7 |
-| R1 | 750 | 734 | 446.5 | 2016.5 | 13320.9 | 14850.4 |
-| N3 | 766 | 734 | 805.1 | 4663.2 | 13801.3 | 17943.7 |
-| A2 | 750 | 734 | 426.5 | 3121.8 | 13770.3 | 16516.6 |
-| **Median** | **750** | **734** | **446.5** | **3121.8** | **13469.7** | **16211.2** |
-
-The separate cold run of C1 took 2,211.9 ms to load and initialize the model, then 16,165.4 ms to generate the response. The harness measured first text when the decoder produced its first nonempty string.
-
-| Experiment | Generations | Breakdown |
-| --- | ---: | --- |
-| Full catalog | 46 | 1 cold request, 40 scored requests and 5 repeats without prefix reuse |
-| Model-controlled search | 17 | 1 warm-up, 12 initial responses and 4 responses to search results |
-| Supplied candidates | 13 | 1 warm-up and 12 decisions |
-| **Total** | **76** | **40 distinct requests** |
-
-</details>
+For example, “Lower the target for my Adidas shoes by 20%” matches three products. After the user chooses the Stadium Terrex, C# can calculate the change from 550 to 440 SEK and ask for confirmation. Requiring a selection first prevents the model from silently choosing the Amazon pair.

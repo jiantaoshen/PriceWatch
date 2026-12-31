@@ -9,6 +9,90 @@ public sealed class LocalApiErrorTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task ChatUsesTheProductPageWriteRoutesWithAuthenticatedQueryResults()
+    {
+        using var fixture = new TestDatabase();
+        const string key = "test-chat-key";
+        const string save = "/api/mutations/save-item";
+        const string delete = "/api/mutations/delete-item";
+        const string search = "/internal/chat/products";
+        await using var app = CreateApp(fixture, key);
+        using var client = await StartAsync(app, includeOrigin: false);
+
+        var draftId = Guid.NewGuid().ToString();
+        Dictionary<string, string> draft = new()
+        {
+            ["draft_id"] = draftId, ["name"] = "Mock Notebook", ["store"] = "Stationery",
+            ["url"] = "https://stationery.example/book", ["currency"] = "SEK", ["target_price"] = "100",
+        };
+        async Task<HttpResponseMessage> PostAsync(string path, Dictionary<string, string> fields,
+            string? requestKey = key, string? origin = null)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new FormUrlEncodedContent(fields) };
+            if (requestKey is not null) request.Headers.Add("X-PriceWatch-Chat", requestKey);
+            if (origin is not null) request.Headers.Add("Origin", origin);
+            return await client.SendAsync(request, Token);
+        }
+
+        using var noKey = await PostAsync(save, draft, requestKey: null);
+        Assert.Equal(HttpStatusCode.Forbidden, noKey.StatusCode);
+        using var badKey = await PostAsync(save, draft, requestKey: "wrong");
+        Assert.Equal(HttpStatusCode.Forbidden, badKey.StatusCode);
+        using var browserWithKey = await PostAsync(save, draft, origin: client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        Assert.Equal(HttpStatusCode.Forbidden, browserWithKey.StatusCode);
+        using var writeThroughSearch = await PostAsync(search, draft);
+        Assert.Equal(HttpStatusCode.BadRequest, writeThroughSearch.StatusCode);
+        Assert.Null(fixture.Db.Scalar("SELECT id FROM tracked_items WHERE id=$id", ("$id", draftId)));
+
+        async Task AssertRedirectAsync(HttpResponseMessage response, string expected)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+            var property = Assert.Single(json.RootElement.EnumerateObject());
+            Assert.Equal("redirect", property.Name);
+            Assert.Equal(expected, property.Value.GetString());
+        }
+        using var created = await PostAsync(save, draft);
+        await AssertRedirectAsync(created, $"/items/{draftId}");
+        using var retried = await PostAsync(save, draft);
+        await AssertRedirectAsync(retried, $"/items/{draftId}");
+        Assert.Equal(1L, fixture.Db.Scalar("SELECT COUNT(*) FROM tracked_items WHERE name='Mock Notebook'"));
+
+        async Task<Dictionary<string, string>> SelectAsync(string intent)
+        {
+            using var response = await PostAsync(search, new() { ["q"] = "station book", ["intent"] = intent });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Token));
+            var item = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+            return new()
+            {
+                ["id"] = item.GetProperty("id").GetString()!,
+                ["version"] = item.GetProperty("version").GetString()!,
+                ["listing_revision"] = item.GetProperty("listingRevision").GetInt64().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
+        }
+        var selection = await SelectAsync("change");
+        Assert.Equal(draftId, selection["id"]);
+        Dictionary<string, string> edit = new(selection)
+        {
+            ["name"] = "Mock Notebook", ["currency"] = "SEK", ["target_price"] = "90",
+        };
+        using var updated = await PostAsync(save, edit);
+        await AssertRedirectAsync(updated, $"/items/{draftId}");
+        using var stale = await PostAsync(delete, selection);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal("90.0000", fixture.Db.Scalar("SELECT target_price FROM tracked_items WHERE id=$id", ("$id", draftId)));
+
+        selection = await SelectAsync("delete");
+        using var unrelatedRoute = await PostAsync("/api/mutations/archive-item", selection);
+        Assert.Equal(HttpStatusCode.Forbidden, unrelatedRoute.StatusCode);
+        using var deleted = await PostAsync(delete, selection);
+        await AssertRedirectAsync(deleted, "/product");
+        Assert.Null(fixture.Db.Scalar("SELECT id FROM tracked_items WHERE id=$id", ("$id", draftId)));
+        Assert.NotNull(fixture.Db.Scalar("SELECT id FROM tracked_items WHERE id='item1'"));
+    }
+
     [Theory]
     [InlineData("unknown", "", 404, "Unknown operation.")]
     [InlineData("save-item", "currency=SEK", 400, "Required text is empty or too long.")]
@@ -106,19 +190,19 @@ public sealed class LocalApiErrorTests
         await AssertErrorAsync(read, HttpStatusCode.InternalServerError, "An unexpected server error occurred.");
     }
 
-    private static WebApplication CreateApp(TestDatabase fixture)
+    private static WebApplication CreateApp(TestDatabase fixture, string? chatKey = null)
     {
         var root = Path.GetDirectoryName(fixture.Path)!;
         var scheduler = new ScheduleManager(root, _ => Task.CompletedTask);
-        return LocalApi.Build(root, scheduler, port: 0, databasePath: fixture.Path);
+        return LocalApi.Build(root, scheduler, port: 0, databasePath: fixture.Path, chatKey: chatKey);
     }
 
-    private static async Task<HttpClient> StartAsync(WebApplication app)
+    private static async Task<HttpClient> StartAsync(WebApplication app, bool includeOrigin = true)
     {
         await app.StartAsync(Token);
         var origin = Assert.Single(app.Urls);
         var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(origin) };
-        client.DefaultRequestHeaders.Add("Origin", origin);
+        if (includeOrigin) client.DefaultRequestHeaders.Add("Origin", origin);
         return client;
     }
 

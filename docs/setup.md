@@ -52,16 +52,16 @@ Building the API also builds the worker. Repeat the browser installation when th
 
 ### Model for local chat
 
-Download [Qwen3 4B Instruct 2507 Q4_K_M GGUF](https://huggingface.co/fzhnk/qwen3-4b-instruct-2507-gguf/blob/main/qwen3-4b-instruct-2507-q4_K_M.gguf). Create the model directory if needed and save the file at the following path relative to the repository root.
+Natural-language chat defaults to Qwen3.5 4B Q4_K_M with Thinking off. The GGUF is excluded from Git. Create the model directory if needed and place your file at this path relative to the repository root.
 
 ```text
-tools/llm/qwen3-4b-instruct-2507-q4_K_M.gguf
+tools/llm/Qwen3.5-4B-Q4_K_M.gguf
 ```
 
-To use an existing model elsewhere, set its absolute path in the PowerShell session that will launch the app.
+To use another file for chat, set its absolute path in the PowerShell session that will launch the app.
 
 ```powershell
-$env:LLamaSharp__ModelPath = 'C:\models\qwen3-4b-instruct-2507-q4_K_M.gguf'
+$env:LLamaSharp__ModelPath = 'C:\models\Qwen3.5-4B-Q4_K_M.gguf'
 ```
 
 LLamaSharp loads the weights on the first chat request. The [health endpoint](http://127.0.0.1:3000/ai/health) reports whether the configured file exists. A successful health response alone does not establish that inference will succeed.
@@ -94,6 +94,7 @@ Use [.env.example](../.env.example) as a reference. Set overrides in the shell o
 | `PRICEWATCH_SQLITE_PATH` | Selects the tracker database. Relative paths resolve from the project root. Save the Windows schedule again to change its stored path. |
 | `PRICEWATCH_SCHEDULER_ENABLED` | Set to `0` to hide Schedule and disable its local API. An already registered Windows task keeps its own enabled state. |
 | `LLamaSharp__ModelPath` | Overrides the model path in [appsettings.json](../backend/AiAvatar.Backend/appsettings.json). Use an absolute path for this override. |
+| `LLamaSharp__EnableThinking` | Qwen3.5 chat defaults to Thinking off. Set to `true` to use the model's default Thinking behavior. Reasoning counts toward the output limit. Product intent extraction keeps Thinking off. |
 | `ChatModel__SystemPrompt` | Overrides the [default text chat instructions](../backend/AiAvatar.Backend/Options/ChatModelOptions.cs). The backend reserves space for this prompt when selecting history. Product extraction has separate instructions. |
 | `VITE_API_BASE_URL` | Overrides the chat service URL in the local frontend. The default `/ai` goes through Vite. Values with the `VITE_` prefix are visible to the browser. |
 
