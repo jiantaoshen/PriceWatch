@@ -32,17 +32,20 @@ public sealed class ExistingProductTests
         Assert.Empty(session.Writes);
         Assert.Equal("created", (await session.Send("ok", create.ProductAction!.Draft!.Id.ToString())).ProductAction?.Status);
 
+        var singleRead = await session.Send("@read Notebook");
+        Assert.Equal("results", singleRead.ProductAction?.Status);
+        Assert.Equal("Notebook", Assert.Single(singleRead.ProductAction!.Selection!.Items).Name);
         var read = await session.Send("@read Stadium shoes");
         Assert.Equal("results", read.ProductAction?.Status);
-        Assert.Equal("Stadium shoes", session.Searches[0]["q"].ToString());
+        Assert.Equal("Stadium shoes", session.Searches[^1]["q"].ToString());
         Assert.Equal(2, (await session.Send("next")).ProductAction?.Selection?.Page);
         Assert.Single(session.Writes);
 
-        var choices = await session.Send("@update Stadium shoes");
-        Assert.Equal("selecting", choices.ProductAction?.Status);
-        Assert.Equal("editing", (await session.Send("2", choices.ProductAction!.SelectionId!.Value.ToString())).ProductAction?.Status);
+        var update = await session.Send("@update Notebook");
+        Assert.Equal("editing", update.ProductAction?.Status);
+        Assert.Null(update.ProductAction!.Selection);
         var edit = await session.Send("price -20%");
-        Assert.Equal(440m, edit.ProductAction?.Draft?.TargetPrice);
+        Assert.Equal(80m, edit.ProductAction?.Draft?.TargetPrice);
         Assert.Single(session.Writes);
         Assert.Equal("changed", (await session.Send("yes", edit.ProductAction!.Draft!.Id.ToString())).ProductAction?.Status);
 
@@ -52,7 +55,7 @@ public sealed class ExistingProductTests
         Assert.Equal(2, session.Writes.Count);
         Assert.Equal("deleted", (await session.Send("ok", delete.ProductAction!.Draft!.Id.ToString())).ProductAction?.Status);
         Assert.Equal(3, session.Writes.Count);
-        Assert.Equal("second", session.Writes[1].Fields["id"].ToString());
+        Assert.Equal("notebook", session.Writes[1].Fields["id"].ToString());
         Assert.Equal("second", session.Writes[2].Fields["id"].ToString());
         Assert.Equal(0, router.Calls);
     }
@@ -77,39 +80,88 @@ public sealed class ExistingProductTests
     }
 
     [Fact]
-    public async Task NaturalLookupUsesReadOnlySearchAndLeavesOtherMessagesToChat()
+    public async Task NaturalLookupReturnsReadOnlyPagesAndLeavesOtherMessagesToChat()
     {
         await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
         var lookup = CreateRequestStub();
         using var session = new Session(fixture, lookup);
         var result = await session.Send("How much are the Stadium shoes now?");
-        Assert.Equal("results", result.ProductAction?.Status);
+        var action = Assert.IsType<ProductAction>(result.ProductAction);
+        Assert.Equal("results", action.Status);
+        Assert.Null(action.Draft);
         Assert.Contains("Current price: 520 SEK", result.Content);
+        Assert.Contains("Target price: 550 SEK", result.Content);
+        Assert.Contains("https://stadium.example", result.Content);
+        Assert.Contains("Archived", result.Content);
+        Assert.DoesNotContain("Reply yes", result.Content);
         var search = Assert.Single(session.Searches);
         Assert.Equal("search", search["intent"].ToString());
         Assert.Equal("Stadium shoes", search["q"].ToString());
-        Assert.Null(result.ProductAction!.Draft);
 
-        await session.Send("next");
+        var next = await session.Send("next");
+        Assert.Equal(2, next.ProductAction?.Selection?.Page);
+        Assert.False(next.ProductAction?.Selection?.HasNext);
+        Assert.Equal("Ordinary chat", (await session.Send("ok")).Content);
         Assert.Equal(1, lookup.Calls);
         Assert.Equal("Ordinary chat", (await session.Send("Tell me about price tracking.")).Content);
         Assert.Equal("Ordinary chat", (await session.Send("Set the Stadium shoes target to 450.")).Content);
         Assert.Null((await session.Send("What's the price of an imaginary item?")).ProductAction);
-        Assert.Empty(session.Writes);
         Assert.Equal(2, session.Searches.Count);
+        var missing = await session.Send("What do AirPods Max cost now?");
+        Assert.Contains("No matching products. Try asking again", missing.Content);
+        Assert.Empty(session.Writes);
     }
 
-    [Fact]
-    public async Task PendingDeleteConfirmationBypassesLookup()
+    [Theory]
+    [InlineData("Please delete the notebook.", null, 1)]
+    [InlineData("@delete Notebook", "fixed", 0)]
+    public async Task SingleDeleteMatchGoesStraightToConfirmation(string message, string? mode, int lookupCalls)
     {
         await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
         var lookup = CreateRequestStub();
-        using var session = new Session(fixture, lookup);
-        await session.Send("Please delete the shoes.");
-        await session.Send("1");
-        await session.Send("ok");
-        Assert.Equal(1, lookup.Calls);
-        Assert.Equal("/api/mutations/delete-item", Assert.Single(session.Writes).Path);
+        using var session = new Session(fixture, lookup) { Mode = mode };
+        var reply = await session.Send(message);
+        var preview = Assert.IsType<ProductAction>(reply.ProductAction);
+        Assert.Equal("preview", preview.Status);
+        Assert.Equal("notebook", preview.Original?.Id);
+        Assert.Null(preview.Selection);
+        Assert.DoesNotContain("Which product", reply.Content);
+        Assert.Contains("Reply yes or ok to delete", reply.Content);
+        Assert.Empty(session.Writes);
+
+        var confirmed = await session.Send("ok", preview.Draft!.Id.ToString());
+        Assert.Equal("deleted", confirmed.ProductAction?.Status);
+        Assert.Equal(lookupCalls, lookup.Calls);
+        var (path, fields) = Assert.Single(session.Writes);
+        Assert.Equal("/api/mutations/delete-item", path);
+        Assert.Equal("notebook", fields["id"].ToString());
+    }
+
+    [Fact]
+    public async Task SingleUpdateMatchPreviewsTheRequestedChange()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        using var session = new Session(fixture);
+        var reply = await session.Send("Lower the target for the notebook by 20 percent.");
+        Assert.Equal("preview", reply.ProductAction?.Status);
+        Assert.Equal(80m, reply.ProductAction?.Draft?.TargetPrice);
+        Assert.Null(reply.ProductAction!.Selection);
+        Assert.Empty(session.Writes);
+    }
+
+    [Fact]
+    public async Task SingleItemOnTheLastPageStillRequiresSelection()
+    {
+        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
+        using var session = new Session(fixture) { Mode = "fixed" };
+        var first = await session.Send("@delete Paged shoes");
+        Assert.Equal("selecting", first.ProductAction?.Status);
+        Assert.True(first.ProductAction?.Selection?.HasNext);
+        var last = await session.Send("next", first.ProductAction!.SelectionId!.Value.ToString());
+        Assert.Equal("selecting", last.ProductAction?.Status);
+        Assert.Equal("third", Assert.Single(last.ProductAction!.Selection!.Items).Id);
+        Assert.False(last.ProductAction.Selection.HasNext);
+        Assert.Empty(session.Writes);
     }
 
     [Fact]
@@ -121,30 +173,6 @@ public sealed class ExistingProductTests
         await session.Send("next");
         Assert.Equal(2, session.Searches.Count);
         Assert.All(session.Searches, search => Assert.Equal("1", search["archived_only"].ToString()));
-        Assert.Empty(session.Writes);
-    }
-
-    [Fact]
-    public async Task SearchReturnsPricesAndPagesWithoutCreatingAConfirmableDraft()
-    {
-        await using var fixture = await PersistenceTestFixture.CreateAsync(Token);
-        using var session = new Session(fixture);
-        var first = await session.Send("How much are the Stadium shoes now?");
-        var action = Assert.IsType<ProductAction>(first.ProductAction);
-        Assert.Equal("results", action.Status);
-        Assert.Null(action.Draft);
-        Assert.Contains("Current price: 520 SEK", first.Content);
-        Assert.Contains("Target price: 550 SEK", first.Content);
-        Assert.Contains("https://stadium.example", first.Content);
-        Assert.Contains("Archived", first.Content);
-        Assert.DoesNotContain("Reply yes", first.Content);
-        var next = await session.Send("next");
-        Assert.Equal(2, next.ProductAction?.Selection?.Page);
-        Assert.False(next.ProductAction?.Selection?.HasNext);
-        Assert.Null(await new ProductCommandService(fixture.Db, session.Client)
-            .TryHandleAsync(new(first.ConversationId, Guid.NewGuid(), "ok"), Token));
-        var missing = await session.Send("What do AirPods Max cost now?");
-        Assert.Contains("No matching products. Try asking again", missing.Content);
         Assert.Empty(session.Writes);
     }
 
@@ -276,7 +304,6 @@ public sealed class ExistingProductTests
         private Guid? conversation;
         public List<(string Path, Dictionary<string, StringValues> Fields)> Writes { get; } = [];
         public List<Dictionary<string, StringValues>> Searches { get; } = [];
-        public PriceWatchClient Client { get; }
         public string? Mode { get; init; }
         public HttpStatusCode WriteStatus { get; init; } = HttpStatusCode.OK;
 
@@ -285,11 +312,11 @@ public sealed class ExistingProductTests
             generator ??= CreateRequestStub();
             http = new HttpClient(this, disposeHandler: false) { BaseAddress = new Uri("http://localhost/") };
             var config = new ConfigurationManager { ["PRICEWATCH_CHAT_KEY"] = "test-key" };
-            Client = new PriceWatchClient(http, config, NullLogger<PriceWatchClient>.Instance);
+            var client = new PriceWatchClient(http, config, NullLogger<PriceWatchClient>.Instance);
             turns = new ChatTurnService(generator, new ChatTurnRepository(fixture.Db),
                 new ConversationHistoryReader(fixture.Db, new ConversationContextPolicy(
                     Microsoft.Extensions.Options.Options.Create(new ChatModelOptions()))),
-                new ConversationTurnGate(), new ProductCommandService(fixture.Db, Client, generator));
+                new ConversationTurnGate(), new ProductCommandService(fixture.Db, client, generator));
         }
 
         public async Task<ChatResponse> Send(string text, string? visible = null, Guid? turn = null)
@@ -311,13 +338,22 @@ public sealed class ExistingProductTests
                 var intent = form["intent"].ToString();
                 var archived = intent is "delete" or "search" ? "now" : null;
                 var query = form["q"].ToString();
-                TrackedProduct[] items = query is "missing" or "AirPods Max" ? [] : [
-                    new("first", "Shoes", null, "Amazon", null, "SEK", null, 0, "v1"),
-                    new("second", "Shoes", "https://stadium.example", "Stadium", 550, "SEK", archived, 2, "v2", 520),
-                ];
+                var firstPage = form["page"] == "1";
+                TrackedProduct[] items = query switch
+                {
+                    "missing" or "AirPods Max" => [],
+                    "Notebook" or "notebook" =>
+                        [new("notebook", "Notebook", "https://paperbay.example/item", "Paperbay", 100, "SEK", null, 0, "v1")],
+                    "Paged shoes" when !firstPage => [new("third", "Shoes", null, "Paperbay", null, "SEK", null, 0, "v1")],
+                    _ => [
+                        new("first", "Shoes", null, "Amazon", null, "SEK", null, 0, "v1"),
+                        new("second", "Shoes", "https://stadium.example", "Stadium", 550, "SEK", archived, 2, "v2", 520),
+                    ],
+                };
+                var hasNext = firstPage && (query == "Paged shoes" || (intent == "search" && items.Length > 1));
                 return new(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new { items, hasNext = intent == "search" && form["page"] == "1" }),
+                    Content = JsonContent.Create(new { items, hasNext }),
                 };
             }
             Writes.Add((path, form));
@@ -340,10 +376,12 @@ public sealed class ExistingProductTests
         "What do AirPods Max cost now?" => new("search", "AirPods Max"),
         "What's the price of an imaginary item?" => new("search", "Invented model"),
         "Please delete the shoes." => new("delete", "shoes"),
+        "Please delete the notebook." => new("delete", "notebook"),
         "Delete a product." => new("delete"),
         "Delete the missing shoes." => new("delete", "missing"),
         "I'd like to edit the shoes." => new("change", "shoes"),
         "Lower the target for the shoes by 20 percent." => new("change", "shoes", TargetPrice: new("decrease_percentage", "20")),
+        "Lower the target for the notebook by 20 percent." => new("change", "notebook", TargetPrice: new("decrease_percentage", "20")),
         "Set the target for the shoes to 99." => new("change", "shoes", TargetPrice: new("set", "59")),
         _ => null,
     });

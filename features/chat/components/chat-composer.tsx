@@ -4,7 +4,6 @@ import { LoaderCircleIcon, SendIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { isDemo } from "@/lib/mode";
-import { Textarea } from "@/components/ui/textarea";
 import type { ChatMode } from "@/features/chat/types";
 
 const modes = [
@@ -105,7 +104,9 @@ export function ChatComposer({
           <label htmlFor="chat-input" className="sr-only">
             Message
           </label>
-          <Textarea
+          <textarea
+            className="field-sizing-content min-h-16 w-full resize-none rounded-2xl border px-4 py-3
+              placeholder:text-muted-foreground focus:outline-2 focus:outline-brand disabled:opacity-50"
             id="chat-input"
             ref={inputRef}
             value={value}
@@ -117,7 +118,6 @@ export function ChatComposer({
                 : "Ask about a price or a product change…"}
             rows={2}
             maxLength={2000}
-            className="min-h-16 resize-none rounded-2xl px-4 py-3 text-[0.95rem] leading-6"
           />
           <Button
             type="submit"

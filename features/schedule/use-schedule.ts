@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSchedule, updateSchedule } from "./api";
+import { scheduleWeekdays } from "./types";
 import type { ScheduleRequest, ScheduleSettings, ScheduleStatus } from "./types";
 import { isDemo } from "@/lib/mode";
 
 type Operation = ScheduleRequest["operation"];
+type ScheduleDraft = Pick<ScheduleSettings, "at" | "days">;
 
 const successMessages: Record<Operation, string> = {
   save: "Schedule saved in Windows Task Scheduler.",
@@ -22,13 +24,13 @@ export function useSchedule() {
   const [error, setError] = useState("");
   const [statusError, setStatusError] = useState("");
   const [message, setMessage] = useState("");
-  const [draft, setDraft] = useState<ScheduleSettings | null>(null);
+  const [draft, setDraft] = useState<ScheduleDraft | null>(null);
   const schedule = draft ?? {
     at: task?.at || "09:00",
-    frequency: task?.frequency ?? "daily",
-    days: task?.days?.length ? task.days : ["Monday"],
+    days: task?.frequency === "weekly" ? task.days ?? [] : [...scheduleWeekdays],
   };
-  const { at, frequency, days: selectedDays } = schedule;
+  const { at, days } = schedule;
+  const allDays = days.length === scheduleWeekdays.length;
   const running = task?.state === "Running";
 
   // A GET started before a mutation must never overwrite that mutation's result.
@@ -65,7 +67,7 @@ export function useSchedule() {
     return () => request.abort();
   }, [refresh]);
 
-  function editSchedule(changes: Partial<ScheduleSettings>) {
+  function editSchedule(changes: Partial<ScheduleDraft>) {
     setDraft({ ...schedule, ...changes });
   }
 
@@ -90,8 +92,8 @@ export function useSchedule() {
       return;
     }
 
-    if (operation === "save" && frequency === "weekly" && selectedDays.length === 0) {
-      setError("Please select at least one day for a weekly schedule.");
+    if (operation === "save" && days.length === 0) {
+      setError("Please select at least one day.");
       return;
     }
 
@@ -106,8 +108,8 @@ export function useSchedule() {
           ? {
               operation,
               at,
-              frequency,
-              days: frequency === "weekly" ? selectedDays : [],
+              frequency: allDays ? "daily" : "weekly",
+              days: allDays ? [] : days,
             }
           : { operation };
 
@@ -142,7 +144,7 @@ export function useSchedule() {
       refreshing, refresh, operate, message, error: error || statusError,
     },
     form: {
-      schedule, editSchedule, installed, managed, locked, busy, operate,
+      schedule, allDays, editSchedule, installed, managed, locked, busy, operate,
     },
   };
 }

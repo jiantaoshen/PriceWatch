@@ -49,7 +49,11 @@ public sealed partial class ProductCommandService
             const string hint = "Try asking again with a different product name, model or store.";
             return Reply("invalid", $"No matching {(operation == "change" ? "active " : "")}products. {hint}", operation: operation);
         }
-        return operation == "search" ? SearchResults(selection) : Choices(operation, selection, proposal, Guid.NewGuid());
+        if (operation == "search") return SearchResults(selection);
+        if (selection is { Page: 1, HasNext: false, Items: [var product] })
+            return ReviewSelectedProduct(operation, product, proposal);
+
+        return Choices(operation, selection, proposal, Guid.NewGuid());
     }
 
     private static ChatReply SearchResults(ProductSelection selection)
@@ -97,14 +101,7 @@ public sealed partial class ProductCommandService
             if (!int.TryParse(message, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
                 || index < 1 || index > selection.Items.Length)
                 return Choices(operation, selection, action.Proposal, selectionId);
-            var product = selection.Items[index - 1];
-            var initial = product.AsDraft(Guid.NewGuid());
-            if (operation != "change" || action.Proposal is not { } proposal)
-                return Review(operation, product, initial);
-
-            var applied = ProductParser.ApplyProposal(proposal, initial);
-            return Review(operation, product, applied ?? initial,
-                applied is null ? "I couldn't apply the requested changes. Send the details to change." : null);
+            return ReviewSelectedProduct(operation, selection.Items[index - 1], action.Proposal);
         }
 
         var original = action.Original!;
@@ -140,6 +137,17 @@ public sealed partial class ProductCommandService
 
     private static string Price(decimal? target, string currency) =>
         target is null ? $"No target ({currency})" : DisplayPrice(target, currency);
+
+    private static ChatReply ReviewSelectedProduct(string operation, TrackedProduct product, ProductProposal? proposal)
+    {
+        var initial = product.AsDraft(Guid.NewGuid());
+        if (operation != "change" || proposal is null)
+            return Review(operation, product, initial);
+
+        var applied = ProductParser.ApplyProposal(proposal, initial);
+        return Review(operation, product, applied ?? initial,
+            applied is null ? "I couldn't apply the requested changes. Send the details to change." : null);
+    }
 
     private static ChatReply Review(string operation, TrackedProduct original, ProductDraft draft, string? notice = null)
     {

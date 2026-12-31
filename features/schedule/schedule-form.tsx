@@ -1,18 +1,15 @@
 import { isDemo } from "@/lib/mode";
 import { Button, ButtonRow } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/input";
 import { MutedText, SectionTitle } from "@/components/ui/typography";
 import { scheduleWeekdays } from "./types";
-import type { ScheduleSettings } from "./types";
 import type { ScheduleController } from "./use-schedule";
 
 export function ScheduleForm({
-  schedule, editSchedule, installed, managed, locked, busy, operate,
+  schedule, allDays, editSchedule, installed, managed, locked, busy, operate,
 }: ScheduleController["form"]) {
-  const { at, frequency, days: selectedDays } = schedule;
+  const { at, days } = schedule;
   const scheduleLocked = (installed && !managed) || locked;
-  const chosenDays = new Set(selectedDays);
 
   return (
     <Card variant="panel" render={<section />}>
@@ -32,24 +29,39 @@ export function ScheduleForm({
           void operate("save");
         }}
       >
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <label className="flex flex-col gap-2 text-[13px] font-semibold text-ink">
-            Repeat
-            <Select
-              value={frequency}
-              disabled={scheduleLocked}
-              onChange={(event) =>
-                editSchedule({ frequency: event.target.value as ScheduleSettings["frequency"] })
-              }
-            >
-              <option value="daily">Every day</option>
-              <option value="weekly">Selected weekdays</option>
-            </Select>
-          </label>
+        <div className="grid gap-5 text-sm font-semibold lg:grid-cols-[1fr_auto]">
+          <fieldset className="min-w-0" disabled={scheduleLocked}>
+            <legend className="mb-2">Days of the week</legend>
+            <div className="flex flex-wrap gap-4 rounded-lg border p-3">
+              <label className="flex items-center gap-2">
+                <input
+                  className="size-4 accent-brand"
+                  type="checkbox"
+                  checked={allDays}
+                  onChange={(event) => editSchedule({ days: event.currentTarget.checked ? [...scheduleWeekdays] : [] })}
+                />
+                All
+              </label>
+              {scheduleWeekdays.map((name) => (
+                <label key={name} className="flex items-center gap-2">
+                  <input
+                    className="size-4 accent-brand"
+                    type="checkbox"
+                    checked={days.includes(name)}
+                    onChange={(event) => editSchedule({
+                      days: event.currentTarget.checked ? [...days, name] : days.filter((day) => day !== name),
+                    })}
+                  />
+                  {name.slice(0, 3)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-          <label className="flex flex-col gap-2 text-[13px] font-semibold text-ink">
+          <label className="flex flex-col gap-2">
             {isDemo ? "Run at (local time)" : "Run at (Windows local time)"}
-            <Input
+            <input
+              className="rounded-lg border px-3 py-2.5 focus:outline-2 focus:outline-brand disabled:opacity-60"
               type="time"
               value={at}
               required
@@ -59,44 +71,12 @@ export function ScheduleForm({
           </label>
         </div>
 
-        {frequency === "weekly" && (
-          <fieldset
-            className="rounded-lg border border-line p-3.5"
-            disabled={scheduleLocked}
-          >
-            <legend className="px-2 text-[13px] font-semibold">
-              Days of the week
-            </legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-3">
-              {scheduleWeekdays.map((name) => (
-                <label className="inline-flex items-center gap-2 text-[13px] font-semibold" key={name}>
-                  <Input
-                    type="checkbox"
-                    checked={chosenDays.has(name)}
-                    onChange={(event) => {
-                      const checked = event.currentTarget.checked;
-                      const days = checked
-                        ? [...selectedDays, name]
-                        : selectedDays.filter((value) => value !== name);
-                      editSchedule({ days });
-                    }}
-                  />
-                  {name.slice(0, 3)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
-
         <ButtonRow className="mt-3">
           <Button
             type="submit"
             variant="brand"
             size="compact"
-            disabled={
-              scheduleLocked ||
-              (frequency === "weekly" && selectedDays.length === 0)
-            }
+            disabled={scheduleLocked || days.length === 0}
           >
             {busy === "save"
               ? "Saving…"

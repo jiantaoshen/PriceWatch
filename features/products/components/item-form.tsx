@@ -6,8 +6,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import type { Product } from "@/features/products/types";
 import { text } from "@/lib/format";
 import { isDemo } from "@/lib/mode";
@@ -47,39 +45,42 @@ function ItemFormPanel({ title, summary, children }: {
 function ItemFields({ item }: { item?: Product }) {
   return (
     <>
-      <Field>
-        <FieldLabel htmlFor="item-name">Name</FieldLabel>
-        <Input
+      <div role="group" className="flex flex-col gap-2 text-sm">
+        <label className="font-medium" htmlFor="item-name">Name</label>
+        <input
+          className="rounded-lg border px-3 py-2.5 focus:outline-2 focus:outline-brand"
           id="item-name"
           name="name"
           defaultValue={text(item?.name)}
           maxLength={500}
           required
         />
-      </Field>
+      </div>
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="item-target-price">Target Price</FieldLabel>
-          <Input
+        <div role="group" className="flex flex-col gap-2 text-sm">
+          <label className="font-medium" htmlFor="item-target-price">Target Price</label>
+          <input
+            className="rounded-lg border px-3 py-2.5 focus:outline-2 focus:outline-brand"
+            type="number"
             id="item-target-price"
             name="target_price"
-            type="number"
             min="0"
             step="any"
             defaultValue={text(item?.target_price)}
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="item-currency">Currency</FieldLabel>
-          <Input
+        </div>
+        <div role="group" className="flex flex-col gap-2 text-sm">
+          <label className="font-medium" htmlFor="item-currency">Currency</label>
+          <input
+            className="rounded-lg border px-3 py-2.5 focus:outline-2 focus:outline-brand"
             id="item-currency"
             name="currency"
             defaultValue={item ? text(item.currency) : "SEK"}
             maxLength={3}
             required
           />
-        </Field>
+        </div>
       </div>
     </>
   );
@@ -88,42 +89,45 @@ function ItemFields({ item }: { item?: Product }) {
 function ListingFields({ item }: { item?: Product }) {
   return (
     <>
-      <Field>
-        <FieldLabel htmlFor="item-store">Store Name</FieldLabel>
-        <Input
+      <div role="group" className="flex flex-col gap-2 text-sm">
+        <label className="font-medium" htmlFor="item-store">Store Name</label>
+        <input
+          className="rounded-lg border px-3 py-2.5 focus:outline-2 focus:outline-brand"
           id="item-store"
           name="store"
           defaultValue={text(item?.store)}
           maxLength={200}
           aria-describedby="item-listing-help"
         />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="item-product-url">Product URL</FieldLabel>
-        <Input
+      </div>
+      <div role="group" className="flex flex-col gap-2 text-sm">
+        <label className="font-medium" htmlFor="item-product-url">Product URL</label>
+        <input
+          className="rounded-lg border px-3 py-2.5 focus:outline-2 focus:outline-brand"
+          type="url"
           id="item-product-url"
           name="url"
-          type="url"
           defaultValue={text(item?.url)}
           maxLength={2048}
           placeholder="https://..."
           aria-describedby="item-listing-help"
         />
-        <FieldDescription id="item-listing-help">
+        <p id="item-listing-help" className="text-muted-foreground">
           {item?.store
             ? "Changing the store or URL clears the current price until the next successful check. Price history is kept."
             : "Enter a store name and product URL for automatic checks."}
-        </FieldDescription>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="item-notes">Notes</FieldLabel>
-        <Input
+        </p>
+      </div>
+      <div role="group" className="flex flex-col gap-2 text-sm">
+        <label className="font-medium" htmlFor="item-notes">Notes</label>
+        <input
+          className="rounded-lg border px-3 py-2.5 focus:outline-2 focus:outline-brand"
           id="item-notes"
           name="note"
           defaultValue={text(item?.note)}
           maxLength={2000}
         />
-      </Field>
+      </div>
     </>
   );
 }

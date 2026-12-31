@@ -214,6 +214,34 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test("the schedule shows All and seven weekdays and prevents saving an empty selection", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { ScheduleForm } = await vite.ssrLoadModule("/features/schedule/schedule-form.tsx") as
+    typeof import("../../features/schedule/schedule-form.tsx");
+  const { useSchedule } = await vite.ssrLoadModule("/features/schedule/use-schedule.ts") as
+    typeof import("../../features/schedule/use-schedule.ts");
+
+  function Schedule({ days }: { days?: string[] }) {
+    const { form } = useSchedule();
+    if (days && form.schedule.days !== days) form.editSchedule({ days });
+    return createElement(ScheduleForm, { ...form, locked: false });
+  }
+
+  const daily = renderToStaticMarkup(createElement(Schedule));
+  assert.doesNotMatch(daily, /<select/);
+  assert.match(daily, /All<\/label>/);
+  assert.equal(daily.match(/type="checkbox"[^>]* checked/g)?.length, 8);
+
+  const weekly = renderToStaticMarkup(createElement(Schedule, { days: ["Monday", "Friday"] }));
+  assert.equal(weekly.match(/type="checkbox"/g)?.length, 8);
+  assert.equal(weekly.match(/type="checkbox"[^>]* checked/g)?.length, 2);
+  assert.doesNotMatch(weekly, /<button[^>]* disabled=""/);
+
+  const empty = renderToStaticMarkup(createElement(Schedule, { days: [] }));
+  assert.doesNotMatch(empty, / checked/);
+  assert.match(empty, /<button[^>]* disabled=""/);
+});
+
 test("archive requests forward page numbers and allow cancellation", async (t) => {
   const { chat } = await loadApis(t, "test");
   const controller = new AbortController();

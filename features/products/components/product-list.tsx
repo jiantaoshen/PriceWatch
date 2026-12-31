@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { TablePagination } from "@/components/table-pagination";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
-import { Input, Select } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MutedText } from "@/components/ui/typography";
 
@@ -31,18 +30,19 @@ export function ProductFilters() {
       onSubmit={applyFilters}
       className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_10rem_auto]"
     >
-      <Input
+      <input
         key={`search-${search}`}
+        className="col-span-full min-w-0 rounded-lg border bg-white px-3 py-2.5 text-sm focus:outline-2 focus:outline-brand lg:col-span-1"
         name="q"
         defaultValue={search}
         placeholder="Search products or stores…"
         aria-label="Search items"
-        className="col-span-full min-w-0 lg:col-span-1"
       />
       <div className="col-span-full flex flex-wrap items-center gap-x-5 sm:col-span-1 sm:px-2">
         {Object.entries({ below: "Below target", archived: "Archived" }).map(([value, label]) => (
           <label key={value} className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium">
-            <Input
+            <input
+              className="size-4 accent-brand"
               type="checkbox"
               name="filter"
               value={value}
@@ -53,11 +53,17 @@ export function ProductFilters() {
           </label>
         ))}
       </div>
-      <Select key={`sort-${sort}`} name="sort" defaultValue={sort} aria-label="Sort items">
+      <select
+        key={`sort-${sort}`}
+        className="rounded-lg border bg-white px-3 py-2.5 text-sm focus:outline-2 focus:outline-brand"
+        name="sort"
+        defaultValue={sort}
+        aria-label="Sort items"
+      >
         <option value="name">Name</option>
         <option value="price">Current price</option>
         <option value="gap">Target gap</option>
-      </Select>
+      </select>
       <Button type="submit" variant="secondary-outline" size="compact">
         Apply
       </Button>
