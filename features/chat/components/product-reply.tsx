@@ -2,7 +2,6 @@ import { Fragment } from "react";
 import { Link } from "react-router";
 import { money } from "@/lib/format";
 import { isDemo } from "@/lib/mode";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ProductAction } from "@/features/chat/types";
@@ -71,9 +70,9 @@ export function ProductReply({ action, content, current }: ProductReplyProps) {
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <strong>{draft.name}{original?.archivedAt && " · Archived"}</strong>
-          <Badge variant="outline">
+          <span className="rounded-full border bg-background px-2.5 py-1 text-xs font-semibold">
             {!current && !isDemo ? "Previous preview" : status === "retry" ? "Save unconfirmed" : heading}
-          </Badge>
+          </span>
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
           {fields.map(([label, value]) => (

@@ -23,7 +23,6 @@ export function ChatPage() {
       <div className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
         <ConversationLog
           messages={chat.messages}
-          modelName={chat.modelName}
           isThinking={chat.isThinking}
           error={chat.error}
         />

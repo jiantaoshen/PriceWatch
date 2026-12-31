@@ -2,7 +2,6 @@ import { XIcon } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { LoadState } from "@/components/load-state";
 import { TablePagination } from "@/components/table-pagination";
-import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/feedback";
@@ -21,12 +20,6 @@ import { money, text, time } from "@/lib/format";
 import { useApi } from "@/lib/api";
 import type { RunsData } from "./types";
 
-function statusTone(value: unknown) {
-  if (value === "Success") return "success";
-  if (value === "Failed") return "error";
-  return "warning";
-}
-
 function RunResults({ id, resultsPage }: { id: string; resultsPage: string }) {
   const state = useApi<RunsData>(`/api/runs?${new URLSearchParams({ id, resultsPage })}`);
   if (!state?.data) return <LoadState error={state?.error} />;
@@ -44,9 +37,12 @@ function RunResults({ id, resultsPage }: { id: string; resultsPage: string }) {
             <li key={text(result.id)} className="space-y-1 py-3 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                 <p className="min-w-0 font-medium wrap-anywhere">{result.name}</p>
-                <StatusBadge tone={statusTone(result.result_status)}>
+                <span className={`rounded-md px-2 py-1 text-xs font-medium ${
+                  result.result_status === "Success" ? "bg-green-50 text-green-800"
+                    : result.result_status === "Failed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800"
+                }`}>
                   {result.result_status}
-                </StatusBadge>
+                </span>
               </div>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-muted-foreground">
                 <p className="min-w-0 wrap-anywhere">{result.store}</p>
@@ -121,9 +117,12 @@ export function ScrapeRuns() {
                       </PopoverTrigger>
                     </TableCell>
                     <TableCell>
-                      <StatusBadge tone={statusTone(run.status)}>
+                      <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${
+                        run.status === "Success" ? "bg-green-50 text-green-800"
+                          : run.status === "Failed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-800"
+                      }`}>
                         {run.status}
-                      </StatusBadge>
+                      </span>
                     </TableCell>
                     <TableCell>{run.successful}</TableCell>
                     <TableCell>{run.failed}</TableCell>

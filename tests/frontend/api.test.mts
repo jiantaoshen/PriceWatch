@@ -19,6 +19,20 @@ async function loadApis(t: TestContext, mode: "demo" | "test") {
   return { chat, schedule, api, vite };
 }
 
+test("chat distinguishes senders with bubbles and accessible names without visible labels", async (t) => {
+  const { vite } = await loadApis(t, "test");
+  const { ConversationLog } = await vite.ssrLoadModule("/features/chat/components/conversation-log.tsx") as
+    typeof import("../../features/chat/components/conversation-log.tsx");
+  const archivedReply = { role: "assistant" as const, modelName: "Old model", content: "Found it" };
+  const html = renderToStaticMarkup(createElement(ConversationLog, {
+    messages: [{ role: "user", content: "Find notebook" }, archivedReply],
+    isThinking: false, error: null,
+  }));
+  assert.match(html, /<article aria-label="Your message"[^>]*self-end[^>]*bg-brand/);
+  assert.match(html, /<article aria-label="Assistant reply"[^>]*self-start[^>]*bg-muted/);
+  assert.equal(html.replace(/<[^>]*>/g, ""), "Conversation logFind notebookFound it");
+});
+
 test("product preview shows the product name, target price and confirmation instructions", async (t) => {
   const { vite } = await loadApis(t, "test");
   const { ProductReply } = await vite.ssrLoadModule("/features/chat/components/product-reply.tsx") as
@@ -178,7 +192,6 @@ test("demo chat and schedule are read-only and make no HTTP requests", async (t)
   assert.deepEqual(await chat.listConversations(2), { page: 2, items: [], hasNext: false });
   assert.equal(archive.length, 3);
   assert.equal(chat.initialConversation?.id, archive[0].id);
-  assert.ok(await chat.getChatModelName(new AbortController().signal));
   for (const example of archive) {
     const { messages } = await chat.getConversation(example.id);
     assert.match(messages[0].content, /^Track .*https:\/\/[a-z]+\.example\//);
@@ -264,13 +277,12 @@ test("local requests use the right proxy and preserve JSON, form and DELETE sema
   t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
     calls.push({ url, options });
     if (options?.method === "DELETE") return new Response(null, { status: 204 });
-    return Response.json({ modelName: "Local GGUF" });
+    return Response.json({});
   });
 
   const { signal } = new AbortController();
   const turn = { conversationId: null, turnId: "test", message: "hello" };
   assert.equal(chat.initialConversation, null);
-  assert.equal(await chat.getChatModelName(signal), "Local GGUF");
   await chat.sendChatRequest(turn, signal);
   await chat.deleteConversation("id/1");
   await schedule.updateSchedule({ operation: "run" });
@@ -278,14 +290,13 @@ test("local requests use the right proxy and preserve JSON, form and DELETE sema
   await api("/api/mutations/save-item", { method: "POST", body: form });
 
   assert.deepEqual(calls.map(({ url, options }) => [url, options?.method ?? "GET"]), [
-    ["/ai/health", "GET"],
     ["/ai/api/chat", "POST"],
     ["/ai/api/conversations/id%2F1", "DELETE"],
     ["/api/scheduler", "POST"],
     ["/api/mutations/save-item", "POST"],
   ]);
-  assert.equal(calls[1].options?.body, JSON.stringify(turn));
-  assert.equal(calls[1].options?.signal, signal);
-  assert.equal(calls[3].options?.body, '{"operation":"run"}');
-  assert.equal(calls[4].options?.body, form);
+  assert.equal(calls[0].options?.body, JSON.stringify(turn));
+  assert.equal(calls[0].options?.signal, signal);
+  assert.equal(calls[2].options?.body, '{"operation":"run"}');
+  assert.equal(calls[3].options?.body, form);
 });

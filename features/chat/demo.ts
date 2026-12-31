@@ -1,8 +1,6 @@
 import { catalog, productUrl } from "@/lib/demo/catalog";
 import type { ChatMessage, ConversationSnapshot, ProductAction } from "./types";
 
-export const sampleModel = "Qwen3.5 4B (demo)";
-
 type Draft = NonNullable<ProductAction["draft"]>;
 type Listing = (typeof catalog)[keyof typeof catalog];
 

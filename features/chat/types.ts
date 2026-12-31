@@ -35,14 +35,12 @@ export interface ChatMessage {
   productAction?: ProductAction | null;
   role: MessageRole;
   content: string;
-  modelName?: string | null;
 }
 
 export interface ChatResponse {
   productAction?: ProductAction | null;
   conversationId: string;
   content: string;
-  telemetry?: { model?: string | null } | null;
 }
 
 export interface ChatRequest {

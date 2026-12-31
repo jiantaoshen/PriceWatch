@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router";
 import { LoadState } from "@/components/load-state";
 import { MutationForm } from "@/components/mutation-form";
 import { TablePagination } from "@/components/table-pagination";
-import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert, EmptyState } from "@/components/ui/feedback";
@@ -63,9 +62,12 @@ export function PriceAlerts() {
                     {money(event.price, currency)} / {money(event.target_price, currency)}
                   </TableCell>
                   <TableCell className="whitespace-normal">
-                    <StatusBadge tone={event.status === "Sent" ? "success" : event.status === "Failed" ? "error" : "neutral"}>
+                    <span className={`inline-block rounded-md px-2 py-1 text-xs font-medium ${
+                      event.status === "Sent" ? "bg-green-50 text-green-800"
+                        : event.status === "Failed" ? "bg-red-50 text-red-800" : "bg-slate-100 text-muted-foreground"
+                    }`}>
                       {event.status === "Sent" ? "Notified" : text(event.status)}
-                    </StatusBadge>
+                    </span>
                     {event.error && <MutedText size="xs">{text(event.error)}</MutedText>}
                   </TableCell>
                   <TableCell>
